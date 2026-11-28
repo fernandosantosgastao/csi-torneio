@@ -503,6 +503,20 @@
       color: #f3e8ff;
     }
 
+    .teacher-hint-banner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      background: rgba(250, 204, 21, 0.14);
+      border: 1.5px solid rgba(250, 204, 21, 0.65);
+      border-radius: 12px;
+      padding: 12px 16px;
+      margin-bottom: 14px;
+      color: #fef08a;
+      font-size: 0.9rem;
+    }
+
     .math-timer-clock {
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-weight: 900;
@@ -875,19 +889,27 @@
       </div>
     </div>
 
+    <div id="arenaTeacherHintBanner" class="teacher-hint-banner hidden">
+      <div>
+        <strong>💡 Dica do Professor:</strong>
+        <span id="arenaTeacherHintText" style="margin-left:6px;"></span>
+      </div>
+      <button type="button" class="btn-ghost btn-xs" onclick="hideStudentHintBanner()">Fechar</button>
+    </div>
+
     <div id="arenaElimPenaltyBanner" class="elim-penalty-banner hidden">
       <div>
-        <strong style="font-size:1rem;">⛔ Repescagem / recomposição ativa!</strong>
+        <strong style="font-size:1rem;">⛔ Recomposição / recuperação ativa!</strong>
         <div id="arenaElimPenaltyDesc" style="font-size:0.86rem; margin-top:3px;">Resolva 3 exercícios de matemática para voltar ao jogo. Se errar, será eliminado definitivamente.</div>
       </div>
       <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-        <button type="button" class="btn-purple btn-sm" id="btnStartRecomposition" onclick="startRecompositionFromBanner()">🧮 Fazer 3 Exercícios de Repescagem</button>
+        <button type="button" class="btn-purple btn-sm" id="btnStartRecomposition" onclick="startRecompositionFromBanner()">🧮 Fazer 3 Exercícios de Recomposição</button>
         <div class="math-timer-clock" id="arenaElimClock">01:00</div>
       </div>
     </div>
 
     <div class="math-timer-banner" id="arenaMathBanner">
-      <span>🧮 Matemática a cada <strong>2 minutos</strong> no cronômetro e <strong>3 questões</strong> ao trocar de fase.</span>
+      <span>🧮 Matemática a cada <strong>2 minutos</strong> no cronômetro e <strong>3 questões</strong> ao trocar de fase (avança automático ao achar as 16 palavras).</span>
       <span>Próxima questão em: <strong class="math-timer-clock" id="arenaMathClock">02:00</strong></span>
     </div>
 
@@ -938,9 +960,10 @@
           </div>
         </div>
 
-        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin-top:14px;">
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap:12px; margin-top:14px;">
           <input type="text" id="newClassLabelInput" value="Turma A" placeholder="Nome da sala / turma">
           <input type="text" id="newClassCustomPinInput" maxlength="4" placeholder="PIN opcional (Ex: AT74)" style="text-transform:uppercase; letter-spacing:2px;">
+          <input type="number" id="newClassAutoRecompInput" min="1" max="15" value="2" placeholder="Qtd. recomposição ao fechar fase">
           <button type="button" class="btn-gold" onclick="createManagedClassRoom()">🚀 Criar Nova Sala</button>
         </div>
 
@@ -1015,7 +1038,7 @@
 
           <div class="card">
             <h2 id="consoleEvidenceTitle" style="margin-bottom:6px;">📋 Evidências da Fase (0/16)</h2>
-            <p style="font-size:0.82rem; color:var(--text-muted); margin-bottom:10px;">Enquanto a sala estiver aguardando, os alunos ficam na tela de espera sem poder ver o tabuleiro.</p>
+            <p style="font-size:0.82rem; color:var(--text-muted); margin-bottom:10px;">A fase encerra e avança automaticamente quando todas as 16 palavras são encontradas. Use o botão manual apenas para encerrar/classificar antes da hora (ex.: fim da aula).</p>
             <div class="evidence-chips-wrap" id="consoleEvidenceChips"></div>
             <div class="grammar-legend-box" id="consoleGrammarLegend"></div>
           </div>
@@ -1213,6 +1236,6 @@
     window.addEventListener("storage", updateDrawerUser);
   })();
 </script>
-<script src="/app.js?v=34"></script>
+<script src="/app.js?v=35"></script>
 </body>
 </html>
