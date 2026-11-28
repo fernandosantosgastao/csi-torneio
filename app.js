@@ -21,6 +21,7 @@ const AUTO_RECOMP_DEFAULT_COUNT = 2;
 const PENALTY_DEFAULT_MS = 60000;
 const RESTORE_WINDOW_DAYS = 30;
 const RESTORE_WINDOW_MS = RESTORE_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+const SLOW_LATENCY_THRESHOLD_MS = 1400;
 
 const DEFAULT_24H_ROOMS = [
   { pin: "A24H", label: "Arena 24h • Alfa", storyIdx: 0 },
@@ -159,6 +160,220 @@ let eventWriteChain = Promise.resolve();
 let autoStageAdvanceInFlight = false;
 let sharedClockPersistInFlight = false;
 let wordHintClearTimeout = null;
+
+/* ============================================================================
+   TELEMETRIA, SAÚDE DO SISTEMA (VERDE / AMARELO / VERMELHO) E DIAGNÓSTICO
+   ============================================================================ */
+const systemIssuesLog = [];
+let lastMeasuredLatencyMs = 0;
+let lastHealthLevel = "online"; // "online" | "slow" | "error"
+let lastHealthSummary = "Sistema operacional e conectado.";
+
+function recordSystemIssue(category, summary, detail = "", severity = "error") {
+  const entry = {
+    time: new Date().toLocaleTimeString("pt-BR"),
+    category,
+    severity,
+    summary,
+    detail: detail ? String(detail).slice(0, 600) : ""
+  };
+  const last = systemIssuesLog[0];
+  if (!last || last.summary !== entry.summary || last.detail !== entry.detail) {
+    systemIssuesLog.unshift(entry);
+    if (systemIssuesLog.length > 40) systemIssuesLog.length = 40;
+  }
+  if (severity === "error") {
+    updateSystemHealthIndicator("error", `🔴 PROBLEMA: ${summary}`);
+  }
+  renderDiagnosticsBox();
+}
+
+function updateSystemHealthIndicator(level, customLabel = "") {
+  lastHealthLevel = level;
+  const pill = document.getElementById("systemHealthPill");
+  if (!pill) return;
+
+  pill.classList.remove("status-slow", "status-error");
+
+  if (!navigator.onLine) {
+    lastHealthLevel = "error";
+    lastHealthSummary = "Sem conexão com a internet no dispositivo.";
+    pill.classList.add("status-error");
+    pill.textContent = "🔴 SEM REDE";
+    renderDiagnosticsBox();
+    return;
+  }
+
+  if (level === "error") {
+    lastHealthSummary = customLabel || "Falha detectada no sistema ou no banco de dados.";
+    pill.classList.add("status-error");
+    pill.textContent = "🔴 PROBLEMA";
+  } else if (level === "slow") {
+    lastHealthSummary = customLabel || `Conexão lenta (${lastMeasuredLatencyMs} ms).`;
+    pill.classList.add("status-slow");
+    pill.textContent = "🟡 LENTO";
+  } else {
+    lastHealthSummary = customLabel || `Online e estável (${lastMeasuredLatencyMs || 120} ms).`;
+    pill.textContent = "🟢 ONLINE";
+  }
+
+  renderDiagnosticsBox();
+}
+
+function buildDiagnosticsText() {
+  const activeIssues = [];
+  if (!navigator.onLine) {
+    activeIssues.push("[CRÍTICO / REDE] O navegador/dispositivo está sem conexão com a internet (navigator.onLine = false).");
+  }
+  if (lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS) {
+    activeIssues.push(`[LENTIDÃO] Resposta do servidor em ${lastMeasuredLatencyMs} ms (acima do ideal de ${SLOW_LATENCY_THRESHOLD_MS} ms). Pode causar atraso em salas com muitos alunos.`);
+  }
+  if (activeRoomPin && (!activeRoomState || !activeRoomState.grid)) {
+    activeIssues.push(`[SALA / ESTADO] Sala ${activeRoomPin} sem grade ou estado válido carregado na memória.`);
+  }
+  if (!window.supabase?.createClient) {
+    activeIssues.push("[REALTIME] Cliente Supabase Realtime não carregou na página; atualizações dependem de requisições HTTP.");
+  }
+
+  const lines = [
+    "=== DIAGNÓSTICO DO SITE — CSI TORNEIO ===",
+    `Horário: ${new Date().toLocaleString("pt-BR")}`,
+    `Rota atual: ${window.location.pathname || "/"}`,
+    `Status geral: ${lastHealthLevel.toUpperCase()} (${lastHealthSummary})`,
+    `Latência medida: ${lastMeasuredLatencyMs ? `${lastMeasuredLatencyMs} ms` : "não medida ainda"}`,
+    `Sala ativa: ${activeRoomPin || "nenhuma"} | Jogador: ${activePlayerNick || "nenhum"}`,
+    `Usuário logado: ${authSession?.user?.email || "anônimo/código"} (role: ${currentProfile?.role || "none"})`,
+    ""
+  ];
+
+  if (activeIssues.length) {
+    lines.push("--- CAUSAS PROVÁVEIS IDENTIFICADAS AGORA ---");
+    activeIssues.forEach((item, idx) => lines.push(`${idx + 1}. ${item}`));
+    lines.push("");
+  } else if (!systemIssuesLog.length) {
+    lines.push("--- CAUSAS PROVÁVEIS IDENTIFICADAS AGORA ---");
+    lines.push("Nenhum problema ou lentidão detectado no momento.");
+    lines.push("");
+  }
+
+  lines.push(`--- HISTÓRICO DE OCORRÊNCIAS (${systemIssuesLog.length}) ---`);
+  if (!systemIssuesLog.length) {
+    lines.push("Nenhum erro registrado nesta sessão.");
+  } else {
+    systemIssuesLog.forEach((iss, i) => {
+      lines.push(`[${i + 1}] ${iss.time} | ${iss.severity.toUpperCase()} | ${iss.category}: ${iss.summary}`);
+      if (iss.detail) {
+        lines.push(`    Explicação/Detalhe: ${iss.detail}`);
+      }
+    });
+  }
+
+  return lines.join("\n");
+}
+
+function renderDiagnosticsBox() {
+  const box = document.getElementById("adminDiagnosticsBox");
+  if (!box) return;
+  box.textContent = buildDiagnosticsText();
+}
+
+async function runSystemHealthCheck(showFeedbackToast = false) {
+  if (!navigator.onLine) {
+    updateSystemHealthIndicator("error", "Sem conexão com a internet.");
+    if (showFeedbackToast) toast("🔴 Sem conexão com a internet.");
+    return;
+  }
+
+  const t0 = performance.now();
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/platform_config?id=eq.global&select=bot_test_enabled`, {
+      cache: "no-store",
+      headers: { "apikey": SUPABASE_KEY }
+    });
+    lastMeasuredLatencyMs = Math.round(performance.now() - t0);
+
+    if (!res.ok) {
+      const errBody = await res.text().catch(() => "");
+      recordSystemIssue(
+        "Supabase / API",
+        `Falha HTTP ${res.status} ao consultar configuração`,
+        `O servidor retornou status ${res.status}. Isso pode impedir carregar salas, perfis ou eventos. Detalhe: ${errBody || "sem corpo"}`,
+        "error"
+      );
+      if (showFeedbackToast) toast(`🔴 Erro ${res.status} detectado no servidor.`);
+      return;
+    }
+
+    if (lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS) {
+      updateSystemHealthIndicator("slow", `Conexão lenta (${lastMeasuredLatencyMs} ms).`);
+      if (showFeedbackToast) toast(`🟡 Sistema lento (${lastMeasuredLatencyMs} ms).`);
+    } else {
+      updateSystemHealthIndicator("online", `Online (${lastMeasuredLatencyMs} ms).`);
+      if (showFeedbackToast) toast(`🟢 Sistema online (${lastMeasuredLatencyMs} ms).`);
+    }
+  } catch (err) {
+    lastMeasuredLatencyMs = Math.round(performance.now() - t0);
+    recordSystemIssue(
+      "Rede / Conexão",
+      "Falha ao comunicar com o servidor Supabase",
+      `A requisição falhou antes de concluir (${err?.message || "erro de rede"}). Pode ser queda de Wi-Fi, bloqueio de rede escolar ou indisponibilidade temporária.`,
+      "error"
+    );
+    if (showFeedbackToast) toast("🔴 Falha de rede ao testar o sistema.");
+  }
+}
+
+async function copyDiagnosticsReport() {
+  const txt = buildDiagnosticsText();
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(txt);
+      toast("📋 Relatório de problemas copiado!");
+      return;
+    }
+  } catch (e) {}
+
+  const ta = document.createElement("textarea");
+  ta.value = txt;
+  document.body.appendChild(ta);
+  ta.select();
+  document.execCommand("copy");
+  ta.remove();
+  toast("📋 Relatório de problemas copiado!");
+}
+
+function clearDiagnosticsHistory() {
+  systemIssuesLog.length = 0;
+  updateSystemHealthIndicator(lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS ? "slow" : "online");
+  toast("Logs limpos.");
+}
+
+window.addEventListener("error", (event) => {
+  recordSystemIssue(
+    "Erro de Script (JS)",
+    event?.message || "Erro inesperado no JavaScript",
+    `Arquivo: ${event?.filename || "desconhecido"} • Linha: ${event?.lineno || "?"} • Isso pode travar algum botão ou modal na tela.`,
+    "error"
+  );
+});
+
+window.addEventListener("unhandledrejection", (event) => {
+  const reasonMsg = event?.reason?.message || String(event?.reason || "Promessa rejeitada sem tratamento");
+  recordSystemIssue(
+    "Falha Assíncrona",
+    reasonMsg,
+    "Uma operação em segundo plano (rede, banco ou autenticação) falhou sem resposta esperada.",
+    "error"
+  );
+});
+
+window.addEventListener("online", () => {
+  runSystemHealthCheck(false);
+});
+
+window.addEventListener("offline", () => {
+  updateSystemHealthIndicator("error", "Dispositivo offline.");
+});
 
 let mathSessionState = {
   active: false,
@@ -386,6 +601,7 @@ async function submitGateAccount() {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data.access_token) {
+    recordSystemIssue("Autenticação", "Falha ao autenticar conta", data.msg || data.error_description || `HTTP ${res.status}`, "error");
     return toast(data.msg || data.error_description || "Falha na autenticação.");
   }
 
@@ -723,15 +939,22 @@ async function loadSessionAndProfile() {
 
 async function loadPlatformState() {
   try {
+    const t0 = performance.now();
     const cfgRes = await fetch(`${SUPABASE_URL}/rest/v1/platform_config?id=eq.global&select=bot_test_enabled`, {
       cache: "no-store",
       headers: { "apikey": SUPABASE_KEY }
     });
+    lastMeasuredLatencyMs = Math.round(performance.now() - t0);
     if (cfgRes.ok) {
       const rows = await cfgRes.json().catch(() => []);
       if (Array.isArray(rows) && rows[0]) botTestAllowed = !!rows[0].bot_test_enabled;
+      updateSystemHealthIndicator(lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS ? "slow" : "online");
+    } else {
+      recordSystemIssue("Supabase", `Erro ${cfgRes.status} ao ler configuração global`, "Não foi possível validar o estado global do servidor.", "error");
     }
-  } catch (e) {}
+  } catch (e) {
+    recordSystemIssue("Rede", "Falha ao consultar estado da plataforma", e?.message || "Erro de rede", "error");
+  }
 
   moderatorsEmails = [];
   try {
@@ -910,24 +1133,37 @@ function getSharedRoomMathCycleInfo(nowMs = Date.now()) {
 }
 
 async function callSupabaseRpc(fnName, argsObj) {
+  const t0 = performance.now();
   const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${encodeURIComponent(fnName)}`, {
     method: "POST",
     cache: "no-store",
     headers: getHeaders(true),
     body: JSON.stringify(argsObj || {})
   });
-  if (!res.ok) return null;
+  lastMeasuredLatencyMs = Math.round(performance.now() - t0);
+  if (!res.ok) {
+    const errTxt = await res.text().catch(() => "");
+    recordSystemIssue("RPC Supabase", `Falha na função ${fnName} (HTTP ${res.status})`, errTxt || "RPC indisponível no banco.", "error");
+    return null;
+  }
+  updateSystemHealthIndicator(lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS ? "slow" : "online");
   return await res.json().catch(() => null);
 }
 
 async function fetchLatestRoomSnapshot(pin) {
   const cleanPin = String(pin || "").trim().toUpperCase();
   if (!cleanPin) return null;
+  const t0 = performance.now();
   const res = await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}&select=pin,owner_id,state,deleted_at,admin_locked,admin_deleted&limit=1`, {
     cache: "no-store",
     headers: { "apikey": SUPABASE_KEY }
   });
-  if (!res.ok) return null;
+  lastMeasuredLatencyMs = Math.round(performance.now() - t0);
+  if (!res.ok) {
+    recordSystemIssue("Salas", `Erro ${res.status} ao buscar sala ${cleanPin}`, "Não foi possível ler o estado da sala no Supabase.", "error");
+    return null;
+  }
+  updateSystemHealthIndicator(lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS ? "slow" : "online");
   const rows = await res.json().catch(() => []);
   return Array.isArray(rows) && rows[0] ? rows[0] : null;
 }
@@ -1691,15 +1927,22 @@ function scheduleArenaUiUpdate() {
 
 async function fetchRecentEventsAndSubscribe(pin, pKey, nick, cls) {
   try {
+    const t0 = performance.now();
     const res = await fetch(`${SUPABASE_URL}/rest/v1/sala_eventos?room_pin=eq.${encodeURIComponent(pin)}&order=id.asc&limit=1000`, {
       cache: "no-store",
       headers: { "apikey": SUPABASE_KEY }
     });
+    lastMeasuredLatencyMs = Math.round(performance.now() - t0);
     if (res.ok) {
       const rows = await res.json().catch(() => []);
       if (Array.isArray(rows)) rows.forEach(applyEventToLocalRoom);
+      updateSystemHealthIndicator(lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS ? "slow" : "online");
+    } else {
+      recordSystemIssue("Eventos", `Erro ${res.status} ao carregar eventos da sala ${pin}`, "Não foi possível buscar o histórico de eventos da sala.", "error");
     }
-  } catch (e) {}
+  } catch (e) {
+    recordSystemIssue("Rede", `Falha ao buscar eventos da sala ${pin}`, e?.message || "Erro de rede", "error");
+  }
 
   if (pKey && nick) {
     await publishRoomEvent({
@@ -1826,12 +2069,22 @@ async function publishRoomEvent(payload) {
 
   eventWriteChain = eventWriteChain.then(async () => {
     try {
-      await fetch(`${SUPABASE_URL}/rest/v1/sala_eventos`, {
+      const t0 = performance.now();
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/sala_eventos`, {
         method: "POST",
         headers: { ...getHeaders(true), "Prefer": "return=minimal" },
         body: JSON.stringify(fullPayload)
       });
-    } catch (e) {}
+      lastMeasuredLatencyMs = Math.round(performance.now() - t0);
+      if (!res.ok) {
+        const errTxt = await res.text().catch(() => "");
+        recordSystemIssue("Gravação de Evento", `Falha HTTP ${res.status} ao enviar evento ${fullPayload.event_type}`, errTxt || "Não foi possível gravar na tabela sala_eventos.", "error");
+      } else {
+        updateSystemHealthIndicator(lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS ? "slow" : "online");
+      }
+    } catch (e) {
+      recordSystemIssue("Rede", `Falha ao publicar evento ${fullPayload.event_type}`, e?.message || "Erro de conexão", "error");
+    }
   });
 
   await eventWriteChain;
@@ -3227,6 +3480,9 @@ async function controlChangeUserRole(userId, email, nextRole) {
 
 async function refreshControlPanel() {
   if (!canAccessControlPanel()) return;
+  await runSystemHealthCheck(false);
+  renderDiagnosticsBox();
+
   document.getElementById("controlOperatorEmail").textContent = currentProfile?.email || authSession?.user?.email || "---";
   document.getElementById("controlRoleBadge").textContent = isAdminUser() ? "MASTER ADMIN" : "MODERADOR";
 
@@ -3252,6 +3508,9 @@ async function refreshControlPanel() {
   const profilesById = new Map();
   try {
     const uRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=*&limit=200`, { cache: "no-store", headers: getHeaders(false) });
+    if (!uRes.ok) {
+      recordSystemIssue("Perfis", `Erro ${uRes.status} ao listar contas`, "Verifique políticas RLS ou permissões da tabela profiles.", "error");
+    }
     const users = uRes.ok ? await uRes.json().catch(() => []) : [];
     const listUsers = Array.isArray(users) ? users : [];
     listUsers.forEach(u => { if (u.id) profilesById.set(u.id, u.full_name || u.email || "Professor"); });
@@ -3277,7 +3536,9 @@ async function refreshControlPanel() {
         </tr>
       `;
     }).join("") || `<tr><td colspan="4" style="text-align:center;">Sem contas visíveis.</td></tr>`;
-  } catch (e) {}
+  } catch (e) {
+    recordSystemIssue("Perfis", "Falha ao carregar contas no painel admin", e?.message || "Erro de rede", "error");
+  }
 
   try {
     const roomMap = new Map();
@@ -3294,6 +3555,9 @@ async function refreshControlPanel() {
     });
 
     const rRes = await fetch(`${SUPABASE_URL}/rest/v1/salas?select=pin,owner_id,state,deleted_at,admin_locked,admin_deleted&limit=200`, { cache: "no-store", headers: { "apikey": SUPABASE_KEY } });
+    if (!rRes.ok) {
+      recordSystemIssue("Salas", `Erro ${rRes.status} ao listar salas no painel admin`, "Falha ao ler a tabela salas.", "error");
+    }
     const rooms = rRes.ok ? await rRes.json().catch(() => []) : [];
     if (Array.isArray(rooms)) {
       rooms.forEach(r => {
@@ -3366,7 +3630,9 @@ async function refreshControlPanel() {
         </tr>
       `;
     }).join("") || `<tr><td colspan="6" style="text-align:center;">Nenhuma sala.</td></tr>`;
-  } catch (e) {}
+  } catch (e) {
+    recordSystemIssue("Salas", "Falha ao atualizar lista de salas", e?.message || "Erro de rede", "error");
+  }
 }
 
 function prefillResetPassword(email) {
