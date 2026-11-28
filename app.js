@@ -160,15 +160,20 @@ let eventWriteChain = Promise.resolve();
 let autoStageAdvanceInFlight = false;
 let sharedClockPersistInFlight = false;
 let wordHintClearTimeout = null;
+let healthCheckInFlight = false;
 
-/* ============================================================================
-   AUDITORIA COMPLETA: FUNCIONAMENTO, BUGS, SEGURANÇA E VAZAMENTO DE DADOS
-   ============================================================================ */
 const systemIssuesLog = [];
 const auditFindings = [];
 let lastMeasuredLatencyMs = 0;
 let lastHealthLevel = "online";
 let lastHealthSummary = "Sistema operacional e conectado.";
+
+function addUniqueFinding(targetList, finding) {
+  const exists = targetList.some(
+    item => item.area === finding.area && item.title === finding.title
+  );
+  if (!exists) targetList.push(finding);
+}
 
 function recordSystemIssue(category, summary, detail = "", severity = "error") {
   const entry = {
@@ -230,7 +235,7 @@ function auditClientSecurityAndDom() {
   ];
   const missingDom = requiredDomIds.filter(id => !document.getElementById(id));
   if (missingDom.length) {
-    findings.push({
+    addUniqueFinding(findings, {
       severity: "ERRO / BUG",
       area: "Funcionamento / DOM",
       title: `Elementos ausentes no HTML: ${missingDom.join(", ")}`,
@@ -244,7 +249,7 @@ function auditClientSecurityAndDom() {
       if (payloadPart) {
         const decoded = JSON.parse(atob(payloadPart.replace(/-/g, "+").replace(/_/g, "/")));
         if (decoded?.exp && Date.now() >= decoded.exp * 1000) {
-          findings.push({
+          addUniqueFinding(findings, {
             severity: "SEGURANÇA / SESSÃO",
             area: "Token Expirado",
             title: "Token de autenticação expirado na sessão atual",
@@ -257,7 +262,7 @@ function auditClientSecurityAndDom() {
 
   if (activeRoomPin && activeRoomState) {
     if (!Array.isArray(activeRoomState.grid) || activeRoomState.grid.length !== GRID_SIZE) {
-      findings.push({
+      addUniqueFinding(findings, {
         severity: "BUG / ESTADO",
         area: "Grade do Jogo",
         title: `Grade inválida ou ausente na sala ${activeRoomPin}`,
@@ -265,7 +270,7 @@ function auditClientSecurityAndDom() {
       });
     }
     if (typeof activeRoomState.mathCycleStartMs !== "number" || activeRoomState.mathCycleStartMs <= 0) {
-      findings.push({
+      addUniqueFinding(findings, {
         severity: "BUG / CRONÔMETRO",
         area: "Sincronização de Tempo",
         title: `Cronômetro compartilhado sem mathCycleStartMs válido na sala ${activeRoomPin}`,
@@ -275,7 +280,7 @@ function auditClientSecurityAndDom() {
   }
 
   if (!window.supabase?.createClient) {
-    findings.push({
+    addUniqueFinding(findings, {
       severity: "ERRO / REALTIME",
       area: "Comunicação em Tempo Real",
       title: "SDK Supabase Realtime não carregado",
@@ -297,7 +302,7 @@ async function auditSupabaseEndpointsAndDataLeakage() {
     });
     lastMeasuredLatencyMs = Math.round(performance.now() - t0);
     if (!cfgRes.ok) {
-      findings.push({
+      addUniqueFinding(findings, {
         severity: "ERRO / BANCO",
         area: "platform_config",
         title: `Falha HTTP ${cfgRes.status} ao consultar platform_config`,
@@ -306,7 +311,7 @@ async function auditSupabaseEndpointsAndDataLeakage() {
     }
   } catch (err) {
     lastMeasuredLatencyMs = Math.round(performance.now() - t0);
-    findings.push({
+    addUniqueFinding(findings, {
       severity: "ERRO / REDE",
       area: "Conexão Supabase",
       title: `Falha de rede ao acessar o Supabase: ${err?.message || "erro desconhecido"}`,
@@ -323,11 +328,11 @@ async function auditSupabaseEndpointsAndDataLeakage() {
   }).catch(() => null);
 
   if (rpcCheck && rpcCheck.status === 404) {
-    findings.push({
+    addUniqueFinding(findings, {
       severity: "BUG / CONCORRÊNCIA",
       area: "RPC claim_word_atomic",
       title: "Função atômica claim_word_atomic não encontrada no banco (HTTP 404)",
-      explanation: "Sem essa função no SQL Editor, reivindicação de palavra cai em fluxo não atômico, aumentando risco de conflito com 40+ alunos na mesma sala."
+      explanation: "Execute o SQL com CREATE OR REPLACE FUNCTION public.claim_word_atomic e NOTIFY pgrst, 'reload schema' no SQL Editor do Supabase."
     });
   }
 
@@ -336,13 +341,13 @@ async function auditSupabaseEndpointsAndDataLeakage() {
       table: "profiles",
       url: `${SUPABASE_URL}/rest/v1/profiles?select=id,email,role&limit=5`,
       leakRisk: "VAZAMENTO DE DADOS PESSOAIS",
-      desc: "A tabela profiles retornou dados (e-mail/ID/cargo) sem permissão de admin/moderador. Confirme se o RLS bloqueia acesso indevido a perfis de terceiros."
+      desc: "A tabela profiles retornou dados sem autenticação. Confirme se o RLS bloqueia leitura anônima de perfis."
     },
     {
       table: "moderators",
       url: `${SUPABASE_URL}/rest/v1/moderators?select=email&limit=5`,
       leakRisk: "EXPOSIÇÃO DE SEGURANÇA",
-      desc: "A lista de e-mails de moderadores ficou acessível sem permissão de staff."
+      desc: "A lista de e-mails de moderadores ficou visível sem autenticação."
     }
   ];
 
@@ -352,7 +357,7 @@ async function auditSupabaseEndpointsAndDataLeakage() {
       if (r.ok) {
         const data = await r.json().catch(() => []);
         if (Array.isArray(data) && data.length > 0) {
-          findings.push({
+          addUniqueFinding(findings, {
             severity: `ALERTA • ${chk.leakRisk}`,
             area: `Tabela ${chk.table}`,
             title: `${data.length} registro(s) visível(is) em ${chk.table} sem autenticação`,
@@ -367,10 +372,11 @@ async function auditSupabaseEndpointsAndDataLeakage() {
 }
 
 function buildDiagnosticsText() {
-  const combined = [...auditFindings];
+  const combined = [];
+  auditFindings.forEach(item => addUniqueFinding(combined, item));
 
   if (!navigator.onLine) {
-    combined.unshift({
+    addUniqueFinding(combined, {
       severity: "ERRO / REDE",
       area: "Internet",
       title: "Dispositivo sem conexão com a internet",
@@ -379,7 +385,7 @@ function buildDiagnosticsText() {
   }
 
   if (lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS) {
-    combined.unshift({
+    addUniqueFinding(combined, {
       severity: "LENTIDÃO",
       area: "Latência de Rede/Banco",
       title: `Tempo de resposta alto: ${lastMeasuredLatencyMs} ms`,
@@ -431,31 +437,38 @@ function renderDiagnosticsBox() {
 }
 
 async function runSystemHealthCheck(showFeedbackToast = false) {
-  auditFindings.length = 0;
-  const domAndSec = auditClientSecurityAndDom();
-  auditFindings.push(...domAndSec);
+  if (healthCheckInFlight) return;
+  healthCheckInFlight = true;
 
-  if (!navigator.onLine) {
-    updateSystemHealthIndicator("error", "Sem conexão com a internet.");
-    if (showFeedbackToast) toast("🔴 Sem conexão com a internet.");
-    return;
-  }
+  try {
+    auditFindings.length = 0;
+    const domAndSec = auditClientSecurityAndDom();
+    domAndSec.forEach(item => addUniqueFinding(auditFindings, item));
 
-  const dbAndLeak = await auditSupabaseEndpointsAndDataLeakage();
-  auditFindings.push(...dbAndLeak);
+    if (!navigator.onLine) {
+      updateSystemHealthIndicator("error", "Sem conexão com a internet.");
+      if (showFeedbackToast) toast("🔴 Sem conexão com a internet.");
+      return;
+    }
 
-  const hasCritical = auditFindings.some(f => f.severity.includes("ERRO") || f.severity.includes("VAZAMENTO") || f.severity.includes("BUG"));
-  const hasWarning = auditFindings.some(f => f.severity.includes("ALERTA") || f.severity.includes("SEGURANÇA") || f.severity.includes("LENTIDÃO"));
+    const dbAndLeak = await auditSupabaseEndpointsAndDataLeakage();
+    dbAndLeak.forEach(item => addUniqueFinding(auditFindings, item));
 
-  if (hasCritical) {
-    updateSystemHealthIndicator("error", `${auditFindings.length} ponto(s) crítico(s)/alerta(s) encontrado(s).`);
-    if (showFeedbackToast) toast("🔴 Problemas ou alertas encontrados no diagnóstico.");
-  } else if (hasWarning || lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS) {
-    updateSystemHealthIndicator("slow", lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS ? `Conexão lenta (${lastMeasuredLatencyMs} ms).` : "Atenção de segurança/latência.");
-    if (showFeedbackToast) toast("🟡 Atenção ou lentidão detectada no diagnóstico.");
-  } else {
-    updateSystemHealthIndicator("online", `Online e sem falhas críticas (${lastMeasuredLatencyMs || 120} ms).`);
-    if (showFeedbackToast) toast(`🟢 Tudo verificado e estável (${lastMeasuredLatencyMs} ms).`);
+    const hasCritical = auditFindings.some(f => f.severity.includes("ERRO") || f.severity.includes("VAZAMENTO") || f.severity.includes("BUG"));
+    const hasWarning = auditFindings.some(f => f.severity.includes("ALERTA") || f.severity.includes("SEGURANÇA") || f.severity.includes("LENTIDÃO"));
+
+    if (hasCritical) {
+      updateSystemHealthIndicator("error", `${auditFindings.length} ponto(s) crítico(s)/alerta(s) encontrado(s).`);
+      if (showFeedbackToast) toast("🔴 Problemas ou alertas encontrados no diagnóstico.");
+    } else if (hasWarning || lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS) {
+      updateSystemHealthIndicator("slow", lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS ? `Conexão lenta (${lastMeasuredLatencyMs} ms).` : "Atenção de segurança/latência.");
+      if (showFeedbackToast) toast("🟡 Atenção ou lentidão detectada no diagnóstico.");
+    } else {
+      updateSystemHealthIndicator("online", `Online e sem falhas críticas (${lastMeasuredLatencyMs || 120} ms).`);
+      if (showFeedbackToast) toast(`🟢 Tudo verificado e estável (${lastMeasuredLatencyMs} ms).`);
+    }
+  } finally {
+    healthCheckInFlight = false;
   }
 }
 
