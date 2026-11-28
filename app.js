@@ -157,10 +157,12 @@ let twoMinTimerInterval = null;
 let lastTriggeredRoomMathCycle = 0;
 let eventWriteChain = Promise.resolve();
 let autoStageAdvanceInFlight = false;
+let sharedClockPersistInFlight = false;
+let wordHintClearTimeout = null;
 
 let mathSessionState = {
   active: false,
-  mode: null, // "timer" | "stage_change" | "recomposition"
+  mode: null,
   remainingCount: 0,
   totalCount: 0,
   attemptsLeft: MAX_MATH_ATTEMPTS_PER_QUESTION,
@@ -860,10 +862,39 @@ function ensurePlayerEntry(pk, name, cls) {
   return p;
 }
 
+async function persistSharedMathCycleStartIfMissing() {
+  if (!activeRoomPin || !activeRoomState || sharedClockPersistInFlight) return;
+  if (typeof activeRoomState.mathCycleStartMs === "number" && activeRoomState.mathCycleStartMs > 0) return;
+
+  sharedClockPersistInFlight = true;
+  try {
+    const latest = await fetchLatestRoomSnapshot(activeRoomPin).catch(() => null);
+    if (latest?.state && typeof latest.state.mathCycleStartMs === "number" && latest.state.mathCycleStartMs > 0) {
+      activeRoomState.mathCycleStartMs = latest.state.mathCycleStartMs;
+      return;
+    }
+    const startTs = Date.now();
+    activeRoomState.mathCycleStartMs = startTs;
+    await fetch(`${SUPABASE_URL}/rest/v1/salas`, {
+      method: "POST",
+      headers: { ...getHeaders(true), "Prefer": "resolution=merge-duplicates" },
+      body: JSON.stringify({
+        pin: activeRoomPin,
+        owner_id: activeRoomMeta?.owner_id || latest?.owner_id || null,
+        state: { ...(latest?.state || {}), ...activeRoomState, mathCycleStartMs: startTs },
+        updated_at: new Date().toISOString()
+      })
+    }).catch(() => {});
+  } finally {
+    sharedClockPersistInFlight = false;
+  }
+}
+
 function ensureRoomSharedMathClock() {
   if (!activeRoomState) return Date.now();
-  if (!activeRoomState.mathCycleStartMs || typeof activeRoomState.mathCycleStartMs !== "number") {
+  if (typeof activeRoomState.mathCycleStartMs !== "number" || activeRoomState.mathCycleStartMs <= 0) {
     activeRoomState.mathCycleStartMs = Date.now();
+    persistSharedMathCycleStartIfMissing();
   }
   return activeRoomState.mathCycleStartMs;
 }
@@ -1201,6 +1232,60 @@ function isStudentInActiveArena() {
   return !document.getElementById("activeArenaSection")?.classList.contains("hidden");
 }
 
+function resolveWordInitialCoord(wordUpper) {
+  const cleanWord = String(wordUpper || "").trim().toUpperCase();
+  if (!cleanWord) return null;
+
+  const placements = activeRoomState?.wordPlacements || [];
+  const matchedPlacement = placements.find(p => String(p.word || "").toUpperCase() === cleanWord);
+  if (matchedPlacement && Array.isArray(matchedPlacement.coords) && matchedPlacement.coords[0]) {
+    const [r, c] = String(matchedPlacement.coords[0]).split(",").map(Number);
+    if (!Number.isNaN(r) && !Number.isNaN(c)) {
+      return `${r},${c}`;
+    }
+  }
+
+  if (Array.isArray(activeRoomState?.grid)) {
+    for (let r = 0; r < activeRoomState.grid.length; r++) {
+      for (let c = 0; c < (activeRoomState.grid[r]?.length || 0); c++) {
+        if (String(activeRoomState.grid[r][c] || "").toUpperCase() === cleanWord[0]) {
+          return `${r},${c}`;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function blinkWordInitialOnBoard(wordUpper, displayLabel = "") {
+  const coordKey = resolveWordInitialCoord(wordUpper);
+  if (!coordKey) return;
+
+  const [r, c] = coordKey.split(",").map(Number);
+  const gridEl = document.getElementById("arenaWsGrid");
+  const targetCell = gridEl?.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`);
+
+  document.querySelectorAll("#arenaWsGrid .cell.word-hint-blink").forEach(el => {
+    el.classList.remove("word-hint-blink");
+  });
+  if (wordHintClearTimeout) {
+    clearTimeout(wordHintClearTimeout);
+    wordHintClearTimeout = null;
+  }
+
+  if (targetCell) {
+    targetCell.classList.add("word-hint-blink");
+    wordHintClearTimeout = setTimeout(() => {
+      targetCell.classList.remove("word-hint-blink");
+      wordHintClearTimeout = null;
+    }, 6000);
+  }
+
+  const shownWord = displayLabel || wordUpper;
+  const firstLetter = String(wordUpper || "")[0] || "";
+  showStudentHintBanner(`Dica de palavra (${shownWord}): a letra inicial "${firstLetter}" está piscando no tabuleiro.`);
+}
+
 function applyEventToLocalRoom(ev) {
   if (!activeRoomState || !ev) return;
 
@@ -1299,6 +1384,12 @@ function applyEventToLocalRoom(ev) {
       kickStudentToCodeLobby("Você foi removido da sala pelo professor.");
       return;
     }
+  } else if (ev.event_type === "ADMIN_SEND_HINT_WORD") {
+    const hintedWord = String(ev.word || "").trim().toUpperCase();
+    const displayLabel = String(ev.player_name && ev.player_name !== "Sistema/Admin" ? "" : (ev.target_player_key || "")).trim();
+    if (hintedWord && isStudentInActiveArena()) {
+      blinkWordInitialOnBoard(hintedWord, displayLabel);
+    }
   } else if (ev.event_type === "ADMIN_SEND_HINT") {
     const targetKey = ev.target_player_key || pk;
     const hintText = String(ev.hint_text || ev.word || "Atenção aos sinais e à função da palavra na frase.").trim();
@@ -1330,8 +1421,10 @@ function applyEventToLocalRoom(ev) {
     activeRoomState.claimedWords = {};
     activeRoomState.grid = built.grid;
     activeRoomState.wordPlacements = built.placements;
-    activeRoomState.mathCycleStartMs = Date.now();
-    lastTriggeredRoomMathCycle = 0;
+    if (typeof activeRoomState.mathCycleStartMs !== "number" || activeRoomState.mathCycleStartMs <= 0) {
+      activeRoomState.mathCycleStartMs = Date.now();
+    }
+    lastTriggeredRoomMathCycle = getSharedRoomMathCycleInfo().cycleIndex;
 
     if (myKey && recompKeys.includes(myKey) && isStudentInActiveArena()) {
       triggerRecompositionQueue(`Fase encerrada! Você entrou na recomposição: resolva 3 exercícios para voltar na Fase ${nextStage}.`);
@@ -1350,8 +1443,10 @@ function applyEventToLocalRoom(ev) {
     activeRoomState.closed = false;
     activeRoomState.stage = 1;
     activeRoomState.claimedWords = {};
-    activeRoomState.mathCycleStartMs = Date.now();
-    lastTriggeredRoomMathCycle = 0;
+    if (typeof activeRoomState.mathCycleStartMs !== "number" || activeRoomState.mathCycleStartMs <= 0) {
+      activeRoomState.mathCycleStartMs = Date.now();
+    }
+    lastTriggeredRoomMathCycle = getSharedRoomMathCycleInfo().cycleIndex;
     mathSessionState.lastStageObserved = 1;
     clearPendingMathSession();
     Object.values(activeRoomState.players).forEach(p => {
@@ -1380,7 +1475,7 @@ function showStudentHintBanner(hintText) {
   if (!banner || !txtEl) return;
   txtEl.textContent = hintText;
   banner.classList.remove("hidden");
-  toast(`💡 Dica do professor: ${hintText}`);
+  toast(`💡 ${hintText}`);
 }
 
 function hideStudentHintBanner() {
@@ -1411,6 +1506,7 @@ async function advanceStageWithRecomposition(reasonLabel = "16 palavras concluí
     const story = STORIES[nextStoryIdx];
     const built = buildWordSearchMatrix(`${activeRoomPin}_s${nextStage}_${Date.now()}`, story.words);
     const recompCount = Math.max(1, Number(activeRoomState.autoRecompCount ?? AUTO_RECOMP_DEFAULT_COUNT));
+    const freshCycleStart = Date.now();
 
     const rpcRes = await callSupabaseRpc("advance_stage_atomic", {
       p_pin: activeRoomPin,
@@ -1447,8 +1543,18 @@ async function advanceStageWithRecomposition(reasonLabel = "16 palavras concluí
         activeRoomState.grid = built.grid;
         activeRoomState.wordPlacements = built.placements;
       }
-      activeRoomState.mathCycleStartMs = Date.now();
-      lastTriggeredRoomMathCycle = 0;
+      activeRoomState.mathCycleStartMs = freshCycleStart;
+      await fetch(`${SUPABASE_URL}/rest/v1/salas`, {
+        method: "POST",
+        headers: { ...getHeaders(true), "Prefer": "resolution=merge-duplicates" },
+        body: JSON.stringify({
+          pin: activeRoomPin,
+          owner_id: activeRoomMeta?.owner_id || authSession?.user?.id || null,
+          state: activeRoomState,
+          updated_at: new Date().toISOString()
+        })
+      }).catch(() => {});
+      lastTriggeredRoomMathCycle = getSharedRoomMathCycleInfo().cycleIndex;
 
       const recompKeys = Array.isArray(rpcRes.recomp_player_keys) ? rpcRes.recomp_player_keys : [];
       const myKey = activePlayerNick ? makePlayerKey(activePlayerNick, activePlayerClass) : null;
@@ -1494,7 +1600,7 @@ async function advanceStageWithRecomposition(reasonLabel = "16 palavras concluí
       claimedWords: {},
       grid: built.grid,
       wordPlacements: built.placements,
-      mathCycleStartMs: Date.now()
+      mathCycleStartMs: freshCycleStart
     });
     lastTriggeredRoomMathCycle = 0;
 
@@ -1645,9 +1751,12 @@ async function fetchRecentEventsAndSubscribe(pin, pKey, nick, cls) {
         }
         if (nextRow.state && activeRoomState) {
           const prevPlayers = activeRoomState.players || {};
+          const incomingClock = typeof nextRow.state.mathCycleStartMs === "number" && nextRow.state.mathCycleStartMs > 0
+            ? nextRow.state.mathCycleStartMs
+            : (activeRoomState.mathCycleStartMs || Date.now());
           activeRoomState = {
             ...nextRow.state,
-            mathCycleStartMs: nextRow.state.mathCycleStartMs || activeRoomState.mathCycleStartMs || Date.now(),
+            mathCycleStartMs: incomingClock,
             players: { ...prevPlayers, ...(nextRow.state.players || {}) }
           };
           scheduleArenaUiUpdate();
@@ -1687,7 +1796,11 @@ async function publishRoomEvent(payload) {
       }
       const snap = await fetchLatestRoomSnapshot(fullPayload.room_pin).catch(() => null);
       if (snap?.state && activeRoomState) {
-        activeRoomState = { ...activeRoomState, ...snap.state };
+        activeRoomState = {
+          ...activeRoomState,
+          ...snap.state,
+          mathCycleStartMs: snap.state.mathCycleStartMs || activeRoomState.mathCycleStartMs
+        };
         scheduleArenaUiUpdate();
       }
       return;
@@ -1699,6 +1812,7 @@ async function publishRoomEvent(payload) {
       if (snap?.state && activeRoomState) {
         activeRoomState = {
           ...snap.state,
+          mathCycleStartMs: snap.state.mathCycleStartMs || activeRoomState.mathCycleStartMs,
           players: { ...(activeRoomState.players || {}), ...(snap.state.players || {}) }
         };
       }
@@ -2543,6 +2657,33 @@ async function assertRoomActionAllowed() {
   return true;
 }
 
+async function consoleSendWordHint() {
+  if (!(await assertRoomActionAllowed())) return;
+
+  const story = STORIES[(activeRoomState?.storyIdx || 0) % STORIES.length];
+  const claimed = activeRoomState?.claimedWords || {};
+  const availableWords = (story?.words || []).filter(w => !claimed[w.word]);
+  const pool = availableWords.length ? availableWords : (story?.words || []);
+  if (!pool.length) return toast("Nenhuma palavra disponível para dica nesta fase.");
+
+  const chosen = pool[Math.floor(Math.random() * pool.length)];
+  const wordUpper = String(chosen.word || "").trim().toUpperCase();
+  const firstLetter = wordUpper[0] || "";
+
+  await publishRoomEvent({
+    room_pin: activeRoomPin,
+    stage: activeRoomState?.stage || 1,
+    event_type: "ADMIN_SEND_HINT_WORD",
+    player_key: "admin_system",
+    player_name: "Sistema/Admin",
+    player_class: "Geral",
+    word: wordUpper,
+    target_player_key: chosen.display || wordUpper
+  });
+
+  toast(`💡 Dica de palavra enviada: inicial "${firstLetter}" piscando para ${chosen.display || wordUpper}!`);
+}
+
 async function persistRoomStatePatch(patchObj) {
   if (!(await assertRoomActionAllowed())) return false;
   Object.assign(activeRoomState, patchObj);
@@ -2906,7 +3047,7 @@ function renderTeacherConsole() {
   const btnClose = document.getElementById("btnConsoleToggleRoom");
   if (btnClose) btnClose.textContent = activeRoomState.closed ? "🔓 Reabrir Sala" : "🔒 Encerrar Sala";
 
-  ["btnConsoleStartMatch", "btnConsoleEndMatch", "btnConsoleStartOrNext", "btnConsoleToggleRoom", "btnConsoleNewMatch"].forEach(id => {
+  ["btnConsoleStartMatch", "btnConsoleEndMatch", "btnConsoleStartOrNext", "btnConsoleToggleRoom", "btnConsoleNewMatch", "btnConsoleWordHint"].forEach(id => {
     const b = document.getElementById(id);
     if (b) b.disabled = lockedByAdmin;
   });
