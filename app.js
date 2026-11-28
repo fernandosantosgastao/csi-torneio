@@ -3,7 +3,9 @@ const CLASS_COLORS = {
   "Adjetivo":    "#c084fc",
   "Artigo":      "#2dd4bf",
   "Numeral":     "#fb923c",
- 
+  "Pronome":     "#818cf8",
+  "Verbo":       "#fbbf24",
+  "Advérbio":    "#34d399",
   "Preposição":  "#f472b6",
   "Conjunção":   "#a3e635",
   "Interjeição": "#f87171"
