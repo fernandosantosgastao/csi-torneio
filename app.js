@@ -224,7 +224,6 @@ function updateSystemHealthIndicator(level, customLabel = "") {
 function auditClientSecurityAndDom() {
   const findings = [];
 
-  // 1. Verificação de elementos críticos da interface
   const requiredDomIds = [
     "routeLoginGate", "routeHome", "routeSalasOnline", "routeCreateClass",
     "routeControlPanel", "activeArenaSection", "arenaWsGrid", "grammarQuizModal", "twoMinMathModal"
@@ -239,7 +238,6 @@ function auditClientSecurityAndDom() {
     });
   }
 
-  // 2. Verificação de segurança no front-end e sessão
   if (typeof SUPABASE_KEY === "string" && SUPABASE_KEY.length > 0) {
     findings.push({
       severity: "SEGURANÇA",
@@ -266,7 +264,6 @@ function auditClientSecurityAndDom() {
     } catch (e) {}
   }
 
-  // 3. Verificação de consistência do estado de jogo / cronômetro
   if (activeRoomPin && activeRoomState) {
     if (!Array.isArray(activeRoomState.grid) || activeRoomState.grid.length !== GRID_SIZE) {
       findings.push({
@@ -327,7 +324,6 @@ async function auditSupabaseEndpointsAndDataLeakage() {
     return findings;
   }
 
-  // Checagem de RPCs atômicos
   const rpcCheck = await fetch(`${SUPABASE_URL}/rest/v1/rpc/claim_word_atomic`, {
     method: "POST",
     cache: "no-store",
@@ -344,7 +340,6 @@ async function auditSupabaseEndpointsAndDataLeakage() {
     });
   }
 
-  // Checagem de possível vazamento de dados (leitura aberta sem auth ou exposição ampla)
   const sensitiveChecks = [
     {
       table: "profiles",
