@@ -238,15 +238,6 @@ function auditClientSecurityAndDom() {
     });
   }
 
-  if (typeof SUPABASE_KEY === "string" && SUPABASE_KEY.length > 0) {
-    findings.push({
-      severity: "SEGURANÇA",
-      area: "Exposição de Chave Pública",
-      title: "Chave pública do Supabase presente no código front-end",
-      explanation: "Qualquer usuário pode inspecionar a chave pública no navegador. Isso é normal em apps web com Supabase, MAS exige Row Level Security (RLS) rígido no banco para impedir escrita indevida ou leitura de dados privados."
-    });
-  }
-
   if (authSession?.access_token) {
     try {
       const payloadPart = authSession.access_token.split(".")[1];
@@ -345,32 +336,26 @@ async function auditSupabaseEndpointsAndDataLeakage() {
       table: "profiles",
       url: `${SUPABASE_URL}/rest/v1/profiles?select=id,email,role&limit=5`,
       leakRisk: "VAZAMENTO DE DADOS PESSOAIS",
-      desc: "A tabela profiles retornou dados (e-mail/ID/cargo) pela API REST. Se o RLS permitir SELECT amplo para anon/usuários comuns, dados de contas podem vazar."
+      desc: "A tabela profiles retornou dados (e-mail/ID/cargo) sem permissão de admin/moderador. Confirme se o RLS bloqueia acesso indevido a perfis de terceiros."
     },
     {
       table: "moderators",
       url: `${SUPABASE_URL}/rest/v1/moderators?select=email&limit=5`,
       leakRisk: "EXPOSIÇÃO DE SEGURANÇA",
-      desc: "A lista de e-mails de moderadores está visível na consulta atual. Em produção, apenas admin/moderador autorizado deve ler essa tabela."
-    },
-    {
-      table: "salas",
-      url: `${SUPABASE_URL}/rest/v1/salas?select=pin,owner_id,state&limit=5`,
-      leakRisk: "EXPOSIÇÃO DE SALAS / IDs",
-      desc: "A consulta em salas retornou owner_id e estado completo da sala. Verifique se o RLS filtra adequadamente o que cada perfil pode ler ou alterar."
+      desc: "A lista de e-mails de moderadores ficou acessível sem permissão de staff."
     }
   ];
 
   for (const chk of sensitiveChecks) {
     try {
-      const r = await fetch(chk.url, { cache: "no-store", headers: getHeaders(false) });
+      const r = await fetch(chk.url, { cache: "no-store", headers: { "apikey": SUPABASE_KEY } });
       if (r.ok) {
         const data = await r.json().catch(() => []);
-        if (Array.isArray(data) && data.length > 0 && !isAdminUser()) {
+        if (Array.isArray(data) && data.length > 0) {
           findings.push({
             severity: `ALERTA • ${chk.leakRisk}`,
             area: `Tabela ${chk.table}`,
-            title: `${data.length} registro(s) exposto(s) em ${chk.table} sem perfil Master Admin`,
+            title: `${data.length} registro(s) visível(is) em ${chk.table} sem autenticação`,
             explanation: chk.desc
           });
         }
