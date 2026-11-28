@@ -517,6 +517,29 @@
       font-size: 0.9rem;
     }
 
+    @keyframes wordInitialBlinkPulse {
+      0%, 100% {
+        background: #facc15 !important;
+        color: #020617 !important;
+        transform: scale(1.14);
+        box-shadow: 0 0 0 3px rgba(250, 204, 21, 0.85), 0 0 18px #facc15;
+        z-index: 5;
+      }
+      50% {
+        background: #ff0055 !important;
+        color: #ffffff !important;
+        transform: scale(0.96);
+        box-shadow: 0 0 0 3px rgba(255, 0, 85, 0.85), 0 0 18px #ff0055;
+        z-index: 5;
+      }
+    }
+
+    #arenaWsGrid .cell.word-hint-blink {
+      animation: wordInitialBlinkPulse 0.65s ease-in-out infinite;
+      font-weight: 900;
+      border-radius: 6px;
+    }
+
     .math-timer-clock {
       font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
       font-weight: 900;
@@ -1003,6 +1026,7 @@
             <button type="button" class="btn-success btn-sm" id="btnConsoleStartMatch" onclick="consoleStartMatch()">🚀 Iniciar Partida</button>
             <button type="button" class="btn-danger btn-sm" id="btnConsoleEndMatch" onclick="consoleEndMatch()">⏹️ Encerrar Partida</button>
             <button type="button" class="btn-gold btn-sm" id="btnConsoleStartOrNext" onclick="consoleAdvanceStage()">⏭️ Encerrar Fase &amp; Classificar</button>
+            <button type="button" class="btn-primary btn-sm" id="btnConsoleWordHint" onclick="consoleSendWordHint()">💡 Dica de Palavra</button>
             <button type="button" class="btn-danger btn-sm" id="btnConsoleToggleRoom" onclick="consoleToggleClose()">🔒 Encerrar Sala</button>
             <button type="button" class="btn-success btn-sm" onclick="exportRoomCsv()">📥 Exportar (CSV)</button>
             <button type="button" class="btn-primary btn-sm" id="btnConsoleNewMatch" onclick="consoleNewMatch()">🔄 Novo Torneio</button>
@@ -1162,6 +1186,7 @@
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button type="button" class="btn-success btn-sm" onclick="consoleStartMatch()">🚀 Iniciar</button>
           <button type="button" class="btn-gold btn-sm" onclick="consoleAdvanceStage()">⏭️ Encerrar Fase &amp; Classificar</button>
+          <button type="button" class="btn-primary btn-sm" onclick="consoleSendWordHint()">💡 Dica de Palavra</button>
           <button type="button" class="btn-danger btn-sm" onclick="consoleToggleClose()">🔒 Fechar/Reabrir Sala</button>
           <button type="button" class="btn-purple btn-sm" onclick="adminToggleLockRoom(activeRoomPin)">🔐 Trancar/Bloquear Prof.</button>
           <button type="button" class="btn-ghost btn-sm" onclick="exportRoomCsv()">📥 CSV</button>
@@ -1209,10 +1234,10 @@
 <div id="twoMinMathModal" class="modal-backdrop hidden">
   <div class="modal-card math-lock">
     <div style="display:flex; justify-content:space-between; align-items:center;">
-      <span style="font-size:0.8rem; color:#d8b4fe; font-weight:800;">🧮 DESAFIO DE 2 MINUTOS</span>
+      <span style="font-size:0.8rem; color:#d8b4fe; font-weight:800;">🔒 PORTAL MATEMÁTICO</span>
       <span id="twoMinMathOp" style="background:var(--purple); color:#fff; font-size:0.75rem; font-weight:800; padding:3px 9px; border-radius:999px;">OPERAÇÃO</span>
     </div>
-    <h2 style="margin:8px 0 6px 0; color:#f3e8ff;">Resolva para continuar!</h2>
+    <h2 style="margin:8px 0 6px 0; color:#f3e8ff;">Resolva para liberar o tabuleiro!</h2>
     <p id="twoMinMathQuestion" style="background:var(--bg-panel); padding:14px; border-radius:12px; font-size:1.05rem; margin-bottom:12px; border-left:4px solid var(--purple); color:#fff; font-weight:700;"></p>
     <div class="math-options" id="twoMinMathOptions"></div>
   </div>
@@ -1236,6 +1261,6 @@
     window.addEventListener("storage", updateDrawerUser);
   })();
 </script>
-<script src="/app.js?v=35"></script>
+<script src="/app.js?v=36"></script>
 </body>
 </html>
