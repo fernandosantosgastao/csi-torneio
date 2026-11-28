@@ -16,7 +16,7 @@ const GRID_SIZE = 14;
 const MATH_INTERVAL_MS = 120000;
 const STAGE_MATH_COUNT = 3;
 const RECOMP_MATH_COUNT = 3;
-const MAX_MATH_ATTEMPTS_PER_QUESTION = 2;
+const MAX_MATH_ATTEMPTS_PER_QUESTION = 3;
 const AUTO_RECOMP_DEFAULT_COUNT = 2;
 const PENALTY_DEFAULT_MS = 60000;
 const RESTORE_WINDOW_DAYS = 30;
@@ -32,6 +32,8 @@ const DEFAULT_24H_ROOMS = [
 const STORIES = [
   {
     title: "O Enigma da Cabana do Mago",
+    mathSetting: "na cabana do mago",
+    mathItems: ["moedas de prata", "pergaminhos antigos", "cristais arcanos", "frascos de elixir"],
     html: `1. Na <span class="word-tag" data-w="VELHA">(1) velha</span> <span class="word-tag" data-w="CABANA">(2) cabana</span> abandonada, existia <span class="word-tag" data-w="UM">(3) um</span> baú <span class="word-tag" data-w="AMARELO">(4) amarelo</span> <span class="word-tag" data-w="COM">(5) com</span> <span class="word-tag" data-w="TRINTA">(6) trinta</span> moedas de prata.<br>2. O mágico <span class="word-tag" data-w="QUE">(7) que</span> <span class="word-tag" data-w="CUIDA">(8) cuida</span> do lugar exige o dobro das moedas <span class="word-tag" data-w="PARA">(9) para</span> entregar a chave.<br>3. <span class="word-tag" data-w="ONTEM">(10) Ontem</span>, dividimos doze pergaminhos igualmente entre quatro cofres, <span class="word-tag" data-w="MAS">(11) mas</span> <span class="word-tag" data-w="NINGUEM">(12) ninguém</span> <span class="word-tag" data-w="ABRIU">(13) abriu</span> a porta.<br>4. — <span class="word-tag" data-w="CUIDADO">(14) Cuidado!</span> — gritou o guardião, descendo quinze degraus <span class="word-tag" data-w="DEPRESSA">(15) depressa</span> antes de subir <span class="word-tag" data-w="SEIS">(16) seis</span>.`,
     words: [
       { word: "VELHA", display: "(1) velha", cls: "Adjetivo", sentence: "Na [velha] cabana abandonada...", hint: "Caracteriza o substantivo 'cabana'." },
@@ -54,6 +56,8 @@ const STORIES = [
   },
   {
     title: "O Tesouro do Navio Fantasma",
+    mathSetting: "no navio fantasma",
+    mathItems: ["rubis brilhantes", "moedas de ouro", "mapas antigos", "bússolas douradas"],
     html: `1. O <span class="word-tag" data-w="GRANDE">(1) grande</span> <span class="word-tag" data-w="NAVIO">(2) navio</span> ancorou <span class="word-tag" data-w="PERTO">(3) perto</span> da ilha <span class="word-tag" data-w="ESCURA">(4) escura</span> <span class="word-tag" data-w="COM">(5) com</span> <span class="word-tag" data-w="VINTE">(6) vinte</span> caixas de ouro.<br>2. O capitão <span class="word-tag" data-w="NOS">(7) nos</span> <span class="word-tag" data-w="AVISOU">(8) avisou</span> que cada caixa guarda o triplo <span class="word-tag" data-w="DE">(9) de</span> rubis brilhantes.<br>3. <span class="word-tag" data-w="HOJE">(10) Hoje</span>, repartimos dezoito mapas antigos entre três marujos, <span class="word-tag" data-w="POREM">(11) porém</span> <span class="word-tag" data-w="ALGUEM">(12) alguém</span> <span class="word-tag" data-w="ESCONDEU">(13) escondeu</span> <span class="word-tag" data-w="AS">(14) as</span> chaves.<br>4. — <span class="word-tag" data-w="SOCORRO">(15) Socorro!</span> — gritou o pirata, navegando <span class="word-tag" data-w="QUATRO">(16) quatro</span> léguas para o norte.`,
     words: [
       { word: "GRANDE", display: "(1) grande", cls: "Adjetivo", sentence: "O [grande] navio ancorou...", hint: "Caracteriza 'navio'." },
@@ -76,6 +80,8 @@ const STORIES = [
   },
   {
     title: "O Laboratório do Alquimista",
+    mathSetting: "no laboratório do alquimista",
+    mathItems: ["gotas azuis", "frascos de poção", "cristais dourados", "tubos de ensaio"],
     html: `1. <span class="word-tag" data-w="AQUELE">(1) Aquele</span> <span class="word-tag" data-w="CIENTISTA">(2) cientista</span> <span class="word-tag" data-w="MALUCO">(3) maluco</span> <span class="word-tag" data-w="MISTUROU">(4) misturou</span> <span class="word-tag" data-w="OITO">(5) oito</span> gotas <span class="word-tag" data-w="AZUIS">(6) azuis</span> <span class="word-tag" data-w="EM">(7) em</span> <span class="word-tag" data-w="CADA">(8) cada</span> frasco.<br>2. <span class="word-tag" data-w="ELE">(9) Ele</span> usou cinco vidros grandes <span class="word-tag" data-w="E">(10) e</span> anotou <span class="word-tag" data-w="TUDO">(11) tudo</span> <span class="word-tag" data-w="RAPIDAMENTE">(12) rapidamente</span> no caderno.<br>3. <span class="word-tag" data-w="SEMPRE">(13) Sempre</span> <span class="word-tag" data-w="SOBRA">(14) sobra</span> <span class="word-tag" data-w="UMA">(15) uma</span> poção mágica!<br>4. — <span class="word-tag" data-w="EURECA">(16) Eureca!</span> — comemorou o mestre ao ver o brilho dourado.`,
     words: [
       { word: "AQUELE", display: "(1) Aquele", cls: "Pronome", sentence: "[Aquele] cientista maluco...", hint: "Pronome demonstrativo." },
@@ -98,6 +104,8 @@ const STORIES = [
   },
   {
     title: "A Torre do Relógio Antigo",
+    mathSetting: "na torre do relógio",
+    mathItems: ["engrenagens de bronze", "molas antigas", "ponteiros dourados", "sinos pequenos"],
     html: `1. <span class="word-tag" data-w="DOZE">(1) Doze</span> <span class="word-tag" data-w="ENGRENAGENS">(2) engrenagens</span> <span class="word-tag" data-w="PESADAS">(3) pesadas</span> <span class="word-tag" data-w="GIRAM">(4) giram</span> <span class="word-tag" data-w="LENTAMENTE">(5) lentamente</span> <span class="word-tag" data-w="DENTRO">(6) dentro</span> <span class="word-tag" data-w="DA">(7) da</span> torre.<br>2. <span class="word-tag" data-w="NOSSO">(8) Nosso</span> relojoeiro <span class="word-tag" data-w="CONSERTOU">(9) consertou</span> sete peças <span class="word-tag" data-w="ANTES">(10) antes</span> <span class="word-tag" data-w="DO">(11) do</span> meio-dia.<br>3. O sino <span class="word-tag" data-w="DOURADO">(12) dourado</span> toca <span class="word-tag" data-w="QUANDO">(13) quando</span> <span class="word-tag" data-w="OS">(14) os</span> ponteiros <span class="word-tag" data-w="SE">(15) se</span> encontram.<br>4. — <span class="word-tag" data-w="SILENCIO">(16) Silêncio!</span> — pediu o guarda ao ouvir o mecanismo.`,
     words: [
       { word: "DOZE", display: "(1) Doze", cls: "Numeral", sentence: "[Doze] engrenagens pesadas...", hint: "Numeral." },
@@ -141,10 +149,11 @@ let activePlayerClass = "Geral";
 let lastProcessedEventId = 0;
 const seenEventIds = new Set();
 let eventStreamChannel = null;
+let roomStateChannel = null;
 let sbClient = null;
 let uiRenderDebounce = null;
 let twoMinTimerInterval = null;
-let nextMathAtMs = 0;
+let lastTriggeredRoomMathCycle = 0;
 let eventWriteChain = Promise.resolve();
 let autoStageAdvanceInFlight = false;
 
@@ -155,6 +164,7 @@ let mathSessionState = {
   totalCount: 0,
   attemptsLeft: MAX_MATH_ATTEMPTS_PER_QUESTION,
   task: null,
+  subtitle: "",
   lastStageObserved: null
 };
 
@@ -784,6 +794,47 @@ function ensurePlayerEntry(pk, name, cls) {
   return p;
 }
 
+function ensureRoomSharedMathClock() {
+  if (!activeRoomState) return Date.now();
+  if (!activeRoomState.mathCycleStartMs || typeof activeRoomState.mathCycleStartMs !== "number") {
+    activeRoomState.mathCycleStartMs = Date.now();
+  }
+  return activeRoomState.mathCycleStartMs;
+}
+
+function getSharedRoomMathCycleInfo(nowMs = Date.now()) {
+  const startMs = ensureRoomSharedMathClock();
+  const elapsed = Math.max(0, nowMs - startMs);
+  const cycleIndex = Math.floor(elapsed / MATH_INTERVAL_MS);
+  const cycleStartMs = startMs + cycleIndex * MATH_INTERVAL_MS;
+  const nextAtMs = cycleStartMs + MATH_INTERVAL_MS;
+  const leftMs = Math.max(0, nextAtMs - nowMs);
+  return { startMs, cycleIndex, cycleStartMs, nextAtMs, leftMs };
+}
+
+async function callSupabaseRpc(fnName, argsObj) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${encodeURIComponent(fnName)}`, {
+    method: "POST",
+    cache: "no-store",
+    headers: getHeaders(true),
+    body: JSON.stringify(argsObj || {})
+  });
+  if (!res.ok) return null;
+  return await res.json().catch(() => null);
+}
+
+async function fetchLatestRoomSnapshot(pin) {
+  const cleanPin = String(pin || "").trim().toUpperCase();
+  if (!cleanPin) return null;
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}&select=pin,owner_id,state,deleted_at,admin_locked,admin_deleted&limit=1`, {
+    cache: "no-store",
+    headers: { "apikey": SUPABASE_KEY }
+  });
+  if (!res.ok) return null;
+  const rows = await res.json().catch(() => []);
+  return Array.isArray(rows) && rows[0] ? rows[0] : null;
+}
+
 async function activatePlayerArena(pin, nick, cls, roomRow, skipJoinEvent = false, targetSlugPath = "") {
   if (roomRow.closed || roomRow.state?.closed || roomRow.admin_locked || roomRow.state?.adminLocked || roomRow.admin_deleted || roomRow.state?.adminDeleted) {
     kickStudentToCodeLobby("Esta sala está encerrada ou bloqueada. Entre com um código válido.");
@@ -796,12 +847,14 @@ async function activatePlayerArena(pin, nick, cls, roomRow, skipJoinEvent = fals
 
   activeRoomPin = pin;
   activeRoomState = roomRow.state;
+  ensureRoomSharedMathClock();
   activeRoomMeta = roomRow;
   activePlayerNick = nick;
   activePlayerClass = cls;
   lastProcessedEventId = 0;
   seenEventIds.clear();
   autoStageAdvanceInFlight = false;
+  lastTriggeredRoomMathCycle = getSharedRoomMathCycleInfo().cycleIndex;
 
   mathSessionState = {
     active: false,
@@ -810,6 +863,7 @@ async function activatePlayerArena(pin, nick, cls, roomRow, skipJoinEvent = fals
     totalCount: 0,
     attemptsLeft: MAX_MATH_ATTEMPTS_PER_QUESTION,
     task: null,
+    subtitle: "",
     lastStageObserved: Number(activeRoomState?.stage || 1)
   };
   document.getElementById("twoMinMathModal")?.classList.add("hidden");
@@ -868,20 +922,13 @@ async function openRoomBySlugRoute(pin, slugRoute) {
   let roomRow = null;
   let roomState = null;
   try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}&select=pin,owner_id,state,deleted_at,admin_locked,admin_deleted&limit=1`, {
-      cache: "no-store",
-      headers: { "apikey": SUPABASE_KEY }
-    });
-    if (res.ok) {
-      const rows = await res.json().catch(() => []);
-      if (Array.isArray(rows) && rows[0]) {
-        roomRow = rows[0];
-        if (roomRow.closed || roomRow.state?.closed || roomRow.admin_locked || roomRow.state?.adminLocked || roomRow.admin_deleted || roomRow.state?.adminDeleted) {
-          kickStudentToCodeLobby(`A sala ${cleanPin} foi encerrada ou bloqueada.`);
-          return;
-        }
-        if (roomRow.state?.grid) roomState = roomRow.state;
+    roomRow = await fetchLatestRoomSnapshot(cleanPin);
+    if (roomRow) {
+      if (roomRow.closed || roomRow.state?.closed || roomRow.admin_locked || roomRow.state?.adminLocked || roomRow.admin_deleted || roomRow.state?.adminDeleted) {
+        kickStudentToCodeLobby(`A sala ${cleanPin} foi encerrada ou bloqueada.`);
+        return;
       }
+      if (roomRow.state?.grid) roomState = roomRow.state;
     }
   } catch (e) {}
 
@@ -895,6 +942,7 @@ async function openRoomBySlugRoute(pin, slugRoute) {
       started: true,
       closed: false,
       autoRecompCount: AUTO_RECOMP_DEFAULT_COUNT,
+      mathCycleStartMs: Date.now(),
       stage: 1,
       storyIdx: storyIdx % STORIES.length,
       grid: built.grid,
@@ -920,14 +968,7 @@ async function enterRoomByQuickCode(overrideParams = null) {
 
   let roomRow = null;
   try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(pin)}&select=pin,owner_id,state,deleted_at,admin_locked,admin_deleted&limit=1`, {
-      cache: "no-store",
-      headers: { "apikey": SUPABASE_KEY }
-    });
-    if (res.ok) {
-      const rows = await res.json().catch(() => []);
-      if (Array.isArray(rows) && rows[0]) roomRow = rows[0];
-    }
+    roomRow = await fetchLatestRoomSnapshot(pin);
   } catch (e) {}
 
   if (!roomRow || !roomRow.state?.grid) {
@@ -1021,19 +1062,12 @@ async function enterRoom24h(pin, label, storyIdx = 0) {
   let roomRow = null;
   let roomState = null;
   try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(pin)}&select=pin,owner_id,state,admin_deleted,admin_locked&limit=1`, {
-      cache: "no-store",
-      headers: { "apikey": SUPABASE_KEY }
-    });
-    if (res.ok) {
-      const rows = await res.json().catch(() => []);
-      if (Array.isArray(rows) && rows[0]) {
-        roomRow = rows[0];
-        if (rows[0].admin_deleted || rows[0].state?.adminDeleted) {
-          return toast(`Sala ${pin} bloqueada pela administração.`);
-        }
-        if (rows[0].state?.grid) roomState = rows[0].state;
+    roomRow = await fetchLatestRoomSnapshot(pin);
+    if (roomRow) {
+      if (roomRow.admin_deleted || roomRow.state?.adminDeleted) {
+        return toast(`Sala ${pin} bloqueada pela administração.`);
       }
+      if (roomRow.state?.grid) roomState = roomRow.state;
     }
   } catch (e) {}
 
@@ -1047,6 +1081,7 @@ async function enterRoom24h(pin, label, storyIdx = 0) {
       started: true,
       closed: false,
       autoRecompCount: AUTO_RECOMP_DEFAULT_COUNT,
+      mathCycleStartMs: Date.now(),
       stage: 1,
       storyIdx: storyIdx % STORIES.length,
       grid: built.grid,
@@ -1076,12 +1111,7 @@ async function restoreMatchIfSavedAfterReload() {
     const saved = JSON.parse(raw);
     if (!saved?.pin || !saved?.nick) return;
 
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(saved.pin)}&select=pin,owner_id,state,deleted_at,admin_locked,admin_deleted&limit=1`, {
-      cache: "no-store",
-      headers: { "apikey": SUPABASE_KEY }
-    });
-    const rows = res.ok ? await res.json().catch(() => []) : [];
-    const row = Array.isArray(rows) ? rows[0] : null;
+    const row = await fetchLatestRoomSnapshot(saved.pin);
     if (!row || !row.state?.grid || row.deleted_at || row.admin_deleted || row.state?.adminDeleted || row.state?.closed) {
       clearSavedMatchContext();
       return;
@@ -1229,6 +1259,8 @@ function applyEventToLocalRoom(ev) {
     activeRoomState.claimedWords = {};
     activeRoomState.grid = built.grid;
     activeRoomState.wordPlacements = built.placements;
+    activeRoomState.mathCycleStartMs = Date.now();
+    lastTriggeredRoomMathCycle = 0;
 
     if (myKey && recompKeys.includes(myKey) && isStudentInActiveArena()) {
       triggerRecompositionQueue(`Fase encerrada! Você entrou na recomposição: resolva 3 exercícios para voltar na Fase ${nextStage}.`);
@@ -1247,6 +1279,8 @@ function applyEventToLocalRoom(ev) {
     activeRoomState.closed = false;
     activeRoomState.stage = 1;
     activeRoomState.claimedWords = {};
+    activeRoomState.mathCycleStartMs = Date.now();
+    lastTriggeredRoomMathCycle = 0;
     mathSessionState.lastStageObserved = 1;
     Object.values(activeRoomState.players).forEach(p => {
       p.score = 0;
@@ -1299,12 +1333,71 @@ async function advanceStageWithRecomposition(reasonLabel = "16 palavras concluí
   autoStageAdvanceInFlight = true;
 
   try {
-    const nextStage = Number(activeRoomState.stage || 1) + 1;
+    const currentStage = Number(activeRoomState.stage || 1);
+    const nextStage = currentStage + 1;
     const nextStoryIdx = ((activeRoomState.storyIdx || 0) + 1) % STORIES.length;
     const story = STORIES[nextStoryIdx];
     const built = buildWordSearchMatrix(`${activeRoomPin}_s${nextStage}_${Date.now()}`, story.words);
-
     const recompCount = Math.max(1, Number(activeRoomState.autoRecompCount ?? AUTO_RECOMP_DEFAULT_COUNT));
+
+    const rpcRes = await callSupabaseRpc("advance_stage_atomic", {
+      p_pin: activeRoomPin,
+      p_expected_stage: currentStage,
+      p_next_grid: built.grid,
+      p_next_placements: built.placements,
+      p_next_story_idx: nextStoryIdx,
+      p_recomp_count: recompCount,
+      p_penalty_ms: PENALTY_DEFAULT_MS
+    }).catch(() => null);
+
+    if (rpcRes && rpcRes.ok === false && rpcRes.reason === "stage_already_advanced") {
+      const snap = await fetchLatestRoomSnapshot(activeRoomPin).catch(() => null);
+      if (snap?.state) {
+        activeRoomState = snap.state;
+        ensureRoomSharedMathClock();
+        lastTriggeredRoomMathCycle = getSharedRoomMathCycleInfo().cycleIndex;
+        checkStageTransitionMathTrigger();
+        renderArenaBoard(true);
+        renderTeacherConsole();
+        renderAdminRoomInspector();
+      }
+      return;
+    }
+
+    if (rpcRes && rpcRes.ok === true) {
+      const snap = await fetchLatestRoomSnapshot(activeRoomPin).catch(() => null);
+      if (snap?.state) {
+        activeRoomState = snap.state;
+      } else {
+        activeRoomState.stage = Number(rpcRes.stage || nextStage);
+        activeRoomState.storyIdx = Number(rpcRes.story_idx ?? nextStoryIdx);
+        activeRoomState.claimedWords = {};
+        activeRoomState.grid = built.grid;
+        activeRoomState.wordPlacements = built.placements;
+      }
+      activeRoomState.mathCycleStartMs = Date.now();
+      lastTriggeredRoomMathCycle = 0;
+
+      const recompKeys = Array.isArray(rpcRes.recomp_player_keys) ? rpcRes.recomp_player_keys : [];
+      const myKey = activePlayerNick ? makePlayerKey(activePlayerNick, activePlayerClass) : null;
+      if (myKey && recompKeys.includes(myKey) && isStudentInActiveArena()) {
+        triggerRecompositionQueue(`Fase encerrada! Você entrou na recomposição: resolva 3 exercícios para voltar na Fase ${activeRoomState.stage}.`);
+      }
+
+      checkStageTransitionMathTrigger();
+      renderArenaBoard(true);
+      renderTeacherConsole();
+      renderAdminRoomInspector();
+      if (authSession?.user?.id) {
+        await loadTeacherOwnRooms().catch(() => {});
+      }
+
+      toast(isAutomatic
+        ? `🏁 ${reasonLabel}! Fase ${activeRoomState.stage} iniciada (${recompKeys.length} aluno(s) em recomposição).`
+        : `⏭️ Fase ${activeRoomState.stage} iniciada e classificada (${recompKeys.length} em recomposição).`);
+      return;
+    }
+
     const ranked = getRankSortedPlayersForStage().filter(p => !p.eliminatedPermanent);
     const recompKeys = ranked.length > recompCount
       ? ranked.slice(-recompCount).map(p => p.key)
@@ -1321,17 +1414,17 @@ async function advanceStageWithRecomposition(reasonLabel = "16 palavras concluí
       }
     });
 
-    const patchState = {
+    Object.assign(activeRoomState, {
       started: true,
       ended: false,
       stage: nextStage,
       storyIdx: nextStoryIdx,
       claimedWords: {},
       grid: built.grid,
-      wordPlacements: built.placements
-    };
-
-    Object.assign(activeRoomState, patchState);
+      wordPlacements: built.placements,
+      mathCycleStartMs: Date.now()
+    });
+    lastTriggeredRoomMathCycle = 0;
 
     await fetch(`${SUPABASE_URL}/rest/v1/salas`, {
       method: "POST",
@@ -1450,6 +1543,9 @@ async function fetchRecentEventsAndSubscribe(pin, pKey, nick, cls) {
   if (eventStreamChannel && sbClient) {
     try { sbClient.removeChannel(eventStreamChannel); } catch (e) {}
   }
+  if (roomStateChannel && sbClient) {
+    try { sbClient.removeChannel(roomStateChannel); } catch (e) {}
+  }
 
   if (window.supabase?.createClient) {
     sbClient = sbClient || window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -1458,6 +1554,30 @@ async function fetchRecentEventsAndSubscribe(pin, pKey, nick, cls) {
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "sala_eventos", filter: `room_pin=eq.${pin}` }, (payload) => {
         if (payload?.new) {
           applyEventToLocalRoom(payload.new);
+          scheduleArenaUiUpdate();
+        }
+      })
+      .subscribe();
+
+    roomStateChannel = sbClient
+      .channel(`room-state-${pin}`)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "salas", filter: `pin=eq.${pin}` }, (payload) => {
+        const nextRow = payload?.new;
+        if (!nextRow) return;
+        activeRoomMeta = nextRow;
+        if (nextRow.closed || nextRow.state?.closed || nextRow.admin_locked || nextRow.state?.adminLocked || nextRow.admin_deleted || nextRow.state?.adminDeleted) {
+          if (isStudentInActiveArena()) {
+            kickStudentToCodeLobby("A sala foi encerrada ou bloqueada.");
+            return;
+          }
+        }
+        if (nextRow.state && activeRoomState) {
+          const prevPlayers = activeRoomState.players || {};
+          activeRoomState = {
+            ...nextRow.state,
+            mathCycleStartMs: nextRow.state.mathCycleStartMs || activeRoomState.mathCycleStartMs || Date.now(),
+            players: { ...prevPlayers, ...(nextRow.state.players || {}) }
+          };
           scheduleArenaUiUpdate();
         }
       })
@@ -1478,6 +1598,43 @@ async function publishRoomEvent(payload) {
     bonus_points: payload.bonus_points ?? 0,
     points: payload.points ?? 0
   };
+
+  if (fullPayload.event_type === "CLAIM_WORD" && fullPayload.word && fullPayload.room_pin) {
+    const rpcClaim = await callSupabaseRpc("claim_word_atomic", {
+      p_pin: fullPayload.room_pin,
+      p_player_key: fullPayload.player_key,
+      p_player_name: fullPayload.player_name,
+      p_player_class: fullPayload.player_class,
+      p_word: fullPayload.word,
+      p_points: fullPayload.points
+    }).catch(() => null);
+
+    if (rpcClaim && rpcClaim.ok === false) {
+      if (rpcClaim.reason === "already_claimed") {
+        toast(`Palavra já reivindicada por ${rpcClaim.claimed_by || "outro jogador"}.`);
+      }
+      const snap = await fetchLatestRoomSnapshot(fullPayload.room_pin).catch(() => null);
+      if (snap?.state && activeRoomState) {
+        activeRoomState = { ...activeRoomState, ...snap.state };
+        scheduleArenaUiUpdate();
+      }
+      return;
+    }
+
+    if (rpcClaim && rpcClaim.ok === true) {
+      applyEventToLocalRoom(fullPayload);
+      const snap = await fetchLatestRoomSnapshot(fullPayload.room_pin).catch(() => null);
+      if (snap?.state && activeRoomState) {
+        activeRoomState = {
+          ...snap.state,
+          players: { ...(activeRoomState.players || {}), ...(snap.state.players || {}) }
+        };
+      }
+      scheduleArenaUiUpdate();
+      return;
+    }
+  }
+
   applyEventToLocalRoom(fullPayload);
   scheduleArenaUiUpdate();
 
@@ -1567,77 +1724,92 @@ function renderArenaBoard(rebuildGrid = false) {
 }
 
 function resetTwoMinClock() {
-  nextMathAtMs = Date.now() + MATH_INTERVAL_MS;
+  if (!activeRoomState) return;
+  activeRoomState.mathCycleStartMs = Date.now();
+  lastTriggeredRoomMathCycle = 0;
 }
 
 function startTwoMinMathLoop() {
   if (twoMinTimerInterval) clearInterval(twoMinTimerInterval);
-  resetTwoMinClock();
+  ensureRoomSharedMathClock();
+  const initialInfo = getSharedRoomMathCycleInfo();
+  lastTriggeredRoomMathCycle = initialInfo.cycleIndex;
+
   twoMinTimerInterval = setInterval(() => {
     syncEliminationPenaltyUi();
-    const leftSec = Math.max(0, Math.ceil((nextMathAtMs - Date.now()) / 1000));
+    if (!activeRoomState) return;
+
+    const { leftMs, cycleIndex } = getSharedRoomMathCycleInfo(Date.now());
+    const leftSec = Math.max(0, Math.ceil(leftMs / 1000));
     const mm = String(Math.floor(leftSec / 60)).padStart(2, "0");
     const ss = String(leftSec % 60).padStart(2, "0");
     const formatted = `${mm}:${ss}`;
+
     const clockEl = document.getElementById("arenaMathClock");
     if (clockEl) clockEl.textContent = formatted;
     const indEl = document.getElementById("arenaMathIndicator");
     if (indEl) indEl.textContent = `⏱️ Questão em ${formatted}`;
 
-    if (Date.now() >= nextMathAtMs) {
-      resetTwoMinClock();
+    if (cycleIndex > lastTriggeredRoomMathCycle) {
+      lastTriggeredRoomMathCycle = cycleIndex;
       const me = getCurrentPlayerRecord();
       if (me && !me.eliminatedPermanent && !me.removedFromRoom && !mathSessionState.active && isStudentInActiveArena()) {
-        startMathQueue("timer", 1, "Tempo do cronômetro atingido! Resolva a questão para continuar.");
+        startMathQueue("timer", 1, "Tempo da sala encerrado! Todos da sala receberam 1 questão de matemática.");
       }
     }
   }, 1000);
 }
 
 function generateMathProblem() {
+  const story = STORIES[(activeRoomState?.storyIdx || 0) % STORIES.length];
+  const setting = story?.mathSetting || "na rodada";
+  const items = story?.mathItems || ["itens mágicos"];
+  const item = items[Math.floor(Math.random() * items.length)];
+  const claimedCount = Object.keys(activeRoomState?.claimedWords || {}).length;
+
   const ops = ["+", "-", "×", "÷"];
   const op = ops[Math.floor(Math.random() * ops.length)];
+  let badgeOp = "";
   let q = "";
   let ans = 0;
-  let tip = "";
 
   if (op === "+") {
-    const a = Math.floor(Math.random() * 40) + 10;
-    const b = Math.floor(Math.random() * 30) + 8;
+    badgeOp = "ADICAO (+)";
+    const a = Math.floor(Math.random() * 35) + 12;
+    const b = Math.floor(Math.random() * 28) + 8;
     ans = a + b;
-    q = `Quanto é ${a} + ${b}?`;
-    tip = `Some primeiro as dezenas (${Math.floor(a / 10) * 10} + ${Math.floor(b / 10) * 10}) e depois as unidades (${a % 10} + ${b % 10}).`;
+    q = `Havia ${a} ${item} ${setting} e chegaram mais ${b}. Qual é o total de ${item}?`;
   } else if (op === "-") {
-    const a = Math.floor(Math.random() * 50) + 30;
-    const b = Math.floor(Math.random() * 20) + 5;
-    ans = a - b;
-    q = `Quanto é ${a} - ${b}?`;
-    tip = `Pense em quanto falta de ${b} até ${a}, subtraindo dezenas e unidades com calma.`;
+    badgeOp = "SUBTRACAO (-)";
+    const total = Math.floor(Math.random() * 45) + 35;
+    const used = Math.floor(Math.random() * 20) + 8;
+    ans = total - used;
+    q = `De um total de ${total} ${item} ${setting}, foram retirados ${used}. Quantos ${item} restaram?`;
   } else if (op === "×") {
-    const a = Math.floor(Math.random() * 8) + 3;
-    const b = Math.floor(Math.random() * 8) + 3;
-    ans = a * b;
-    q = `Quanto é ${a} × ${b}?`;
-    tip = `Multiplicar ${a} × ${b} é somar ${a} repetido ${b} vezes.`;
+    badgeOp = "MULTIPLICACAO (x)";
+    const boxes = Math.floor(Math.random() * 5) + 3;
+    const perBox = Math.floor(Math.random() * 6) + 3;
+    ans = boxes * perBox;
+    q = `Existem ${boxes} cofres ${setting} e cada cofre guarda exatamente ${perBox} ${item}. Qual o total de ${item}?`;
   } else {
-    const b = Math.floor(Math.random() * 6) + 3;
-    const c = Math.floor(Math.random() * 8) + 3;
-    ans = c;
-    q = `Quanto é ${b * c} ÷ ${b}?`;
-    tip = `Descubra qual número multiplicado por ${b} resulta em ${b * c}.`;
+    badgeOp = "DIVISAO (/)";
+    const groups = Math.floor(Math.random() * 5) + 3;
+    const each = Math.floor(Math.random() * 7) + 4;
+    ans = each;
+    q = `Você precisa repartir ${groups * each} ${item} ${setting} igualmente entre ${groups} investigadores. Quantos cada um recebe?`;
   }
 
   const choices = new Set([ans]);
   while (choices.size < 4) {
-    const delta = (Math.floor(Math.random() * 7) + 1) * (Math.random() < 0.5 ? 1 : -1);
+    const delta = (Math.floor(Math.random() * 6) + 1) * (Math.random() < 0.5 ? 1 : -1);
     const cand = ans + delta;
     if (cand > 0) choices.add(cand);
   }
 
   return {
-    op: `MATEMÁTICA (${op})`,
+    op: badgeOp,
     question: q,
-    tip,
+    claimedCount,
     correct: String(ans),
     options: Array.from(choices).sort(() => Math.random() - 0.5).map(String)
   };
@@ -1684,28 +1856,47 @@ function renderMathSessionModal() {
   }
 
   const doneIdx = (mathSessionState.totalCount - mathSessionState.remainingCount) + 1;
-  let badgeTitle = "🧮 DESAFIO DE MATEMÁTICA";
-  let headingText = "Resolva para continuar!";
-
-  if (mathSessionState.mode === "stage_change") {
-    badgeTitle = `🔄 TROCA DE FASE • QUESTÃO ${doneIdx} DE ${mathSessionState.totalCount}`;
-    headingText = `Resolva ${mathSessionState.remainingCount} questão(ões) para liberar a nova fase!`;
-  } else if (mathSessionState.mode === "recomposition") {
-    badgeTitle = `🚑 RECOMPOSIÇÃO • EXERCÍCIO ${doneIdx} DE ${mathSessionState.totalCount}`;
-    headingText = `Acerte os 3 exercícios para voltar (tentativas nesta questão: ${mathSessionState.attemptsLeft})!`;
-  } else {
-    badgeTitle = "🧮 DESAFIO DO CRONÔMETRO";
-    headingText = "Resolva para continuar!";
-  }
+  const attemptsLeft = Math.max(0, Number(mathSessionState.attemptsLeft ?? MAX_MATH_ATTEMPTS_PER_QUESTION));
 
   const titleEl = modal?.querySelector(".modal-card > div > span:first-child");
-  if (titleEl) titleEl.textContent = badgeTitle;
+  if (titleEl) titleEl.textContent = "🔒 PORTAL MATEMÁTICO";
 
   const h2El = modal?.querySelector(".modal-card h2");
-  if (h2El) h2El.textContent = headingText;
+  if (h2El) h2El.textContent = "Resolva para liberar o tabuleiro!";
 
   document.getElementById("twoMinMathOp").textContent = mathSessionState.task.op;
-  document.getElementById("twoMinMathQuestion").textContent = mathSessionState.task.question;
+
+  let attemptsBadge = document.getElementById("twoMinMathAttemptsBadge");
+  if (!attemptsBadge && h2El) {
+    attemptsBadge = document.createElement("div");
+    attemptsBadge.id = "twoMinMathAttemptsBadge";
+    attemptsBadge.style.cssText =
+      "display:inline-block; margin:4px 0 10px 0; padding:4px 11px; border-radius:8px; font-size:0.8rem; font-weight:800; background:rgba(244,63,94,0.22); color:#fda4af; border:1px solid rgba(244,63,94,0.55);";
+    h2El.insertAdjacentElement("afterend", attemptsBadge);
+  }
+  if (attemptsBadge) {
+    attemptsBadge.textContent = `Tentativas restantes: ${attemptsLeft} de ${MAX_MATH_ATTEMPTS_PER_QUESTION}`;
+  }
+
+  let contextLine = document.getElementById("twoMinMathContextLine");
+  const qEl = document.getElementById("twoMinMathQuestion");
+  if (!contextLine && qEl) {
+    contextLine = document.createElement("p");
+    contextLine.id = "twoMinMathContextLine";
+    contextLine.style.cssText = "font-size:0.86rem; color:#cbd5e1; margin:0 0 10px 0; line-height:1.4;";
+    qEl.insertAdjacentElement("beforebegin", contextLine);
+  }
+  if (contextLine) {
+    if (mathSessionState.mode === "stage_change") {
+      contextLine.textContent = `Troca de fase • Questão ${doneIdx} de ${mathSessionState.totalCount}. Resolva a operação abaixo (${MAX_MATH_ATTEMPTS_PER_QUESTION} tentativas; errar troca o enigma):`;
+    } else if (mathSessionState.mode === "recomposition") {
+      contextLine.textContent = `Recomposição (${doneIdx} de ${mathSessionState.totalCount})! Resolva o enigma abaixo (${MAX_MATH_ATTEMPTS_PER_QUESTION} tentativas; errar troca o enigma):`;
+    } else {
+      contextLine.textContent = `A rodada alcançou ${mathSessionState.task.claimedCount || 0} palavras! Resolva a operação abaixo (máximo ${MAX_MATH_ATTEMPTS_PER_QUESTION} tentativas; errar troca o enigma):`;
+    }
+  }
+
+  if (qEl) qEl.textContent = mathSessionState.task.question;
 
   const optsBox = document.getElementById("twoMinMathOptions");
   optsBox.innerHTML = "";
@@ -1750,7 +1941,6 @@ async function resolveTwoMinMath(choice) {
       mathSessionState.mode = null;
       mathSessionState.task = null;
       document.getElementById("twoMinMathModal")?.classList.add("hidden");
-      resetTwoMinClock();
 
       me.eliminated = false;
       me.eliminatedPermanent = false;
@@ -1794,7 +1984,6 @@ async function resolveTwoMinMath(choice) {
       mathSessionState.mode = null;
       mathSessionState.task = null;
       document.getElementById("twoMinMathModal")?.classList.add("hidden");
-      resetTwoMinClock();
       toast("🧮 3 questões da nova fase concluídas! Tabuleiro liberado (+60 pts cada).");
       return;
     }
@@ -1803,7 +1992,6 @@ async function resolveTwoMinMath(choice) {
     mathSessionState.mode = null;
     mathSessionState.task = null;
     document.getElementById("twoMinMathModal")?.classList.add("hidden");
-    resetTwoMinClock();
     toast("🧮 Questão de matemática resolvida! +60 pts");
 
     await publishRoomEvent({
@@ -1818,10 +2006,11 @@ async function resolveTwoMinMath(choice) {
     return;
   }
 
+  // Resposta incorreta: perde 1 tentativa e troca o enigma imediatamente (anti-chute)
   mathSessionState.attemptsLeft = Math.max(0, Number(mathSessionState.attemptsLeft || 1) - 1);
 
-  if (mathSessionState.mode === "recomposition") {
-    if (mathSessionState.attemptsLeft <= 0) {
+  if (mathSessionState.attemptsLeft <= 0) {
+    if (mathSessionState.mode === "recomposition") {
       mathSessionState.active = false;
       mathSessionState.mode = null;
       mathSessionState.task = null;
@@ -1842,28 +2031,18 @@ async function resolveTwoMinMath(choice) {
       });
 
       syncEliminationPenaltyUi();
-      toast("⛔ Você errou na recomposição e foi eliminado definitivamente desta partida.");
+      toast("⛔ As 3 tentativas acabaram na recomposição: eliminação definitiva desta partida.");
       return;
     }
 
-    toast(`Resposta incorreta na recomposição. Tentativas restantes nesta questão: ${mathSessionState.attemptsLeft}.`);
-    renderMathSessionModal();
+    toast("⛔ As 3 tentativas acabaram! Você entrou na recomposição de 3 exercícios.");
+    triggerRecompositionQueue("As 3 tentativas acabaram! Resolva 3 exercícios de matemática na recomposição para voltar.");
     return;
   }
 
-  if (mathSessionState.mode === "stage_change") {
-    if (mathSessionState.attemptsLeft <= 0) {
-      mathSessionState.attemptsLeft = MAX_MATH_ATTEMPTS_PER_QUESTION;
-      mathSessionState.task = generateMathProblem();
-      toast("Resposta incorreta. Nova questão de fase gerada para você avançar.");
-      renderMathSessionModal();
-    } else {
-      toast(`Resposta incorreta. Tentativas restantes: ${mathSessionState.attemptsLeft}.`);
-    }
-    return;
-  }
-
-  toast("Resposta incorreta. Tente novamente.");
+  mathSessionState.task = generateMathProblem();
+  toast(`❌ Resposta incorreta! Restam ${mathSessionState.attemptsLeft} tentativa(s) — novo enigma gerado.`);
+  renderMathSessionModal();
 }
 
 function attachArenaPointerSelection() {
@@ -2122,12 +2301,7 @@ async function teacherOpenOwnRoom(pin) {
   if (!cleanPin || !authSession?.user?.id) return;
 
   try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}&select=pin,owner_id,state,deleted_at,admin_locked,admin_deleted&limit=1`, {
-      cache: "no-store",
-      headers: getHeaders(false)
-    });
-    const rows = res.ok ? await res.json().catch(() => []) : [];
-    const row = Array.isArray(rows) ? rows[0] : null;
+    const row = await fetchLatestRoomSnapshot(cleanPin);
     if (!row) return toast("Sala não encontrada.");
     if (!canTeacherManageRoom(row)) {
       return toast("Acesso negado: você só pode gerenciar suas próprias salas sem bloqueio do Admin.");
@@ -2142,6 +2316,7 @@ async function teacherOpenOwnRoom(pin) {
     if (activeRoomState.autoRecompCount === undefined) {
       activeRoomState.autoRecompCount = AUTO_RECOMP_DEFAULT_COUNT;
     }
+    ensureRoomSharedMathClock();
     lastProcessedEventId = 0;
     seenEventIds.clear();
 
@@ -2157,12 +2332,7 @@ async function teacherSoftDeleteRoom(pin) {
   const cleanPin = String(pin || "").trim().toUpperCase();
   if (!cleanPin || !authSession?.user?.id) return;
 
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}&select=pin,owner_id,state,deleted_at,admin_locked,admin_deleted&limit=1`, {
-    cache: "no-store",
-    headers: getHeaders(false)
-  });
-  const rows = res.ok ? await res.json().catch(() => []) : [];
-  const row = Array.isArray(rows) ? rows[0] : null;
+  const row = await fetchLatestRoomSnapshot(cleanPin);
   if (!row || !canTeacherManageRoom(row)) {
     return toast("Você não pode excluir esta sala.");
   }
@@ -2192,12 +2362,7 @@ async function teacherRestoreRoom(pin) {
   const cleanPin = String(pin || "").trim().toUpperCase();
   if (!cleanPin || !authSession?.user?.id) return;
 
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}&select=pin,owner_id,state,deleted_at,admin_locked,admin_deleted&limit=1`, {
-    cache: "no-store",
-    headers: getHeaders(false)
-  });
-  const rows = res.ok ? await res.json().catch(() => []) : [];
-  const row = Array.isArray(rows) ? rows[0] : null;
+  const row = await fetchLatestRoomSnapshot(cleanPin);
   if (!row) return;
   if (row.admin_deleted || row.admin_locked || row.state?.adminDeleted || row.state?.adminLocked) {
     return toast("Sala bloqueada ou excluída pela administração. O professor não pode restaurar.");
@@ -2247,6 +2412,7 @@ async function createManagedClassRoom() {
     adminLocked: false,
     adminDeleted: false,
     autoRecompCount,
+    mathCycleStartMs: Date.now(),
     stage: 1,
     storyIdx: STORIES.indexOf(story),
     grid: built.grid,
@@ -2315,7 +2481,8 @@ async function persistRoomStatePatch(patchObj) {
 }
 
 async function consoleStartMatch() {
-  if (!(await persistRoomStatePatch({ started: true, ended: false, closed: false }))) return;
+  if (!(await persistRoomStatePatch({ started: true, ended: false, closed: false, mathCycleStartMs: Date.now() }))) return;
+  lastTriggeredRoomMathCycle = 0;
   renderTeacherConsole();
   renderAdminRoomInspector();
   await loadTeacherOwnRooms();
@@ -2346,9 +2513,11 @@ async function consoleNewMatch() {
     grid: built.grid,
     wordPlacements: built.placements,
     claimedWords: {},
-    players: {}
+    players: {},
+    mathCycleStartMs: Date.now()
   });
   if (!ok) return;
+  lastTriggeredRoomMathCycle = 0;
   await publishRoomEvent({
     room_pin: activeRoomPin,
     event_type: "ADMIN_NEW_MATCH"
@@ -2714,14 +2883,7 @@ async function inspectRoomInConsole(pin) {
 
   let roomRow = null;
   try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}&select=pin,owner_id,state,deleted_at,admin_locked,admin_deleted&limit=1`, {
-      cache: "no-store",
-      headers: { "apikey": SUPABASE_KEY }
-    });
-    if (res.ok) {
-      const rows = await res.json().catch(() => []);
-      if (Array.isArray(rows) && rows[0]) roomRow = rows[0];
-    }
+    roomRow = await fetchLatestRoomSnapshot(cleanPin);
   } catch (e) {}
 
   activeRoomMeta = roomRow;
@@ -2738,6 +2900,7 @@ async function inspectRoomInConsole(pin) {
       adminLocked: !!roomRow?.admin_locked,
       adminDeleted: !!roomRow?.admin_deleted,
       autoRecompCount: AUTO_RECOMP_DEFAULT_COUNT,
+      mathCycleStartMs: Date.now(),
       stage: roomRow?.state?.stage || 1,
       storyIdx: roomRow?.state?.storyIdx || 0,
       grid: built.grid,
