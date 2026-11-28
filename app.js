@@ -162,11 +162,12 @@ let sharedClockPersistInFlight = false;
 let wordHintClearTimeout = null;
 
 /* ============================================================================
-   TELEMETRIA, SAÚDE DO SISTEMA (VERDE / AMARELO / VERMELHO) E DIAGNÓSTICO
+   AUDITORIA COMPLETA: FUNCIONAMENTO, BUGS, SEGURANÇA E VAZAMENTO DE DADOS
    ============================================================================ */
 const systemIssuesLog = [];
+const auditFindings = [];
 let lastMeasuredLatencyMs = 0;
-let lastHealthLevel = "online"; // "online" | "slow" | "error"
+let lastHealthLevel = "online";
 let lastHealthSummary = "Sistema operacional e conectado.";
 
 function recordSystemIssue(category, summary, detail = "", severity = "error") {
@@ -175,12 +176,12 @@ function recordSystemIssue(category, summary, detail = "", severity = "error") {
     category,
     severity,
     summary,
-    detail: detail ? String(detail).slice(0, 600) : ""
+    detail: detail ? String(detail).slice(0, 700) : ""
   };
   const last = systemIssuesLog[0];
   if (!last || last.summary !== entry.summary || last.detail !== entry.detail) {
     systemIssuesLog.unshift(entry);
-    if (systemIssuesLog.length > 40) systemIssuesLog.length = 40;
+    if (systemIssuesLog.length > 50) systemIssuesLog.length = 50;
   }
   if (severity === "error") {
     updateSystemHealthIndicator("error", `🔴 PROBLEMA: ${summary}`);
@@ -205,7 +206,7 @@ function updateSystemHealthIndicator(level, customLabel = "") {
   }
 
   if (level === "error") {
-    lastHealthSummary = customLabel || "Falha detectada no sistema ou no banco de dados.";
+    lastHealthSummary = customLabel || "Falha detectada no sistema, segurança ou banco de dados.";
     pill.classList.add("status-error");
     pill.textContent = "🔴 PROBLEMA";
   } else if (level === "slow") {
@@ -220,50 +221,222 @@ function updateSystemHealthIndicator(level, customLabel = "") {
   renderDiagnosticsBox();
 }
 
-function buildDiagnosticsText() {
-  const activeIssues = [];
-  if (!navigator.onLine) {
-    activeIssues.push("[CRÍTICO / REDE] O navegador/dispositivo está sem conexão com a internet (navigator.onLine = false).");
+function auditClientSecurityAndDom() {
+  const findings = [];
+
+  // 1. Verificação de elementos críticos da interface
+  const requiredDomIds = [
+    "routeLoginGate", "routeHome", "routeSalasOnline", "routeCreateClass",
+    "routeControlPanel", "activeArenaSection", "arenaWsGrid", "grammarQuizModal", "twoMinMathModal"
+  ];
+  const missingDom = requiredDomIds.filter(id => !document.getElementById(id));
+  if (missingDom.length) {
+    findings.push({
+      severity: "ERRO / BUG",
+      area: "Funcionamento / DOM",
+      title: `Elementos ausentes no HTML: ${missingDom.join(", ")}`,
+      explanation: "Sem esses elementos no index.html, telas, modais ou o tabuleiro 14x14 podem não abrir ou quebrar."
+    });
   }
-  if (lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS) {
-    activeIssues.push(`[LENTIDÃO] Resposta do servidor em ${lastMeasuredLatencyMs} ms (acima do ideal de ${SLOW_LATENCY_THRESHOLD_MS} ms). Pode causar atraso em salas com muitos alunos.`);
+
+  // 2. Verificação de segurança no front-end e sessão
+  if (typeof SUPABASE_KEY === "string" && SUPABASE_KEY.length > 0) {
+    findings.push({
+      severity: "SEGURANÇA",
+      area: "Exposição de Chave Pública",
+      title: "Chave pública do Supabase presente no código front-end",
+      explanation: "Qualquer usuário pode inspecionar a chave pública no navegador. Isso é normal em apps web com Supabase, MAS exige Row Level Security (RLS) rígido no banco para impedir escrita indevida ou leitura de dados privados."
+    });
   }
-  if (activeRoomPin && (!activeRoomState || !activeRoomState.grid)) {
-    activeIssues.push(`[SALA / ESTADO] Sala ${activeRoomPin} sem grade ou estado válido carregado na memória.`);
+
+  if (authSession?.access_token) {
+    try {
+      const payloadPart = authSession.access_token.split(".")[1];
+      if (payloadPart) {
+        const decoded = JSON.parse(atob(payloadPart.replace(/-/g, "+").replace(/_/g, "/")));
+        if (decoded?.exp && Date.now() >= decoded.exp * 1000) {
+          findings.push({
+            severity: "SEGURANÇA / SESSÃO",
+            area: "Token Expirado",
+            title: "Token de autenticação expirado na sessão atual",
+            explanation: "Operações autenticadas podem falhar com HTTP 401 até renovar ou fazer login novamente."
+          });
+        }
+      }
+    } catch (e) {}
   }
+
+  // 3. Verificação de consistência do estado de jogo / cronômetro
+  if (activeRoomPin && activeRoomState) {
+    if (!Array.isArray(activeRoomState.grid) || activeRoomState.grid.length !== GRID_SIZE) {
+      findings.push({
+        severity: "BUG / ESTADO",
+        area: "Grade do Jogo",
+        title: `Grade inválida ou ausente na sala ${activeRoomPin}`,
+        explanation: "A grade da sala não possui 14 linhas; o tabuleiro pode falhar ao renderizar ou validar palavras."
+      });
+    }
+    if (typeof activeRoomState.mathCycleStartMs !== "number" || activeRoomState.mathCycleStartMs <= 0) {
+      findings.push({
+        severity: "BUG / CRONÔMETRO",
+        area: "Sincronização de Tempo",
+        title: `Cronômetro compartilhado sem mathCycleStartMs válido na sala ${activeRoomPin}`,
+        explanation: "Sem o marco de início persistido na sala, o tempo da questão de matemática pode divergir entre aparelhos."
+      });
+    }
+  }
+
   if (!window.supabase?.createClient) {
-    activeIssues.push("[REALTIME] Cliente Supabase Realtime não carregou na página; atualizações dependem de requisições HTTP.");
+    findings.push({
+      severity: "ERRO / REALTIME",
+      area: "Comunicação em Tempo Real",
+      title: "SDK Supabase Realtime não carregado",
+      explanation: "Eventos da sala não chegarão via WebSocket instantâneo; a tela dependerá de buscas HTTP."
+    });
+  }
+
+  return findings;
+}
+
+async function auditSupabaseEndpointsAndDataLeakage() {
+  const findings = [];
+  const t0 = performance.now();
+
+  try {
+    const cfgRes = await fetch(`${SUPABASE_URL}/rest/v1/platform_config?id=eq.global&select=bot_test_enabled`, {
+      cache: "no-store",
+      headers: { "apikey": SUPABASE_KEY }
+    });
+    lastMeasuredLatencyMs = Math.round(performance.now() - t0);
+    if (!cfgRes.ok) {
+      findings.push({
+        severity: "ERRO / BANCO",
+        area: "platform_config",
+        title: `Falha HTTP ${cfgRes.status} ao consultar platform_config`,
+        explanation: "A tabela de configuração global retornou erro ou bloqueio de permissão."
+      });
+    }
+  } catch (err) {
+    lastMeasuredLatencyMs = Math.round(performance.now() - t0);
+    findings.push({
+      severity: "ERRO / REDE",
+      area: "Conexão Supabase",
+      title: `Falha de rede ao acessar o Supabase: ${err?.message || "erro desconhecido"}`,
+      explanation: "Sem comunicação com o Supabase, salas, placar e login online não funcionam."
+    });
+    return findings;
+  }
+
+  // Checagem de RPCs atômicos
+  const rpcCheck = await fetch(`${SUPABASE_URL}/rest/v1/rpc/claim_word_atomic`, {
+    method: "POST",
+    cache: "no-store",
+    headers: getHeaders(true),
+    body: JSON.stringify({})
+  }).catch(() => null);
+
+  if (rpcCheck && rpcCheck.status === 404) {
+    findings.push({
+      severity: "BUG / CONCORRÊNCIA",
+      area: "RPC claim_word_atomic",
+      title: "Função atômica claim_word_atomic não encontrada no banco (HTTP 404)",
+      explanation: "Sem essa função no SQL Editor, reivindicação de palavra cai em fluxo não atômico, aumentando risco de conflito com 40+ alunos na mesma sala."
+    });
+  }
+
+  // Checagem de possível vazamento de dados (leitura aberta sem auth ou exposição ampla)
+  const sensitiveChecks = [
+    {
+      table: "profiles",
+      url: `${SUPABASE_URL}/rest/v1/profiles?select=id,email,role&limit=5`,
+      leakRisk: "VAZAMENTO DE DADOS PESSOAIS",
+      desc: "A tabela profiles retornou dados (e-mail/ID/cargo) pela API REST. Se o RLS permitir SELECT amplo para anon/usuários comuns, dados de contas podem vazar."
+    },
+    {
+      table: "moderators",
+      url: `${SUPABASE_URL}/rest/v1/moderators?select=email&limit=5`,
+      leakRisk: "EXPOSIÇÃO DE SEGURANÇA",
+      desc: "A lista de e-mails de moderadores está visível na consulta atual. Em produção, apenas admin/moderador autorizado deve ler essa tabela."
+    },
+    {
+      table: "salas",
+      url: `${SUPABASE_URL}/rest/v1/salas?select=pin,owner_id,state&limit=5`,
+      leakRisk: "EXPOSIÇÃO DE SALAS / IDs",
+      desc: "A consulta em salas retornou owner_id e estado completo da sala. Verifique se o RLS filtra adequadamente o que cada perfil pode ler ou alterar."
+    }
+  ];
+
+  for (const chk of sensitiveChecks) {
+    try {
+      const r = await fetch(chk.url, { cache: "no-store", headers: getHeaders(false) });
+      if (r.ok) {
+        const data = await r.json().catch(() => []);
+        if (Array.isArray(data) && data.length > 0 && !isAdminUser()) {
+          findings.push({
+            severity: `ALERTA • ${chk.leakRisk}`,
+            area: `Tabela ${chk.table}`,
+            title: `${data.length} registro(s) exposto(s) em ${chk.table} sem perfil Master Admin`,
+            explanation: chk.desc
+          });
+        }
+      }
+    } catch (e) {}
+  }
+
+  return findings;
+}
+
+function buildDiagnosticsText() {
+  const combined = [...auditFindings];
+
+  if (!navigator.onLine) {
+    combined.unshift({
+      severity: "ERRO / REDE",
+      area: "Internet",
+      title: "Dispositivo sem conexão com a internet",
+      explanation: "O navegador está offline; requisições ao banco e atualizações em tempo real não serão enviadas."
+    });
+  }
+
+  if (lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS) {
+    combined.unshift({
+      severity: "LENTIDÃO",
+      area: "Latência de Rede/Banco",
+      title: `Tempo de resposta alto: ${lastMeasuredLatencyMs} ms`,
+      explanation: "Respostas acima de 1400 ms indicam rede instável ou sobrecarga de requisições, podendo atrasar salas com muitos alunos."
+    });
   }
 
   const lines = [
-    "=== DIAGNÓSTICO DO SITE — CSI TORNEIO ===",
-    `Horário: ${new Date().toLocaleString("pt-BR")}`,
-    `Rota atual: ${window.location.pathname || "/"}`,
-    `Status geral: ${lastHealthLevel.toUpperCase()} (${lastHealthSummary})`,
-    `Latência medida: ${lastMeasuredLatencyMs ? `${lastMeasuredLatencyMs} ms` : "não medida ainda"}`,
+    "=== RELATÓRIO COMPLETO DE DIAGNÓSTICO E SEGURANÇA — CSI TORNEIO ===",
+    `Data/Hora: ${new Date().toLocaleString("pt-BR")}`,
+    `Rota: ${window.location.pathname || "/"}`,
+    `Indicador atual: ${lastHealthLevel.toUpperCase()} (${lastHealthSummary})`,
+    `Latência: ${lastMeasuredLatencyMs ? `${lastMeasuredLatencyMs} ms` : "não medida"}`,
     `Sala ativa: ${activeRoomPin || "nenhuma"} | Jogador: ${activePlayerNick || "nenhum"}`,
-    `Usuário logado: ${authSession?.user?.email || "anônimo/código"} (role: ${currentProfile?.role || "none"})`,
+    `Sessão: ${authSession?.user?.email || "anônimo/código"} | Role: ${currentProfile?.role || "nenhum"}`,
     ""
   ];
 
-  if (activeIssues.length) {
-    lines.push("--- CAUSAS PROVÁVEIS IDENTIFICADAS AGORA ---");
-    activeIssues.forEach((item, idx) => lines.push(`${idx + 1}. ${item}`));
-    lines.push("");
-  } else if (!systemIssuesLog.length) {
-    lines.push("--- CAUSAS PROVÁVEIS IDENTIFICADAS AGORA ---");
-    lines.push("Nenhum problema ou lentidão detectado no momento.");
-    lines.push("");
+  lines.push(`--- AUDITORIA DE FUNCIONAMENTO, BUGS, SEGURANÇA E VAZAMENTO (${combined.length}) ---`);
+  if (!combined.length) {
+    lines.push("Nenhum bug, falha de segurança ou vazamento evidente detectado na verificação atual.");
+  } else {
+    combined.forEach((f, idx) => {
+      lines.push(`${idx + 1}. [${f.severity}] (${f.area}) ${f.title}`);
+      lines.push(`   O que significa / risco: ${f.explanation}`);
+    });
   }
 
-  lines.push(`--- HISTÓRICO DE OCORRÊNCIAS (${systemIssuesLog.length}) ---`);
+  lines.push("");
+  lines.push(`--- LOG DE ERROS OCORRIDOS NA SESSÃO (${systemIssuesLog.length}) ---`);
   if (!systemIssuesLog.length) {
-    lines.push("Nenhum erro registrado nesta sessão.");
+    lines.push("Nenhum erro capturado durante o uso desta sessão.");
   } else {
     systemIssuesLog.forEach((iss, i) => {
       lines.push(`[${i + 1}] ${iss.time} | ${iss.severity.toUpperCase()} | ${iss.category}: ${iss.summary}`);
       if (iss.detail) {
-        lines.push(`    Explicação/Detalhe: ${iss.detail}`);
+        lines.push(`    Detalhe: ${iss.detail}`);
       }
     });
   }
@@ -278,48 +451,31 @@ function renderDiagnosticsBox() {
 }
 
 async function runSystemHealthCheck(showFeedbackToast = false) {
+  auditFindings.length = 0;
+  const domAndSec = auditClientSecurityAndDom();
+  auditFindings.push(...domAndSec);
+
   if (!navigator.onLine) {
     updateSystemHealthIndicator("error", "Sem conexão com a internet.");
     if (showFeedbackToast) toast("🔴 Sem conexão com a internet.");
     return;
   }
 
-  const t0 = performance.now();
-  try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/platform_config?id=eq.global&select=bot_test_enabled`, {
-      cache: "no-store",
-      headers: { "apikey": SUPABASE_KEY }
-    });
-    lastMeasuredLatencyMs = Math.round(performance.now() - t0);
+  const dbAndLeak = await auditSupabaseEndpointsAndDataLeakage();
+  auditFindings.push(...dbAndLeak);
 
-    if (!res.ok) {
-      const errBody = await res.text().catch(() => "");
-      recordSystemIssue(
-        "Supabase / API",
-        `Falha HTTP ${res.status} ao consultar configuração`,
-        `O servidor retornou status ${res.status}. Isso pode impedir carregar salas, perfis ou eventos. Detalhe: ${errBody || "sem corpo"}`,
-        "error"
-      );
-      if (showFeedbackToast) toast(`🔴 Erro ${res.status} detectado no servidor.`);
-      return;
-    }
+  const hasCritical = auditFindings.some(f => f.severity.includes("ERRO") || f.severity.includes("VAZAMENTO") || f.severity.includes("BUG"));
+  const hasWarning = auditFindings.some(f => f.severity.includes("ALERTA") || f.severity.includes("SEGURANÇA") || f.severity.includes("LENTIDÃO"));
 
-    if (lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS) {
-      updateSystemHealthIndicator("slow", `Conexão lenta (${lastMeasuredLatencyMs} ms).`);
-      if (showFeedbackToast) toast(`🟡 Sistema lento (${lastMeasuredLatencyMs} ms).`);
-    } else {
-      updateSystemHealthIndicator("online", `Online (${lastMeasuredLatencyMs} ms).`);
-      if (showFeedbackToast) toast(`🟢 Sistema online (${lastMeasuredLatencyMs} ms).`);
-    }
-  } catch (err) {
-    lastMeasuredLatencyMs = Math.round(performance.now() - t0);
-    recordSystemIssue(
-      "Rede / Conexão",
-      "Falha ao comunicar com o servidor Supabase",
-      `A requisição falhou antes de concluir (${err?.message || "erro de rede"}). Pode ser queda de Wi-Fi, bloqueio de rede escolar ou indisponibilidade temporária.`,
-      "error"
-    );
-    if (showFeedbackToast) toast("🔴 Falha de rede ao testar o sistema.");
+  if (hasCritical) {
+    updateSystemHealthIndicator("error", `${auditFindings.length} ponto(s) crítico(s)/alerta(s) encontrado(s).`);
+    if (showFeedbackToast) toast("🔴 Problemas ou alertas encontrados no diagnóstico.");
+  } else if (hasWarning || lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS) {
+    updateSystemHealthIndicator("slow", lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS ? `Conexão lenta (${lastMeasuredLatencyMs} ms).` : "Atenção de segurança/latência.");
+    if (showFeedbackToast) toast("🟡 Atenção ou lentidão detectada no diagnóstico.");
+  } else {
+    updateSystemHealthIndicator("online", `Online e sem falhas críticas (${lastMeasuredLatencyMs || 120} ms).`);
+    if (showFeedbackToast) toast(`🟢 Tudo verificado e estável (${lastMeasuredLatencyMs} ms).`);
   }
 }
 
@@ -328,7 +484,7 @@ async function copyDiagnosticsReport() {
   try {
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(txt);
-      toast("📋 Relatório de problemas copiado!");
+      toast("📋 Relatório completo de diagnóstico copiado!");
       return;
     }
   } catch (e) {}
@@ -339,20 +495,21 @@ async function copyDiagnosticsReport() {
   ta.select();
   document.execCommand("copy");
   ta.remove();
-  toast("📋 Relatório de problemas copiado!");
+  toast("📋 Relatório completo de diagnóstico copiado!");
 }
 
 function clearDiagnosticsHistory() {
   systemIssuesLog.length = 0;
-  updateSystemHealthIndicator(lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS ? "slow" : "online");
-  toast("Logs limpos.");
+  auditFindings.length = 0;
+  renderDiagnosticsBox();
+  toast("Histórico de diagnóstico limpo.");
 }
 
 window.addEventListener("error", (event) => {
   recordSystemIssue(
     "Erro de Script (JS)",
     event?.message || "Erro inesperado no JavaScript",
-    `Arquivo: ${event?.filename || "desconhecido"} • Linha: ${event?.lineno || "?"} • Isso pode travar algum botão ou modal na tela.`,
+    `Arquivo: ${event?.filename || "desconhecido"} • Linha: ${event?.lineno || "?"} • Pode impedir o funcionamento de algum botão ou modal.`,
     "error"
   );
 });
