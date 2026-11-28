@@ -1,13 +1,1218 @@
-<div id="mathChallengeModal" class="modal-backdrop hidden">
-  <div class="modal-card math-lock">
-    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
-      <span id="mathChallengeBadge" style="font-size:0.8rem; color:#d8b4fe; font-weight:800;">🧮 DESAFIO MATEMÁTICO</span>
-      <span id="mathChallengeProgress" style="background:rgba(250,204,21,0.16); color:#facc15; font-size:0.76rem; font-weight:900; padding:3px 9px; border-radius:999px; border:1px solid rgba(250,204,21,0.4);">1/1</span>
-      <span id="mathChallengeOp" style="background:var(--purple); color:#fff; font-size:0.75rem; font-weight:800; padding:3px 9px; border-radius:999px;">OPERAÇÃO</span>
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#020817">
+  <title>Educação SP • CSI Torneio Morfológico &amp; Matemático</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="stylesheet" href="/style.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    body {
+      margin: 0;
+      background: #020817;
+      color: #f8fafc;
+    }
+
+    body:not(.login-gate-active) .container {
+      padding-top: 72px !important;
+      margin-top: 0 !important;
+    }
+
+    body:not(.login-gate-active) .route-view > *:first-child {
+      margin-top: 0 !important;
+    }
+
+    body.login-gate-active {
+      background: #020412;
+    }
+
+    body.login-gate-active header {
+      display: none !important;
+    }
+
+    body.login-gate-active .container {
+      max-width: 680px;
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 40px 18px !important;
+      margin: 0 auto !important;
+    }
+
+    body.login-gate-active #routeLoginGate {
+      width: 100%;
+    }
+
+    header {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      min-height: 58px;
+      background: #030718;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      z-index: 90;
+    }
+
+    .brand {
+      font-weight: 900;
+      font-size: 1rem;
+      letter-spacing: 0.4px;
+      color: #f8fafc;
+      white-space: nowrap;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .mobile-menu-toggle {
+      display: none;
+      min-width: 42px;
+      min-height: 40px;
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      background: transparent;
+      color: #ffffff;
+      font-size: 1.3rem;
+      font-weight: 900;
+      cursor: pointer;
+      align-items: center;
+      justify-content: center;
+      padding: 0 8px;
+    }
+
+    .nav-pills {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+      flex-wrap: wrap;
+      flex: 1 1 auto;
+    }
+
+    .nav-pill-btn {
+      background: transparent;
+      border: none;
+      border-bottom: 2px solid transparent;
+      border-radius: 0;
+      padding: 6px 2px;
+      color: #ffffff;
+      font-size: 0.84rem;
+      font-weight: 800;
+      letter-spacing: 0.9px;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: color 0.15s ease, border-color 0.15s ease;
+    }
+
+    .nav-pill-btn:hover {
+      color: var(--accent);
+    }
+
+    .nav-pill-btn.active {
+      color: #facc15;
+      border-bottom-color: #facc15;
+    }
+
+    .nav-pill-btn.admin-pill {
+      color: #e9d5ff;
+    }
+
+    .nav-pill-btn.admin-pill.active {
+      color: #facc15;
+      border-bottom-color: #facc15;
+    }
+
+    .mobile-drawer-head {
+      display: none;
+    }
+
+    .mobile-drawer-user {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .mobile-drawer-avatar {
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      background: #facc15;
+      color: #07193d;
+      font-weight: 900;
+      font-size: 0.88rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .mobile-drawer-name {
+      font-size: 0.86rem;
+      font-weight: 800;
+      color: #f8fafc;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .mobile-drawer-close {
+      background: transparent;
+      border: none;
+      color: #f43f5e;
+      font-size: 1.4rem;
+      font-weight: 900;
+      cursor: pointer;
+      padding: 4px 8px;
+      line-height: 1;
+    }
+
+    .mobile-nav-backdrop {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.68);
+      z-index: 110;
+    }
+
+    .mobile-nav-backdrop.open {
+      display: block;
+    }
+
+    @media (max-width: 860px) {
+      body:not(.login-gate-active) .container {
+        padding-top: 66px !important;
+      }
+
+      header {
+        flex-wrap: nowrap;
+        padding: 10px 12px;
+        gap: 8px;
+      }
+
+      .brand {
+        font-size: 0.9rem;
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .brand .brand-pill {
+        display: none;
+      }
+
+      .mobile-menu-toggle {
+        display: inline-flex;
+        flex-shrink: 0;
+      }
+
+      .header-actions {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-shrink: 0;
+      }
+
+      .badge-status {
+        font-size: 0.74rem;
+        padding: 4px 8px;
+        white-space: nowrap;
+      }
+
+      .badge-status .dot {
+        display: none;
+      }
+
+      .nav-pills {
+        display: none;
+        position: fixed;
+        top: 0;
+        right: 0;
+        width: min(86vw, 340px);
+        height: 100vh;
+        height: 100dvh;
+        flex-direction: column;
+        align-items: stretch;
+        justify-content: flex-start;
+        flex-wrap: nowrap;
+        gap: 0;
+        background: #07193d;
+        border-left: 1px solid rgba(148, 163, 184, 0.22);
+        box-shadow: -14px 0 36px rgba(2, 6, 23, 0.85);
+        overflow-y: auto;
+        padding: 0;
+        z-index: 120;
+      }
+
+      .nav-pills.mobile-open {
+        display: flex;
+      }
+
+      .mobile-drawer-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 14px 16px;
+        background: #041028;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.16);
+      }
+
+      .nav-pill-btn {
+        text-align: left;
+        padding: 15px 18px;
+        font-size: 0.88rem;
+        letter-spacing: 0.8px;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.12);
+        width: 100%;
+      }
+
+      .nav-pill-btn.active {
+        background: #f43f5e;
+        color: #ffffff;
+        border-bottom-color: #f43f5e;
+      }
+    }
+
+    .duo-gate-card {
+      background: transparent;
+      border: none;
+      box-shadow: none;
+      border-radius: 0;
+      padding: 16px 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      margin: 0 auto;
+      max-width: 440px;
+      width: 100%;
+    }
+
+    .gate-kicker-top {
+      font-size: 0.88rem;
+      font-weight: 800;
+      color: #f8fafc;
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+    }
+
+    .gate-kicker-sub {
+      font-size: clamp(1.06rem, 2.5vw, 1.28rem);
+      font-weight: 900;
+      color: #ffffff;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      margin-top: 3px;
+    }
+
+    .start-game-badge-wrap {
+      margin: 20px 0 24px 0;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    .start-game-svg {
+      width: clamp(180px, 36vw, 225px);
+      height: auto;
+      display: block;
+    }
+
+    .duo-actions-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      width: 100%;
+      max-width: 390px;
+    }
+
+    .duo-btn {
+      min-height: 54px;
+      padding: 14px 18px;
+      border-radius: 14px;
+      font-size: 0.92rem;
+      font-weight: 900;
+      letter-spacing: 0.5px;
+      text-transform: uppercase;
+      cursor: pointer;
+      transition: transform 0.12s ease, filter 0.15s ease, box-shadow 0.15s ease;
+      width: 100%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+    }
+
+    .duo-btn:active {
+      transform: scale(0.98);
+    }
+
+    .duo-btn-login {
+      background: #020718;
+      color: #ffffff;
+      border: 2px solid #00a86b;
+      box-shadow: 0 0 12px rgba(0, 168, 107, 0.22);
+    }
+
+    .duo-btn-signup {
+      background: #020718;
+      color: #ffffff;
+      border: 2px solid #00b8e6;
+      box-shadow: 0 0 12px rgba(0, 184, 230, 0.22);
+    }
+
+    .gate-divider-label {
+      margin: 16px 0 14px 0;
+      font-size: 0.82rem;
+      font-weight: 900;
+      color: #ffffff;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+    }
+
+    .duo-btn-student-code {
+      background: #ff0055;
+      color: #020412;
+      border: none;
+      font-weight: 900;
+    }
+
+    .duo-btn-teacher-panel {
+      background: #ffcc00;
+      color: #020412;
+      border: none;
+      font-weight: 900;
+    }
+
+    .duo-auth-drawer {
+      margin-top: 18px;
+      padding: 18px;
+      border-radius: 14px;
+      background: #040b1e;
+      border: 1.5px solid #00b8e6;
+      width: 100%;
+      max-width: 390px;
+      text-align: left;
+    }
+
+    .duo-auth-drawer input {
+      background: #020614;
+      border: 1.5px solid #00b8e6;
+      color: #f8fafc;
+      border-radius: 8px;
+    }
+
+    .duo-auth-drawer input:focus {
+      outline: none;
+      border-color: #ff0055;
+    }
+
+    .hero-panel {
+      background: linear-gradient(145deg, rgba(13, 37, 79, 0.92), rgba(7, 22, 51, 0.96));
+      border: 1.5px solid rgba(56, 189, 248, 0.35);
+      border-radius: 22px;
+      padding: 28px 24px;
+      margin-bottom: 20px;
+      box-shadow: 0 22px 50px rgba(2, 10, 28, 0.65);
+    }
+
+    .hero-actions-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 16px;
+      margin-top: 20px;
+    }
+
+    .action-tile {
+      background: rgba(15, 43, 92, 0.75);
+      border: 1px solid rgba(125, 211, 252, 0.28);
+      border-radius: 16px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 14px;
+    }
+
+    .rooms-24h-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+      gap: 14px;
+      margin-top: 14px;
+    }
+
+    .room-24h-card {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .kpi-strip {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .kpi-box {
+      background: var(--bg-panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+    }
+
+    .kpi-num {
+      font-size: 1.55rem;
+      font-weight: 900;
+      color: var(--gold);
+      margin-top: 4px;
+    }
+
+    .math-timer-banner {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+      background: linear-gradient(90deg, rgba(168, 85, 247, 0.22), rgba(56, 189, 248, 0.16));
+      border: 1px solid rgba(192, 132, 252, 0.5);
+      border-radius: 12px;
+      padding: 10px 16px;
+      margin-bottom: 14px;
+      font-size: 0.9rem;
+      color: #f3e8ff;
+    }
+
+    .math-timer-clock {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-weight: 900;
+      font-size: 1.05rem;
+      color: var(--gold);
+      background: rgba(7, 22, 51, 0.9);
+      padding: 4px 10px;
+      border-radius: 8px;
+      border: 1px solid rgba(251, 191, 36, 0.45);
+    }
+
+    .elim-penalty-banner {
+      background: rgba(244, 63, 94, 0.16);
+      border: 1.5px solid rgba(244, 63, 94, 0.65);
+      border-radius: 14px;
+      padding: 14px 18px;
+      margin-bottom: 14px;
+      color: #ffe4e6;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .arena-locked-overlay {
+      opacity: 0.45;
+      pointer-events: none;
+      filter: grayscale(0.4);
+    }
+
+    .podium-grid-3 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+
+    .podium-card-item {
+      background: rgba(15, 36, 76, 0.85);
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 14px;
+      padding: 14px;
+      text-align: center;
+    }
+
+    .podium-card-item.rank-1 { border-color: rgba(251, 191, 36, 0.75); }
+    .podium-card-item.rank-2 { border-color: rgba(148, 163, 184, 0.65); }
+    .podium-card-item.rank-3 { border-color: rgba(251, 146, 60, 0.65); }
+
+    .podium-medal-icon { font-size: 1.2rem; margin-bottom: 4px; }
+    .podium-name-txt { font-weight: 900; font-size: 0.98rem; color: #f8fafc; }
+    .podium-pts-txt { font-weight: 900; font-size: 0.92rem; color: var(--gold); margin-top: 3px; }
+
+    .console-split-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(290px, 1fr);
+      gap: 18px;
+      align-items: start;
+    }
+
+    @media (max-width: 960px) {
+      .console-split-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .evidence-chips-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+      margin-bottom: 14px;
+    }
+
+    .evidence-chip-btn {
+      padding: 6px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      border: 1px solid rgba(148, 163, 184, 0.35);
+      background: rgba(15, 36, 76, 0.92);
+      color: #e2e8f0;
+    }
+
+    .evidence-chip-btn.found-chip {
+      color: #041024;
+      border-color: transparent;
+    }
+
+    .grammar-legend-box {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(148, 163, 184, 0.18);
+    }
+
+    .legend-pill-tag {
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      color: #041024;
+    }
+
+    .status-pill-active {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      background: rgba(16, 185, 129, 0.18);
+      color: #34d399;
+      border: 1px solid rgba(16, 185, 129, 0.45);
+    }
+
+    .status-pill-elim {
+      display: inline-block;
+      padding: 3px 8px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 800;
+      background: rgba(244, 63, 94, 0.18);
+      color: #fda4af;
+      border: 1px solid rgba(244, 63, 94, 0.45);
+    }
+
+    .mod-btn-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .mod-btn-row {
+      display: flex;
+      gap: 5px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+  </style>
+</head>
+<body>
+
+<script>
+  const SUPABASE_URL = "https://" + "tznqkmhqyyklpaluglqn" + ".supabase.co";
+  const SUPABASE_KEY = "sb_publishable_XvY-BRmqI19BNPevoPUMLQ_UZoGHnam";
+</script>
+
+<div class="confetti-layer hidden" id="confettiLayer"></div>
+<div class="mobile-nav-backdrop" id="mobileNavBackdrop" onclick="toggleMobileNavDrawer(true)"></div>
+
+<header>
+  <button type="button" class="mobile-menu-toggle" id="btnMobileMenuToggle" onclick="toggleMobileNavDrawer()" aria-label="Abrir menu">☰</button>
+
+  <div class="brand" style="cursor:pointer;" onclick="navigateToRoute('/login')">
+    🏆 CSI TORNEIO <span class="brand-pill">REALTIME</span>
+  </div>
+
+  <nav class="nav-pills" id="mainNavPills">
+    <div class="mobile-drawer-head">
+      <div class="mobile-drawer-user">
+        <span class="mobile-drawer-avatar" id="mobileDrawerAvatar">CSI</span>
+        <span class="mobile-drawer-name" id="mobileDrawerUserLabel">ENTRAR</span>
+      </div>
+      <button type="button" class="mobile-drawer-close" onclick="toggleMobileNavDrawer(true)" aria-label="Fechar menu">✕</button>
     </div>
-    <h2 id="mathChallengeTitle" style="margin:8px 0 4px 0; color:#f3e8ff;">Resolva para continuar!</h2>
-    <div id="mathChallengeSub" style="font-size:0.82rem; color:#cbd5e1; margin-bottom:10px;"></div>
-    <p id="mathChallengeQuestion" style="background:var(--bg-panel); padding:14px; border-radius:12px; font-size:1.05rem; margin-bottom:12px; border-left:4px solid var(--purple); color:#fff; font-weight:700;"></p>
-    <div class="math-options" id="mathChallengeOptions"></div>
+    <button type="button" class="nav-pill-btn active" id="navLoginBtn" onclick="navigateToRoute('/login')">Login</button>
+    <button type="button" class="nav-pill-btn" id="navHomeBtn" onclick="navigateToRoute('/')">Home</button>
+    <button type="button" class="nav-pill-btn" id="navSalas24hBtn" onclick="navigateToRoute('/salas-online')">Salas 24h</button>
+    <button type="button" class="nav-pill-btn" id="navCreateClassBtn" onclick="navigateToRoute('/gerador-de-salas')">Portal do Professor</button>
+    <button type="button" class="nav-pill-btn admin-pill hidden" id="navControlPanelBtn" onclick="navigateToRoute('/painel-de-controle')">🛡️ Painel de Controle</button>
+  </nav>
+
+  <div class="header-actions">
+    <div class="badge-status"><span class="dot online" id="netDot"></span> <span id="netText">🟢 AO VIVO</span></div>
+    <button type="button" class="btn-ghost btn-sm" id="btnFullscreenToggle" onclick="toggleFullscreenMode()" title="Tela cheia (F11)">⛶ Tela Cheia</button>
+    <button type="button" class="btn-ghost btn-sm hidden" id="btnLeaveActiveRoom" onclick="leaveCurrentMatchToHub()">Sair</button>
+  </div>
+</header>
+
+<div class="container">
+
+  <section id="routeLoginGate" class="route-view">
+    <div class="duo-gate-card">
+      <div class="gate-kicker-top">CSI | TORNEIO</div>
+      <div class="gate-kicker-sub">PORTUGUÊS E MATEMÁTICA</div>
+
+      <div class="start-game-badge-wrap">
+        <svg class="start-game-svg" viewBox="0 0 240 120" xmlns="http://www.w3.org/2000/svg" aria-label="Start Game">
+          <defs>
+            <linearGradient id="arcadeYellow" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#fff04d"/>
+              <stop offset="100%" stop-color="#ffbb00"/>
+            </linearGradient>
+          </defs>
+          <text x="122" y="54" text-anchor="middle" font-family="Impact, 'Arial Black', sans-serif" font-size="44" font-weight="900" letter-spacing="2" fill="#ff0055" stroke="#ff0055" stroke-width="5" stroke-linejoin="round">START</text>
+          <text x="122" y="102" text-anchor="middle" font-family="Impact, 'Arial Black', sans-serif" font-size="48" font-weight="900" letter-spacing="2" fill="#ff0055" stroke="#ff0055" stroke-width="5" stroke-linejoin="round">GAME</text>
+          <text x="118" y="50" text-anchor="middle" font-family="Impact, 'Arial Black', sans-serif" font-size="44" font-weight="900" letter-spacing="2" fill="url(#arcadeYellow)" stroke="#020412" stroke-width="4" paint-order="stroke fill" stroke-linejoin="round">START</text>
+          <text x="118" y="98" text-anchor="middle" font-family="Impact, 'Arial Black', sans-serif" font-size="48" font-weight="900" letter-spacing="2" fill="url(#arcadeYellow)" stroke="#020412" stroke-width="4" paint-order="stroke fill" stroke-linejoin="round">GAME</text>
+        </svg>
+      </div>
+
+      <div class="duo-actions-stack">
+        <button type="button" class="duo-btn duo-btn-login" onclick="openGateAccountForm(false)">
+          <span>↪</span> FAZER LOGIN
+        </button>
+
+        <button type="button" class="duo-btn duo-btn-signup" onclick="openGateAccountForm(true)">
+          <span>🪪</span> CRIAR UMA CONTA
+        </button>
+
+        <div class="gate-divider-label">
+          <span>↓</span>
+          <span>PROFESSORES | ESTUDANTES</span>
+          <span>↓</span>
+        </div>
+
+        <button type="button" class="duo-btn duo-btn-student-code" onclick="openGateQuickCode()">
+          SOU ALUNO - ENTRAR COM CÓDIGO
+        </button>
+
+        <button type="button" class="duo-btn duo-btn-teacher-panel" onclick="navigateToRoute('/gerador-de-salas')">
+          PAINEL DO PROFESSOR
+        </button>
+      </div>
+
+      <div id="gateQuickCodeBox" class="duo-auth-drawer hidden">
+        <div style="font-weight:900; color:#ff0055; font-size:0.9rem; margin-bottom:8px; text-transform:uppercase;">🎮 Entrar com Código (Sem Conta)</div>
+        <div class="form-group">
+          <label>Seu Nome</label>
+          <input type="text" id="gateCodeName" placeholder="Ex: Ana">
+        </div>
+        <div class="form-group">
+          <label>Sua Turma</label>
+          <input type="text" id="gateCodeClass" placeholder="Ex: 8º Ano B">
+        </div>
+        <div class="form-group">
+          <label>PIN da Sala (4 letras)</label>
+          <input type="text" id="gateCodePin" maxlength="4" placeholder="Ex: AT74" style="text-transform:uppercase; letter-spacing:2px; font-weight:800;">
+        </div>
+        <button type="button" class="btn-success" style="width:100%;" onclick="submitGateQuickCode()">Entrar na Sala Agora</button>
+      </div>
+
+      <div id="gateAccountBox" class="duo-auth-drawer hidden">
+        <div id="gateAccountTitle" style="font-weight:900; color:#00b8e6; font-size:0.9rem; margin-bottom:8px; text-transform:uppercase;">🔐 Fazer Login</div>
+        <div class="form-group">
+          <label>E-mail</label>
+          <input type="email" id="gateAuthEmail" placeholder="seuemail@exemplo.com">
+        </div>
+        <div class="form-group">
+          <label>Senha</label>
+          <input type="password" id="gateAuthPassword" placeholder="Insira sua senha">
+        </div>
+        <button type="button" class="btn-primary" style="width:100%;" id="gateAuthSubmitBtn" onclick="submitGateAccount()">Confirmar</button>
+      </div>
+    </div>
+  </section>
+
+  <section id="routeHome" class="route-view hidden">
+    <div class="hero-panel">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <div style="font-size:0.8rem; color:var(--accent); font-weight:800; text-transform:uppercase;">Plataforma Educacional • Até 40–80 Jogadores por Sala</div>
+        <button type="button" class="btn-ghost btn-sm" onclick="navigateToRoute('/login')">← Tela de Entrada</button>
+      </div>
+      <h1 style="font-size:1.7rem; font-weight:900; margin-top:6px;">Investigação Morfológica &amp; Desafios Matemáticos em Tempo Real</h1>
+      <p style="color:#cbd5e1; margin-top:6px;">Para entrar na sala com código, use a tela de entrada. Aqui você acessa as Salas 24h, o Portal do Professor e o Ranking Global.</p>
+
+      <div class="hero-actions-grid">
+        <div class="action-tile">
+          <div>
+            <div style="font-weight:900; font-size:1.1rem; color:var(--accent);">🌐 Salas Online 24h (/salas-online)</div>
+            <p style="font-size:0.88rem; color:#cbd5e1; margin-top:6px;">Para jogar em casa ou fora da escola com conta logada, sem depender do professor abrir uma sala na hora.</p>
+          </div>
+          <button type="button" class="btn-primary" onclick="navigateToRoute('/salas-online')">Ir para Salas 24h</button>
+        </div>
+
+        <div class="action-tile">
+          <div>
+            <div style="font-weight:900; font-size:1.1rem; color:var(--gold);">🧑‍🏫 Portal do Professor (/gerador-de-salas)</div>
+            <p style="font-size:0.88rem; color:#cbd5e1; margin-top:6px;">Área exclusiva para cada professor criar, gerenciar e restaurar (até 30 dias) apenas as próprias salas.</p>
+          </div>
+          <button type="button" class="btn-gold" onclick="navigateToRoute('/gerador-de-salas')">Abrir Portal do Professor</button>
+        </div>
+
+        <div class="action-tile" id="homeAdminCard" style="display:none; border-color: rgba(192, 132, 252, 0.55);">
+          <div>
+            <div style="font-weight:900; font-size:1.1rem; color:#e9d5ff;">🛡️ Painel de Controle (/painel-de-controle)</div>
+            <p style="font-size:0.88rem; color:#cbd5e1; margin-top:6px;">Controle soberano de todas as salas, bloqueio/exclusão master, moderadores, contas e ranking.</p>
+          </div>
+          <button type="button" class="btn-purple" onclick="navigateToRoute('/painel-de-controle')">Abrir Painel de Controle</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card card-ranking">
+      <h2>🏆 Ranking Global</h2>
+      <p style="margin-bottom:12px;">Pontuação acumulada de palavras classificadas e desafios matemáticos.</p>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Pos.</th>
+              <th>Jogador</th>
+              <th>Turma</th>
+              <th>Pontos</th>
+              <th>Palavras</th>
+              <th>Mat.</th>
+            </tr>
+          </thead>
+          <tbody id="homeRankingBody">
+            <tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Carregando ranking...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="routeSalasOnline" class="route-view hidden">
+    <div id="salas24hAuthGate" class="card card-student" style="max-width:520px; margin:0 auto 20px auto;">
+      <h2>🔐 Login Necessário para Salas 24h</h2>
+      <p>Para jogar nas salas online 24h fora da escola, entre com sua conta. Na escola, você pode usar <strong>Sou Aluno - Entrar com Código</strong> na tela de entrada sem conta.</p>
+      <div class="form-group">
+        <label>E-mail</label>
+        <input type="email" id="salas24hEmail" placeholder="seuemail@exemplo.com">
+      </div>
+      <div class="form-group">
+        <label>Senha</label>
+        <input type="password" id="salas24hPassword" placeholder="Sua senha">
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn-primary" style="flex:1;" onclick="loginFromSalas24h(false)">Entrar na Conta</button>
+        <button type="button" class="btn-ghost" style="flex:1;" onclick="loginFromSalas24h(true)">Criar Conta Rápida</button>
+      </div>
+      <div style="margin-top:10px; font-size:0.82rem;">
+        <a href="/conta.html" style="color:var(--accent);">Esqueci minha senha / Gerenciar conta</a>
+      </div>
+    </div>
+
+    <div id="salas24hLobbyBox" class="card hidden">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <div>
+          <h2 style="margin-bottom:4px;">🌐 Salas Online 24h (Abertas Sem Professor)</h2>
+          <p style="margin-bottom:0;">Logado como <strong id="salas24hLoggedUser" style="color:var(--gold);">---</strong>. Escolha uma sala 24h ou entre por PIN.</p>
+        </div>
+        <button type="button" class="btn-ghost btn-sm" onclick="logoutAccountSession()">Sair da Conta</button>
+      </div>
+
+      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:10px; margin-top:14px;">
+        <input type="text" id="playerNick24h" placeholder="Seu nome no jogo (Ex: Lucas)">
+        <input type="text" id="playerClass24h" placeholder="Sua turma (Ex: 9º Ano A)">
+        <input type="text" id="customPinJoin24h" maxlength="4" placeholder="PIN de 4 letras (opcional)" style="text-transform:uppercase; letter-spacing:2px;">
+        <button type="button" class="btn-gold btn-sm" onclick="joinRoom24hByCustomPin()">Entrar por PIN</button>
+      </div>
+
+      <div class="rooms-24h-grid" id="rooms24hCardsGrid"></div>
+    </div>
+  </section>
+
+  <section id="activeArenaSection" class="hidden" style="margin-top:16px;">
+    <div class="room-banner" style="padding:12px 18px;">
+      <div>
+        <strong id="arenaPlayerTitle" style="color:var(--accent); font-size:1.05rem;">Jogador</strong>
+        <span id="arenaRoomSub" style="color:var(--text-muted); font-size:0.85rem; margin-left:6px;"></span>
+      </div>
+      <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
+        <div class="math-meter" id="arenaMathIndicator">⏱️ Questão em 02:00</div>
+        <div>Pontos: <strong id="arenaScore" style="color:var(--gold); font-size:1.2rem;">0</strong></div>
+        <div>Restantes: <strong id="arenaRemaining" style="color:var(--success); font-size:1.1rem;">16</strong></div>
+      </div>
+    </div>
+
+    <div id="arenaElimPenaltyBanner" class="elim-penalty-banner hidden">
+      <div>
+        <strong style="font-size:1rem;">⛔ Repescagem / recomposição ativa!</strong>
+        <div id="arenaElimPenaltyDesc" style="font-size:0.86rem; margin-top:3px;">Resolva 3 exercícios de matemática para voltar ao jogo. Se errar, será eliminado definitivamente.</div>
+      </div>
+      <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+        <button type="button" class="btn-purple btn-sm" id="btnStartRecomposition" onclick="startRecompositionFromBanner()">🧮 Fazer 3 Exercícios de Repescagem</button>
+        <div class="math-timer-clock" id="arenaElimClock">01:00</div>
+      </div>
+    </div>
+
+    <div class="math-timer-banner" id="arenaMathBanner">
+      <span>🧮 Matemática a cada <strong>2 minutos</strong> no cronômetro e <strong>3 questões</strong> ao trocar de fase.</span>
+      <span>Próxima questão em: <strong class="math-timer-clock" id="arenaMathClock">02:00</strong></span>
+    </div>
+
+    <div id="arenaPlayableContent" class="game-layout">
+      <div class="card">
+        <h2 id="arenaStoryTitle">📜 Conto</h2>
+        <div class="story-box" id="arenaStoryBox"></div>
+        <div class="word-chips" id="arenaWordChips" style="margin-top:12px;"></div>
+      </div>
+
+      <div class="card">
+        <div class="grid-header-bar">
+          <span style="font-weight:800; color:var(--accent); font-size:0.92rem;">🔎 GRADE DE BUSCA (14×14)</span>
+          <span style="font-size:0.78rem; color:var(--text-muted);">Arraste ou toque nas letras</span>
+        </div>
+        <div class="grid-wrapper">
+          <div class="ws-grid" id="arenaWsGrid"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="routeCreateClass" class="route-view hidden">
+    <div id="teacherLoginCard" class="card card-teacher" style="max-width:520px; margin:0 auto;">
+      <h2>🧑‍🏫 Portal do Professor</h2>
+      <p>Faça login com sua conta de professor para criar, gerenciar e restaurar (até 30 dias) apenas as suas próprias salas.</p>
+      <div class="form-group">
+        <label>E-mail do Professor</label>
+        <input type="email" id="teacherLoginEmail" placeholder="professor@escola.com.br">
+      </div>
+      <div class="form-group">
+        <label>Senha</label>
+        <input type="password" id="teacherLoginPassword" placeholder="Sua senha">
+      </div>
+      <button type="button" class="btn-gold" style="width:100%;" onclick="loginFromTeacherRoute()">Entrar no Portal do Professor</button>
+    </div>
+
+    <div id="teacherGeneratorBox" class="hidden">
+      <div class="card card-teacher" style="margin-bottom:18px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <div>
+            <h2 style="margin-bottom:4px;">⚡ Minhas Salas &amp; Portal do Professor</h2>
+            <p style="margin-bottom:0;">Professor: <strong id="teacherActiveName" style="color:var(--gold);">---</strong> • Cada professor vê e controla apenas as salas que criou.</p>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-primary btn-sm" onclick="loadTeacherOwnRooms()">↻ Atualizar Minhas Salas</button>
+            <button type="button" class="btn-ghost btn-sm" onclick="logoutAccountSession()">Sair</button>
+          </div>
+        </div>
+
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:12px; margin-top:14px;">
+          <input type="text" id="newClassLabelInput" value="Turma A" placeholder="Nome da sala / turma">
+          <input type="text" id="newClassCustomPinInput" maxlength="4" placeholder="PIN opcional (Ex: AT74)" style="text-transform:uppercase; letter-spacing:2px;">
+          <button type="button" class="btn-gold" onclick="createManagedClassRoom()">🚀 Criar Nova Sala</button>
+        </div>
+
+        <div style="margin-top:16px; overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>PIN</th>
+                <th>SALA</th>
+                <th>JOGADORES</th>
+                <th>ESTADO</th>
+                <th>AÇÕES DO PROFESSOR</th>
+              </tr>
+            </thead>
+            <tbody id="teacherOwnRoomsBody">
+              <tr><td colspan="5" style="text-align:center; color:var(--text-muted);">Carregando suas salas...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="teacherLiveConsole" class="hidden">
+        <div class="room-banner">
+          <div style="display:flex; align-items:center; gap:16px; flex-wrap:wrap;">
+            <div>
+              <div style="font-size:0.74rem; color:var(--accent); font-weight:800; letter-spacing:0.6px;">CÓDIGO DE ACESSO DA TURMA:</div>
+              <div class="pin-display" id="consolePinDisplay">----</div>
+            </div>
+            <div>
+              <div id="consoleRoomName" style="font-weight:900; font-size:1.15rem;">Turma A</div>
+              <div id="consoleRoomPhaseTitle" style="color:var(--gold); font-size:0.86rem; font-weight:800;">Fase 1 • "O Laboratório do Alquimista"</div>
+              <div id="consolePlayersCount" style="color:#cbd5e1; font-size:0.84rem; font-weight:700;">0 ativos / 0 total</div>
+            </div>
+          </div>
+
+          <div style="display:flex; gap:8px; flex-wrap:wrap;" id="teacherConsoleActionButtons">
+            <button type="button" class="btn-success btn-sm" id="btnConsoleStartMatch" onclick="consoleStartMatch()">🚀 Iniciar Partida</button>
+            <button type="button" class="btn-danger btn-sm" id="btnConsoleEndMatch" onclick="consoleEndMatch()">⏹️ Encerrar Partida</button>
+            <button type="button" class="btn-gold btn-sm" id="btnConsoleStartOrNext" onclick="consoleAdvanceStage()">⏭️ Encerrar Fase &amp; Classificar</button>
+            <button type="button" class="btn-danger btn-sm" id="btnConsoleToggleRoom" onclick="consoleToggleClose()">🔒 Encerrar Sala</button>
+            <button type="button" class="btn-success btn-sm" onclick="exportRoomCsv()">📥 Exportar (CSV)</button>
+            <button type="button" class="btn-primary btn-sm" id="btnConsoleNewMatch" onclick="consoleNewMatch()">🔄 Novo Torneio</button>
+          </div>
+        </div>
+
+        <div class="console-split-grid">
+          <div class="card">
+            <h2 style="margin-bottom:14px;">🏆 Participantes &amp; Classificação ao Vivo</h2>
+
+            <div class="podium-grid-3" id="consolePodiumGrid"></div>
+
+            <div style="overflow-x:auto;">
+              <table>
+                <thead>
+                  <tr>
+                    <th>POS.</th>
+                    <th>INVESTIGADOR</th>
+                    <th>STATUS</th>
+                    <th>PTS FASE</th>
+                    <th>PTS TOTAL</th>
+                    <th>PALAVRAS</th>
+                    <th>MAT.</th>
+                    <th>MODERAÇÃO</th>
+                  </tr>
+                </thead>
+                <tbody id="consoleScoreTableBody">
+                  <tr><td colspan="8" style="text-align:center; color:var(--text-muted);">Aguardando jogadores...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="card">
+            <h2 id="consoleEvidenceTitle" style="margin-bottom:6px;">📋 Evidências da Fase (0/16)</h2>
+            <p style="font-size:0.82rem; color:var(--text-muted); margin-bottom:10px;">Enquanto a sala estiver aguardando, os alunos ficam na tela de espera sem poder ver o tabuleiro.</p>
+            <div class="evidence-chips-wrap" id="consoleEvidenceChips"></div>
+            <div class="grammar-legend-box" id="consoleGrammarLegend"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="routeControlPanel" class="route-view hidden">
+    <div class="hero-panel" style="border-color: rgba(192, 132, 252, 0.55);">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+        <div>
+          <span class="brand-pill" id="controlRoleBadge">MASTER ADMIN</span>
+          <h1 style="font-size:1.5rem; font-weight:900; margin-top:6px;">Painel Master do Administrador</h1>
+          <p style="color:#cbd5e1; font-size:0.88rem; margin-top:4px;">Operador: <strong id="controlOperatorEmail" style="color:var(--gold);">---</strong></p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn-primary btn-sm" onclick="refreshControlPanel()">↻ Atualizar Tudo</button>
+          <button type="button" class="btn-danger btn-sm" id="btnControlNukeAll" onclick="controlCloseAllRoomsAndClearRanking()">🧨 Fechar Salas e Limpar Ranking</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="kpi-strip">
+      <div class="kpi-box">
+        <div style="font-size:0.76rem; color:var(--text-muted); font-weight:800;">CONTAS</div>
+        <div class="kpi-num" id="ctrlKpiUsers">0</div>
+      </div>
+      <div class="kpi-box">
+        <div style="font-size:0.76rem; color:var(--text-muted); font-weight:800;">TODAS AS SALAS</div>
+        <div class="kpi-num" id="ctrlKpiRooms">0</div>
+      </div>
+      <div class="kpi-box">
+        <div style="font-size:0.76rem; color:var(--text-muted); font-weight:800;">MODERADORES</div>
+        <div class="kpi-num" id="ctrlKpiMods">0</div>
+      </div>
+      <div class="kpi-box">
+        <div style="font-size:0.76rem; color:var(--text-muted); font-weight:800;">MODO 4 BOTS</div>
+        <div class="kpi-num" id="ctrlKpiBots" style="font-size:1.2rem;">BLOQUEADO</div>
+      </div>
+    </div>
+
+    <div class="game-layout">
+      <div class="card card-teacher">
+        <h2>👥 Contas de Usuário, Cargos &amp; Redefinição de Senha</h2>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+          <input type="email" id="ctrlResetEmailInput" placeholder="E-mail para redefinir senha" style="flex:1;">
+          <button type="button" class="btn-gold btn-sm" onclick="controlSendPasswordReset()">🔑 Enviar Redefinição</button>
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Usuário</th>
+                <th>Cargo (Role)</th>
+                <th>Assinatura</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody id="ctrlUsersBody">
+              <tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Carregando contas...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card card-student">
+        <h2>👮 Moderadores, Bots &amp; Ranking</h2>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+          <input type="email" id="ctrlNewModInput" placeholder="e-mail do moderador@escola.com.br" style="flex:1;">
+          <button type="button" class="btn-success btn-sm" id="btnCtrlAddMod" onclick="controlAddModerator()">+ Adicionar</button>
+        </div>
+        <div id="ctrlModsTags" class="mod-list-tags" style="margin-bottom:14px;"></div>
+
+        <div class="admin-control-box" style="margin-bottom:12px;">
+          <div>
+            <strong>🤖 Modo Teste (4 Bots)</strong>
+            <div id="ctrlBotDesc" style="font-size:0.8rem; color:#cbd5e1;">---</div>
+          </div>
+          <button type="button" class="btn-purple btn-sm" id="btnCtrlToggleBot" onclick="controlToggleBotFlag()">Alternar</button>
+        </div>
+
+        <button type="button" class="btn-ghost btn-sm" id="btnCtrlClearRanking" onclick="controlClearRankingOnly()">🧹 Limpar Ranking Global</button>
+      </div>
+    </div>
+
+    <div class="card card-ranking" style="margin-top:18px;">
+      <h2>🏫 Todas as Salas da Plataforma (24h, Professores e Ativas)</h2>
+      <p style="margin-bottom:12px;">Apenas você (Master Admin) e moderadores autorizados veem todas as salas. Ao trancar/bloquear ou excluir como Admin, o professor perde controle sobre a sala.</p>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>PIN</th>
+              <th>Sala / Criador</th>
+              <th>Modo</th>
+              <th>Jogadores</th>
+              <th>Estado / Bloqueio</th>
+              <th>Ações Master</th>
+            </tr>
+          </thead>
+          <tbody id="ctrlRoomsBody">
+            <tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Carregando salas...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div id="adminRoomInspector" class="card card-teacher hidden" style="margin-top:18px;">
+      <div class="room-banner" style="margin-bottom:16px;">
+        <div>
+          <div style="font-size:0.74rem; color:var(--accent); font-weight:800;">SALA SELECIONADA:</div>
+          <div style="display:flex; align-items:center; gap:14px; margin-top:4px; flex-wrap:wrap;">
+            <div class="pin-display" id="inspRoomPin">----</div>
+            <div>
+              <div id="inspRoomTitle" style="font-weight:900; font-size:1.1rem;">Sala</div>
+              <div id="inspRoomMeta" style="font-size:0.84rem; color:#cbd5e1;">---</div>
+            </div>
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn-success btn-sm" onclick="consoleStartMatch()">🚀 Iniciar</button>
+          <button type="button" class="btn-gold btn-sm" onclick="consoleAdvanceStage()">⏭️ Encerrar Fase &amp; Classificar</button>
+          <button type="button" class="btn-danger btn-sm" onclick="consoleToggleClose()">🔒 Fechar/Reabrir Sala</button>
+          <button type="button" class="btn-purple btn-sm" onclick="adminToggleLockRoom(activeRoomPin)">🔐 Trancar/Bloquear Prof.</button>
+          <button type="button" class="btn-ghost btn-sm" onclick="exportRoomCsv()">📥 CSV</button>
+          <button type="button" class="btn-primary btn-sm" onclick="consoleNewMatch()">🔄 Novo Torneio</button>
+        </div>
+      </div>
+
+      <div class="podium-grid-3" id="inspPodiumGrid"></div>
+
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>POS.</th>
+              <th>INVESTIGADOR</th>
+              <th>STATUS</th>
+              <th>PTS FASE</th>
+              <th>PTS TOTAL</th>
+              <th>PALAVRAS</th>
+              <th>MAT.</th>
+              <th>MODERAÇÃO</th>
+            </tr>
+          </thead>
+          <tbody id="inspPlayersBody">
+            <tr><td colspan="8" style="text-align:center; color:var(--text-muted);">Selecione uma sala acima.</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<div id="grammarQuizModal" class="modal-backdrop hidden">
+  <div class="modal-card">
+    <div style="font-size:0.8rem; color:var(--gold); font-weight:800;">⚡ PALAVRA ENCONTRADA</div>
+    <h2 style="margin:6px 0 10px 0;">"<span id="quizWordLabel" style="color:var(--accent);"></span>"</h2>
+    <div id="quizContextBox" style="background:var(--bg-panel); padding:12px; border-radius:10px; font-size:0.92rem; margin-bottom:12px; border-left:4px solid var(--gold);"></div>
+    <div id="quizFeedbackBox" class="hidden" style="margin-bottom:10px; padding:10px; border-radius:8px; font-size:0.85rem; background:rgba(244,63,94,0.16); color:#fda4af;"></div>
+    <div class="class-options" id="quizClassOptions"></div>
+    <button type="button" class="btn-ghost btn-sm" style="margin-top:12px; width:100%;" onclick="closeGrammarQuizModal()">Cancelar</button>
   </div>
 </div>
+
+<div id="twoMinMathModal" class="modal-backdrop hidden">
+  <div class="modal-card math-lock">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <span style="font-size:0.8rem; color:#d8b4fe; font-weight:800;">🧮 DESAFIO DE 2 MINUTOS</span>
+      <span id="twoMinMathOp" style="background:var(--purple); color:#fff; font-size:0.75rem; font-weight:800; padding:3px 9px; border-radius:999px;">OPERAÇÃO</span>
+    </div>
+    <h2 style="margin:8px 0 6px 0; color:#f3e8ff;">Resolva para continuar!</h2>
+    <p id="twoMinMathQuestion" style="background:var(--bg-panel); padding:14px; border-radius:12px; font-size:1.05rem; margin-bottom:12px; border-left:4px solid var(--purple); color:#fff; font-weight:700;"></p>
+    <div class="math-options" id="twoMinMathOptions"></div>
+  </div>
+</div>
+
+<script>
+  (function syncMobileDrawerUser() {
+    function updateDrawerUser() {
+      try {
+        const raw = localStorage.getItem("csi_teacher_auth");
+        const parsed = raw ? JSON.parse(raw) : null;
+        const labelEl = document.getElementById("mobileDrawerUserLabel");
+        const avatarEl = document.getElementById("mobileDrawerAvatar");
+        if (!labelEl || !avatarEl) return;
+        const displayName = parsed?.user?.user_metadata?.full_name || parsed?.user?.email || "ENTRAR";
+        labelEl.textContent = displayName;
+        avatarEl.textContent = displayName === "ENTRAR" ? "👤" : displayName.slice(0, 2).toUpperCase();
+      } catch (e) {}
+    }
+    window.addEventListener("DOMContentLoaded", updateDrawerUser);
+    window.addEventListener("storage", updateDrawerUser);
+  })();
+</script>
+<script src="/app.js?v=34"></script>
+</body>
+</html>
