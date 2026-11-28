@@ -131,6 +131,7 @@ const STORIES = [
 const VALID_ROUTES = ["/login", "/", "/painel-de-controle", "/gerador-de-salas", "/salas-online"];
 const LAST_ROUTE_KEY = "csi_last_route_v1";
 const ACTIVE_MATCH_STORAGE_KEY = "csi_active_match_v1";
+const PENDING_MATH_STORAGE_KEY = "csi_pending_math_v1";
 
 let authSession = null;
 let currentProfile = null;
@@ -182,6 +183,69 @@ function toast(msg) {
   el.textContent = msg;
   document.body.appendChild(el);
   setTimeout(() => el.remove(), 3800);
+}
+
+function savePendingMathSession() {
+  try {
+    if (!activeRoomPin || !activePlayerNick || !mathSessionState.active || !mathSessionState.task) {
+      localStorage.removeItem(PENDING_MATH_STORAGE_KEY);
+      return;
+    }
+    const pk = makePlayerKey(activePlayerNick, activePlayerClass);
+    localStorage.setItem(PENDING_MATH_STORAGE_KEY, JSON.stringify({
+      pin: activeRoomPin,
+      playerKey: pk,
+      stage: Number(activeRoomState?.stage || 1),
+      mode: mathSessionState.mode,
+      remainingCount: Number(mathSessionState.remainingCount || 1),
+      totalCount: Number(mathSessionState.totalCount || 1),
+      attemptsLeft: Number(mathSessionState.attemptsLeft ?? MAX_MATH_ATTEMPTS_PER_QUESTION),
+      task: mathSessionState.task,
+      subtitle: mathSessionState.subtitle || ""
+    }));
+  } catch (e) {}
+}
+
+function clearPendingMathSession() {
+  try { localStorage.removeItem(PENDING_MATH_STORAGE_KEY); } catch (e) {}
+}
+
+function restorePendingMathSessionIfAny() {
+  if (!activeRoomPin || !activePlayerNick) return false;
+  const me = getCurrentPlayerRecord();
+  if (!me || me.eliminatedPermanent || me.removedFromRoom) {
+    clearPendingMathSession();
+    return false;
+  }
+
+  try {
+    const raw = localStorage.getItem(PENDING_MATH_STORAGE_KEY);
+    if (!raw) return false;
+    const saved = JSON.parse(raw);
+    const myKey = makePlayerKey(activePlayerNick, activePlayerClass);
+    if (!saved || saved.pin !== activeRoomPin || (saved.playerKey && saved.playerKey !== myKey)) {
+      return false;
+    }
+    if (!saved.task || !saved.task.question || !saved.task.correct) {
+      return false;
+    }
+
+    mathSessionState = {
+      active: true,
+      mode: saved.mode || "timer",
+      remainingCount: Math.max(1, Number(saved.remainingCount || 1)),
+      totalCount: Math.max(1, Number(saved.totalCount || 1)),
+      attemptsLeft: Math.max(1, Number(saved.attemptsLeft ?? MAX_MATH_ATTEMPTS_PER_QUESTION)),
+      task: saved.task,
+      subtitle: saved.subtitle || "",
+      lastStageObserved: Number(activeRoomState?.stage || 1)
+    };
+    renderMathSessionModal();
+    toast("🔒 Questão de matemática pendente: resolva para liberar o tabuleiro!");
+    return true;
+  } catch (e) {
+    return false;
+  }
 }
 
 function slugifyRoomPath(pin, label = "") {
@@ -275,6 +339,7 @@ function saveActiveMatchContext(extra = {}) {
 
 function clearSavedMatchContext() {
   try { localStorage.removeItem(ACTIVE_MATCH_STORAGE_KEY); } catch (e) {}
+  clearPendingMathSession();
 }
 
 function openGateQuickCode(prefillPin = "") {
@@ -406,6 +471,7 @@ function kickStudentToCodeLobby(reasonMsg = "A sala foi encerrada pelo professor
   if (twoMinTimerInterval) clearInterval(twoMinTimerInterval);
   mathSessionState.active = false;
   mathSessionState.task = null;
+  clearPendingMathSession();
   document.getElementById("twoMinMathModal")?.classList.add("hidden");
   closeGrammarQuizModal();
 
@@ -898,6 +964,10 @@ async function activatePlayerArena(pin, nick, cls, roomRow, skipJoinEvent = fals
   renderArenaBoard(true);
   startTwoMinMathLoop();
   await fetchRecentEventsAndSubscribe(pin, skipJoinEvent ? null : pKey, skipJoinEvent ? null : nick, cls);
+
+  if (!restorePendingMathSessionIfAny() && me && !me.eliminatedPermanent && !me.removedFromRoom && me.eliminated) {
+    triggerRecompositionQueue("Recomposição pendente: resolva 3 exercícios de matemática para voltar ao jogo.");
+  }
 }
 
 async function openRoomBySlugRoute(pin, slugRoute) {
@@ -1203,6 +1273,7 @@ function applyEventToLocalRoom(ev) {
       if (myKey && targetKey === myKey) {
         mathSessionState.active = false;
         mathSessionState.task = null;
+        clearPendingMathSession();
         document.getElementById("twoMinMathModal")?.classList.add("hidden");
         toast("🎉 Você foi recolocado na partida pelo professor!");
       }
@@ -1282,6 +1353,7 @@ function applyEventToLocalRoom(ev) {
     activeRoomState.mathCycleStartMs = Date.now();
     lastTriggeredRoomMathCycle = 0;
     mathSessionState.lastStageObserved = 1;
+    clearPendingMathSession();
     Object.values(activeRoomState.players).forEach(p => {
       p.score = 0;
       p.stageScore = 0;
@@ -1834,6 +1906,7 @@ function startMathQueue(mode, count, customSubtitle = "") {
     lastStageObserved: Number(activeRoomState?.stage || 1)
   };
 
+  savePendingMathSession();
   renderMathSessionModal();
 }
 
@@ -1918,6 +1991,7 @@ async function resolveTwoMinMath(choice) {
   if (!me || me.eliminatedPermanent || me.removedFromRoom) {
     mathSessionState.active = false;
     mathSessionState.task = null;
+    clearPendingMathSession();
     document.getElementById("twoMinMathModal")?.classList.add("hidden");
     syncEliminationPenaltyUi();
     return;
@@ -1932,6 +2006,7 @@ async function resolveTwoMinMath(choice) {
     if (mathSessionState.mode === "recomposition") {
       if (mathSessionState.remainingCount > 0) {
         mathSessionState.task = generateMathProblem();
+        savePendingMathSession();
         toast(`✅ Exercício de recomposição correto! Faltam ${mathSessionState.remainingCount} de ${mathSessionState.totalCount}.`);
         renderMathSessionModal();
         return;
@@ -1940,6 +2015,7 @@ async function resolveTwoMinMath(choice) {
       mathSessionState.active = false;
       mathSessionState.mode = null;
       mathSessionState.task = null;
+      clearPendingMathSession();
       document.getElementById("twoMinMathModal")?.classList.add("hidden");
 
       me.eliminated = false;
@@ -1975,6 +2051,7 @@ async function resolveTwoMinMath(choice) {
 
       if (mathSessionState.remainingCount > 0) {
         mathSessionState.task = generateMathProblem();
+        savePendingMathSession();
         toast(`✅ Questão de fase correta! Faltam ${mathSessionState.remainingCount} de ${mathSessionState.totalCount}.`);
         renderMathSessionModal();
         return;
@@ -1983,6 +2060,7 @@ async function resolveTwoMinMath(choice) {
       mathSessionState.active = false;
       mathSessionState.mode = null;
       mathSessionState.task = null;
+      clearPendingMathSession();
       document.getElementById("twoMinMathModal")?.classList.add("hidden");
       toast("🧮 3 questões da nova fase concluídas! Tabuleiro liberado (+60 pts cada).");
       return;
@@ -1991,6 +2069,7 @@ async function resolveTwoMinMath(choice) {
     mathSessionState.active = false;
     mathSessionState.mode = null;
     mathSessionState.task = null;
+    clearPendingMathSession();
     document.getElementById("twoMinMathModal")?.classList.add("hidden");
     toast("🧮 Questão de matemática resolvida! +60 pts");
 
@@ -2006,7 +2085,6 @@ async function resolveTwoMinMath(choice) {
     return;
   }
 
-  // Resposta incorreta: perde 1 tentativa e troca o enigma imediatamente (anti-chute)
   mathSessionState.attemptsLeft = Math.max(0, Number(mathSessionState.attemptsLeft || 1) - 1);
 
   if (mathSessionState.attemptsLeft <= 0) {
@@ -2014,6 +2092,7 @@ async function resolveTwoMinMath(choice) {
       mathSessionState.active = false;
       mathSessionState.mode = null;
       mathSessionState.task = null;
+      clearPendingMathSession();
       document.getElementById("twoMinMathModal")?.classList.add("hidden");
 
       me.eliminated = true;
@@ -2041,6 +2120,7 @@ async function resolveTwoMinMath(choice) {
   }
 
   mathSessionState.task = generateMathProblem();
+  savePendingMathSession();
   toast(`❌ Resposta incorreta! Restam ${mathSessionState.attemptsLeft} tentativa(s) — novo enigma gerado.`);
   renderMathSessionModal();
 }
@@ -2183,6 +2263,7 @@ function leaveCurrentMatchToHub() {
   if (twoMinTimerInterval) clearInterval(twoMinTimerInterval);
   mathSessionState.active = false;
   mathSessionState.task = null;
+  clearPendingMathSession();
   document.getElementById("twoMinMathModal")?.classList.add("hidden");
   activeRoomPin = "";
   activeRoomState = null;
