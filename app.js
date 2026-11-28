@@ -22,12 +22,13 @@ const PENALTY_DEFAULT_MS = 60000;
 const RESTORE_WINDOW_DAYS = 30;
 const RESTORE_WINDOW_MS = RESTORE_WINDOW_DAYS * 24 * 60 * 60 * 1000;
 const SLOW_LATENCY_THRESHOLD_MS = 1400;
+const ROOM_PIN_LENGTH = 6;
 
 const DEFAULT_24H_ROOMS = [
-  { pin: "A24H", label: "Arena 24h • Alfa", storyIdx: 0 },
-  { pin: "B24H", label: "Arena 24h • Beta", storyIdx: 1 },
-  { pin: "C24H", label: "Arena 24h • Gama", storyIdx: 2 },
-  { pin: "D24H", label: "Arena 24h • Delta", storyIdx: 3 }
+  { pin: "A24H01", label: "Arena 24h • Alfa", storyIdx: 0 },
+  { pin: "B24H02", label: "Arena 24h • Beta", storyIdx: 1 },
+  { pin: "C24H03", label: "Arena 24h • Gama", storyIdx: 2 },
+  { pin: "D24H04", label: "Arena 24h • Delta", storyIdx: 3 }
 ];
 
 const STORIES = [
@@ -148,6 +149,8 @@ let activeRoomState = null;
 let activeRoomMeta = null;
 let activePlayerNick = "";
 let activePlayerClass = "Geral";
+let isOfflineBotMode = false;
+let offlineBotInterval = null;
 let lastProcessedEventId = 0;
 const seenEventIds = new Set();
 let eventStreamChannel = null;
@@ -325,7 +328,7 @@ async function auditSupabaseEndpointsAndDataLeakage() {
     cache: "no-store",
     headers: getHeaders(true),
     body: JSON.stringify({
-      p_pin: "PING",
+      p_pin: "PING01",
       p_player_key: "p_check_ping",
       p_player_name: "Check",
       p_player_class: "Geral",
@@ -643,9 +646,37 @@ function extractRoomSlugInfo(pathname) {
   const match = clean.match(/^\/salas-online\/([a-z0-9-]+)$/i);
   if (!match) return null;
   const slug = match[1].toLowerCase();
-  const pinMatch = slug.match(/^([a-z0-9]{4})(?:-|$)/i);
+  const pinMatch = slug.match(/^([a-z0-9]{4,8})(?:-|$)/i);
   const pin = pinMatch ? pinMatch[1].toUpperCase() : "";
   return { slug, pin };
+}
+
+function generateSixDigitRoomCode() {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  return Array.from({ length: ROOM_PIN_LENGTH }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+}
+
+async function generateUniqueSixDigitRoomPin() {
+  for (let attempt = 0; attempt < 15; attempt++) {
+    const candidate = generateSixDigitRoomCode();
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(candidate)}&select=pin&limit=1`, {
+        cache: "no-store",
+        headers: { "apikey": SUPABASE_KEY }
+      });
+      if (res.ok) {
+        const rows = await res.json().catch(() => []);
+        if (!Array.isArray(rows) || rows.length === 0) {
+          return candidate;
+        }
+      } else {
+        return candidate;
+      }
+    } catch (e) {
+      return candidate;
+    }
+  }
+  return generateSixDigitRoomCode();
 }
 
 function toggleMobileNavDrawer(forceClose = false) {
@@ -707,6 +738,7 @@ function saveActiveMatchContext(extra = {}) {
       pin: activeRoomPin,
       nick: activePlayerNick,
       cls: activePlayerClass || "Geral",
+      isOfflineBotMode: !!isOfflineBotMode,
       ...extra
     }));
   } catch (e) {}
@@ -736,12 +768,129 @@ function openGateAccountForm(isSignup) {
   if (btnEl) btnEl.textContent = gateSignupMode ? "Criar Conta e Entrar" : "Entrar na Conta";
 }
 
+function startOfflineBotSoloMatch() {
+  if (authSession) {
+    toast("Você está logado: seu progresso e pontos podem ser acompanhados na partida.");
+  } else {
+    toast("🤖 Modo Offline com Bot iniciado sem login (progresso e pontos não serão salvos). Faça login se quiser salvar.");
+  }
+
+  isOfflineBotMode = true;
+  const nick = "Jogador Offline";
+  const cls = "Solo / Bot";
+  const storyIdx = Math.floor(Math.random() * STORIES.length);
+  const story = STORIES[storyIdx];
+  const built = buildWordSearchMatrix(`offline_bot_${Date.now()}`, story.words);
+
+  const localRoomState = {
+    pin: "SOLO01",
+    roomLabel: "Modo Offline com Bot (Sem Salvar)",
+    isOfflineSolo: true,
+    is24h: false,
+    started: true,
+    ended: false,
+    closed: false,
+    entriesLocked: false,
+    autoRecompCount: AUTO_RECOMP_DEFAULT_COUNT,
+    mathCycleStartMs: Date.now(),
+    stage: 1,
+    storyIdx,
+    grid: built.grid,
+    wordPlacements: built.placements,
+    claimedWords: {},
+    players: {
+      p_jogadoroffline_solobot: {
+        key: "p_jogadoroffline_solobot",
+        name: nick,
+        cls,
+        stageScore: 0,
+        score: 0,
+        words: [],
+        mathSolved: 0,
+        eliminated: false,
+        eliminatedPermanent: false,
+        removedFromRoom: false,
+        penaltyUntilMs: 0
+      },
+      p_bot_lulu_bot: {
+        key: "p_bot_lulu_bot",
+        name: "Bot Lulu",
+        cls: "Bot IA",
+        stageScore: 0,
+        score: 0,
+        words: [],
+        mathSolved: 0,
+        eliminated: false,
+        eliminatedPermanent: false,
+        removedFromRoom: false,
+        penaltyUntilMs: 0
+      }
+    }
+  };
+
+  activeRoomPin = "SOLO01";
+  activeRoomState = localRoomState;
+  activeRoomMeta = { pin: "SOLO01", state: localRoomState };
+  activePlayerNick = nick;
+  activePlayerClass = cls;
+  lastTriggeredRoomMathCycle = 0;
+
+  mathSessionState = {
+    active: false,
+    mode: null,
+    remainingCount: 0,
+    totalCount: 0,
+    attemptsLeft: MAX_MATH_ATTEMPTS_PER_QUESTION,
+    task: null,
+    subtitle: "",
+    lastStageObserved: 1
+  };
+  document.getElementById("twoMinMathModal")?.classList.add("hidden");
+
+  document.body.classList.remove("login-gate-active");
+  document.querySelectorAll(".route-view").forEach(sec => sec.classList.add("hidden"));
+  document.getElementById("activeArenaSection")?.classList.remove("hidden");
+  document.getElementById("btnLeaveActiveRoom")?.classList.remove("hidden");
+  document.getElementById("arenaPlayerTitle").textContent = `${nick} • 🤖 Bot Lulu`;
+  document.getElementById("arenaRoomSub").textContent = authSession
+    ? "(Conta conectada • Partida com Bot)"
+    : "(Modo Offline sem login • Sem salvar progresso)";
+
+  renderArenaBoard(true);
+  startTwoMinMathLoop();
+
+  if (offlineBotInterval) clearInterval(offlineBotInterval);
+  offlineBotInterval = setInterval(() => {
+    if (!isOfflineBotMode || !activeRoomState || activeRoomState.closed) return;
+    const st = STORIES[(activeRoomState.storyIdx || 0) % STORIES.length];
+    const claimed = activeRoomState.claimedWords || {};
+    const pending = (st?.words || []).filter(w => !claimed[w.word]);
+    if (!pending.length) return;
+    const pick = pending[Math.floor(Math.random() * pending.length)];
+    claimed[pick.word] = { by: "Bot Lulu", points: 100 };
+    const botPlayer = activeRoomState.players?.p_bot_lulu_bot;
+    if (botPlayer) {
+      botPlayer.score = Number(botPlayer.score || 0) + 100;
+      botPlayer.stageScore = Number(botPlayer.stageScore || 0) + 100;
+      if (!Array.isArray(botPlayer.words)) botPlayer.words = [];
+      botPlayer.words.push(pick.word);
+    }
+    checkAll16WordsCompletedAutoAdvance();
+    renderArenaBoard(false);
+  }, 14000);
+}
+
 async function submitGateQuickCode() {
+  if (!authSession) {
+    toast("🔐 Para jogar em sala online, faça login com sua conta (ou use o Modo Offline com Bot sem login).");
+    openGateAccountForm(false);
+    return;
+  }
   const nick = String(document.getElementById("gateCodeName")?.value || "").trim();
   const cls = String(document.getElementById("gateCodeClass")?.value || "Geral").trim() || "Geral";
   const pin = String(document.getElementById("gateCodePin")?.value || "").trim().toUpperCase();
   if (!nick) return toast("Digite seu nome.");
-  if (!/^[A-Z0-9]{4}$/.test(pin)) return toast("Digite o PIN de 4 letras.");
+  if (!/^[A-Z0-9]{4,8}$/.test(pin)) return toast("Digite o PIN válido da sala.");
 
   await enterRoomByQuickCode({ nick, cls, pin });
 }
@@ -771,7 +920,7 @@ async function submitGateAccount() {
   localStorage.setItem("csi_teacher_auth", JSON.stringify(authSession));
   await loadSessionAndProfile();
   await loadPlatformState();
-  toast(gateSignupMode ? "Conta criada com sucesso!" : "Login realizado com sucesso!");
+  toast(gateSignupMode ? "Conta criada com sucesso! Progresso e pontos serão salvos." : "Login realizado com sucesso! Progresso e pontos serão salvos.");
   await navigateToRoute("/");
 }
 
@@ -845,6 +994,8 @@ function isCurrentPlayerEliminated() {
 
 function kickStudentToCodeLobby(reasonMsg = "A sala foi encerrada pelo professor.") {
   if (twoMinTimerInterval) clearInterval(twoMinTimerInterval);
+  if (offlineBotInterval) clearInterval(offlineBotInterval);
+  isOfflineBotMode = false;
   mathSessionState.active = false;
   mathSessionState.task = null;
   clearPendingMathSession();
@@ -952,7 +1103,7 @@ function showRouteSection(route) {
   const isRoomSlugRoute = !!extractRoomSlugInfo(route);
   document.body.classList.toggle("login-gate-active", route === "/login");
   document.querySelectorAll(".route-view").forEach(sec => sec.classList.add("hidden"));
-  if (!isRoomSlugRoute) {
+  if (!isRoomSlugRoute && !isOfflineBotMode) {
     document.getElementById("activeArenaSection")?.classList.add("hidden");
   }
 
@@ -996,6 +1147,12 @@ function recordRouteHistory(route, replaceState = false) {
 }
 
 async function navigateToRoute(targetPath, replaceState = false) {
+  isOfflineBotMode = false;
+  if (offlineBotInterval) {
+    clearInterval(offlineBotInterval);
+    offlineBotInterval = null;
+  }
+
   const route = normalizePath(targetPath);
   const slugInfo = extractRoomSlugInfo(route);
 
@@ -1244,7 +1401,7 @@ function ensurePlayerEntry(pk, name, cls) {
 }
 
 async function persistSharedMathCycleStartIfMissing() {
-  if (!activeRoomPin || !activeRoomState || sharedClockPersistInFlight) return;
+  if (isOfflineBotMode || !activeRoomPin || !activeRoomState || sharedClockPersistInFlight) return;
   if (typeof activeRoomState.mathCycleStartMs === "number" && activeRoomState.mathCycleStartMs > 0) return;
 
   sharedClockPersistInFlight = true;
@@ -1291,6 +1448,7 @@ function getSharedRoomMathCycleInfo(nowMs = Date.now()) {
 }
 
 async function callSupabaseRpc(fnName, argsObj) {
+  if (isOfflineBotMode) return null;
   const t0 = performance.now();
   const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${encodeURIComponent(fnName)}`, {
     method: "POST",
@@ -1326,9 +1484,41 @@ async function fetchLatestRoomSnapshot(pin) {
   return Array.isArray(rows) && rows[0] ? rows[0] : null;
 }
 
+function canPlayerEnterRoom(roomRow, pKey) {
+  const st = roomRow?.state || {};
+  if (roomRow?.admin_deleted || st.adminDeleted) {
+    return { allowed: false, msg: `Sala ${roomRow.pin} removida pela administração.` };
+  }
+  if (roomRow?.deleted_at) {
+    return { allowed: false, msg: `Sala ${roomRow.pin} está na lixeira no momento.` };
+  }
+  if (roomRow?.closed || st.closed || roomRow?.admin_locked || st.adminLocked) {
+    return { allowed: false, msg: `A sala ${roomRow.pin} está encerrada no momento.` };
+  }
+
+  const playersMap = st.players || {};
+  const alreadyInside = !!(pKey && playersMap[pKey] && !playersMap[pKey].removedFromRoom);
+
+  if (st.entriesLocked && !alreadyInside) {
+    return { allowed: false, msg: "O professor fechou a entrada de novos alunos nesta sala." };
+  }
+
+  const maxStudents = Number(st.maxStudents || 0);
+  if (maxStudents > 0 && !alreadyInside) {
+    const activeStudents = Object.values(playersMap).filter(p => !p.removedFromRoom).length;
+    if (activeStudents >= maxStudents) {
+      return { allowed: false, msg: `A sala atingiu o limite de ${maxStudents} aluno(s).` };
+    }
+  }
+
+  return { allowed: true };
+}
+
 async function activatePlayerArena(pin, nick, cls, roomRow, skipJoinEvent = false, targetSlugPath = "") {
-  if (roomRow.closed || roomRow.state?.closed || roomRow.admin_locked || roomRow.state?.adminLocked || roomRow.admin_deleted || roomRow.state?.adminDeleted) {
-    kickStudentToCodeLobby("Esta sala está encerrada ou bloqueada. Entre com um código válido.");
+  const pKey = makePlayerKey(nick, cls);
+  const entryCheck = canPlayerEnterRoom(roomRow, pKey);
+  if (!entryCheck.allowed) {
+    kickStudentToCodeLobby(entryCheck.msg);
     return;
   }
 
@@ -1375,7 +1565,6 @@ async function activatePlayerArena(pin, nick, cls, roomRow, skipJoinEvent = fals
   }
   showRouteSection(slugRoute);
 
-  const pKey = makePlayerKey(nick, cls);
   const me = ensurePlayerEntry(pKey, nick, cls);
   if (me.removedFromRoom) {
     me.removedFromRoom = false;
@@ -1396,8 +1585,13 @@ async function activatePlayerArena(pin, nick, cls, roomRow, skipJoinEvent = fals
 }
 
 async function openRoomBySlugRoute(pin, slugRoute) {
+  if (!authSession) {
+    toast("🔐 Faça login com sua conta para jogar nas salas online.");
+    return navigateToRoute("/login", true);
+  }
+
   const cleanPin = String(pin || "").trim().toUpperCase();
-  if (!/^[A-Z0-9]{4}$/.test(cleanPin)) {
+  if (!/^[A-Z0-9]{4,8}$/.test(cleanPin)) {
     return navigateToRoute("/salas-online", true);
   }
 
@@ -1419,8 +1613,10 @@ async function openRoomBySlugRoute(pin, slugRoute) {
   try {
     roomRow = await fetchLatestRoomSnapshot(cleanPin);
     if (roomRow) {
-      if (roomRow.closed || roomRow.state?.closed || roomRow.admin_locked || roomRow.state?.adminLocked || roomRow.admin_deleted || roomRow.state?.adminDeleted) {
-        kickStudentToCodeLobby(`A sala ${cleanPin} foi encerrada ou bloqueada.`);
+      const pKey = makePlayerKey(nick, cls);
+      const check = canPlayerEnterRoom(roomRow, pKey);
+      if (!check.allowed) {
+        kickStudentToCodeLobby(check.msg);
         return;
       }
       if (roomRow.state?.grid) roomState = roomRow.state;
@@ -1436,6 +1632,7 @@ async function openRoomBySlugRoute(pin, slugRoute) {
       is24h: !!preset24h,
       started: true,
       closed: false,
+      entriesLocked: false,
       autoRecompCount: AUTO_RECOMP_DEFAULT_COUNT,
       mathCycleStartMs: Date.now(),
       stage: 1,
@@ -1454,12 +1651,18 @@ async function openRoomBySlugRoute(pin, slugRoute) {
 }
 
 async function enterRoomByQuickCode(overrideParams = null) {
+  if (!authSession) {
+    toast("🔐 Faça login com sua conta para entrar em salas online.");
+    openGateAccountForm(false);
+    return;
+  }
+
   const nick = String(overrideParams?.nick ?? document.getElementById("quickCodeName")?.value ?? "").trim();
   const cls = String(overrideParams?.cls ?? document.getElementById("quickCodeClass")?.value ?? "Geral").trim() || "Geral";
   const pin = String(overrideParams?.pin ?? document.getElementById("quickCodePin")?.value ?? "").trim().toUpperCase();
 
   if (!nick) return toast("Digite seu nome para entrar na sala.");
-  if (!/^[A-Z0-9]{4}$/.test(pin)) return toast("Digite o código PIN de 4 caracteres da sala.");
+  if (!/^[A-Z0-9]{4,8}$/.test(pin)) return toast("Digite o código PIN válido da sala.");
 
   let roomRow = null;
   try {
@@ -1469,14 +1672,11 @@ async function enterRoomByQuickCode(overrideParams = null) {
   if (!roomRow || !roomRow.state?.grid) {
     return toast(`Sala ${pin} não encontrada. Verifique o PIN com o professor.`);
   }
-  if (roomRow.admin_deleted || roomRow.state.adminDeleted) {
-    return toast(`Sala ${pin} removida pela administração.`);
-  }
-  if (roomRow.deleted_at) {
-    return toast(`Sala ${pin} está na lixeira no momento.`);
-  }
-  if (roomRow.closed || roomRow.state.closed || roomRow.admin_locked || roomRow.state.adminLocked) {
-    return toast(`A sala ${pin} está fechada ou bloqueada no momento.`);
+
+  const pKey = makePlayerKey(nick, cls);
+  const check = canPlayerEnterRoom(roomRow, pKey);
+  if (!check.allowed) {
+    return toast(check.msg);
   }
 
   const targetSlug = slugifyRoomPath(pin, roomRow.state.roomLabel || `Sala ${pin}`);
@@ -1533,7 +1733,7 @@ function render24hRoomCards() {
   grid.innerHTML = DEFAULT_24H_ROOMS.map(rm => `
     <div class="room-24h-card">
       <div>
-        <div style="font-size:0.76rem; color:var(--success); font-weight:800;">● ONLINE 24H • ATÉ 40–80 JOGADORES</div>
+        <div style="font-size:0.76rem; color:var(--success); font-weight:800;">● ONLINE 24H • SALA PÚBLICA</div>
         <div style="font-size:1.15rem; font-weight:900; color:var(--gold); margin-top:4px;">${rm.pin} — ${rm.label}</div>
         <div style="font-size:0.84rem; color:#cbd5e1; margin-top:4px;">Conto: ${STORIES[rm.storyIdx].title}</div>
       </div>
@@ -1544,12 +1744,15 @@ function render24hRoomCards() {
 
 function joinRoom24hByCustomPin() {
   const pin = String(document.getElementById("customPinJoin24h")?.value || "").trim().toUpperCase();
-  if (!/^[A-Z0-9]{4}$/.test(pin)) return toast("Digite um PIN válido de 4 caracteres.");
+  if (!/^[A-Z0-9]{4,8}$/.test(pin)) return toast("Digite um PIN válido.");
   enterRoom24h(pin, `Sala ${pin}`, 0);
 }
 
 async function enterRoom24h(pin, label, storyIdx = 0) {
-  if (!authSession) return toast("Faça login para entrar na sala 24h.");
+  if (!authSession) {
+    toast("🔐 Faça login com sua conta para entrar na sala 24h.");
+    return;
+  }
   const nick = String(document.getElementById("playerNick24h")?.value || currentProfile?.full_name || "Jogador").trim();
   const cls = String(document.getElementById("playerClass24h")?.value || "Geral").trim() || "Geral";
   if (!nick) return toast("Digite seu nome para jogar.");
@@ -1559,8 +1762,13 @@ async function enterRoom24h(pin, label, storyIdx = 0) {
   try {
     roomRow = await fetchLatestRoomSnapshot(pin);
     if (roomRow) {
-      if (roomRow.admin_deleted || roomRow.state?.adminDeleted) {
-        return toast(`Sala ${pin} bloqueada pela administração.`);
+      if (roomRow.state?.isTeacherRoom || roomRow.owner_id) {
+        return toast("Salas criadas por professores não aparecem nem entram como Sala 24h.");
+      }
+      const pKey = makePlayerKey(nick, cls);
+      const check = canPlayerEnterRoom(roomRow, pKey);
+      if (!check.allowed) {
+        return toast(check.msg);
       }
       if (roomRow.state?.grid) roomState = roomRow.state;
     }
@@ -1573,8 +1781,10 @@ async function enterRoom24h(pin, label, storyIdx = 0) {
       pin,
       roomLabel: label,
       is24h: true,
+      isTeacherRoom: false,
       started: true,
       closed: false,
+      entriesLocked: false,
       autoRecompCount: AUTO_RECOMP_DEFAULT_COUNT,
       mathCycleStartMs: Date.now(),
       stage: 1,
@@ -1902,15 +2112,17 @@ async function advanceStageWithRecomposition(reasonLabel = "16 palavras concluí
     const recompCount = Math.max(1, Number(activeRoomState.autoRecompCount ?? AUTO_RECOMP_DEFAULT_COUNT));
     const freshCycleStart = Date.now();
 
-    const rpcRes = await callSupabaseRpc("advance_stage_atomic", {
-      p_pin: activeRoomPin,
-      p_expected_stage: currentStage,
-      p_next_grid: built.grid,
-      p_next_placements: built.placements,
-      p_next_story_idx: nextStoryIdx,
-      p_recomp_count: recompCount,
-      p_penalty_ms: PENALTY_DEFAULT_MS
-    }).catch(() => null);
+    const rpcRes = !isOfflineBotMode
+      ? await callSupabaseRpc("advance_stage_atomic", {
+          p_pin: activeRoomPin,
+          p_expected_stage: currentStage,
+          p_next_grid: built.grid,
+          p_next_placements: built.placements,
+          p_next_story_idx: nextStoryIdx,
+          p_recomp_count: recompCount,
+          p_penalty_ms: PENALTY_DEFAULT_MS
+        }).catch(() => null)
+      : null;
 
     if (rpcRes && rpcRes.ok === false && rpcRes.reason === "stage_already_advanced") {
       const snap = await fetchLatestRoomSnapshot(activeRoomPin).catch(() => null);
@@ -1998,33 +2210,35 @@ async function advanceStageWithRecomposition(reasonLabel = "16 palavras concluí
     });
     lastTriggeredRoomMathCycle = 0;
 
-    await fetch(`${SUPABASE_URL}/rest/v1/salas`, {
-      method: "POST",
-      headers: { ...getHeaders(true), "Prefer": "resolution=merge-duplicates" },
-      body: JSON.stringify({
-        pin: activeRoomPin,
-        owner_id: activeRoomMeta?.owner_id || authSession?.user?.id || null,
-        admin_locked: !!activeRoomState.adminLocked,
-        admin_deleted: !!activeRoomState.adminDeleted,
-        state: activeRoomState,
-        updated_at: new Date().toISOString()
-      })
-    }).catch(() => {});
+    if (!isOfflineBotMode) {
+      await fetch(`${SUPABASE_URL}/rest/v1/salas`, {
+        method: "POST",
+        headers: { ...getHeaders(true), "Prefer": "resolution=merge-duplicates" },
+        body: JSON.stringify({
+          pin: activeRoomPin,
+          owner_id: activeRoomMeta?.owner_id || authSession?.user?.id || null,
+          admin_locked: !!activeRoomState.adminLocked,
+          admin_deleted: !!activeRoomState.adminDeleted,
+          state: activeRoomState,
+          updated_at: new Date().toISOString()
+        })
+      }).catch(() => {});
 
-    await publishRoomEvent({
-      room_pin: activeRoomPin,
-      stage: nextStage,
-      event_type: "ADMIN_STAGE_ADVANCE",
-      story_idx: nextStoryIdx,
-      recomp_player_keys: recompKeys,
-      bonus_points: recompKeys.length
-    });
+      await publishRoomEvent({
+        room_pin: activeRoomPin,
+        stage: nextStage,
+        event_type: "ADMIN_STAGE_ADVANCE",
+        story_idx: nextStoryIdx,
+        recomp_player_keys: recompKeys,
+        bonus_points: recompKeys.length
+      });
+    }
 
     checkStageTransitionMathTrigger();
     renderArenaBoard(true);
     renderTeacherConsole();
     renderAdminRoomInspector();
-    if (authSession?.user?.id) {
+    if (authSession?.user?.id && !isOfflineBotMode) {
       await loadTeacherOwnRooms().catch(() => {});
     }
 
@@ -2084,6 +2298,7 @@ function scheduleArenaUiUpdate() {
 }
 
 async function fetchRecentEventsAndSubscribe(pin, pKey, nick, cls) {
+  if (isOfflineBotMode) return;
   try {
     const t0 = performance.now();
     const res = await fetch(`${SUPABASE_URL}/rest/v1/sala_eventos?room_pin=eq.${encodeURIComponent(pin)}&order=id.asc&limit=1000`, {
@@ -2180,6 +2395,12 @@ async function publishRoomEvent(payload) {
     bonus_points: payload.bonus_points ?? 0,
     points: payload.points ?? 0
   };
+
+  if (isOfflineBotMode || !authSession) {
+    applyEventToLocalRoom(fullPayload);
+    scheduleArenaUiUpdate();
+    return;
+  }
 
   if (fullPayload.event_type === "CLAIM_WORD" && fullPayload.word && fullPayload.room_pin) {
     const rpcClaim = await callSupabaseRpc("claim_word_atomic", {
@@ -2786,6 +3007,11 @@ async function checkGrammarChoice(cls) {
 
 function leaveCurrentMatchToHub() {
   if (twoMinTimerInterval) clearInterval(twoMinTimerInterval);
+  if (offlineBotInterval) {
+    clearInterval(offlineBotInterval);
+    offlineBotInterval = null;
+  }
+  isOfflineBotMode = false;
   mathSessionState.active = false;
   mathSessionState.task = null;
   clearPendingMathSession();
@@ -2850,19 +3076,22 @@ async function loadTeacherOwnRooms() {
     const list = Array.isArray(rows) ? rows : [];
 
     if (!list.length) {
-      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">Você ainda não criou nenhuma sala. Crie uma acima (ex.: AT74).</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">Você ainda não criou nenhuma sala. Preencha o nome e o nº de alunos acima para gerar.</td></tr>`;
       return;
     }
 
     tbody.innerHTML = list.map(r => {
-      const pCount = Object.keys(r.state?.players || {}).length;
+      const pCount = Object.keys(r.state?.players || {}).filter(k => !r.state.players[k]?.removedFromRoom).length;
+      const maxStudents = Number(r.state?.maxStudents || 40);
       const isMasterBlocked = !!(r.admin_deleted || r.admin_locked || r.state?.adminDeleted || r.state?.adminLocked);
       const isTrash = !!r.deleted_at && !isMasterBlocked;
       const canRestoreTrash = isTrash && isWithin30Days(r.deleted_at);
 
       let estadoHtml = r.state?.closed
         ? '<span class="status-pill-elim">Sala Encerrada</span>'
-        : '<span class="status-pill-active">Aberta</span>';
+        : (r.state?.entriesLocked
+          ? '<span style="color:var(--gold); font-weight:800;">Entradas Fechadas</span>'
+          : '<span class="status-pill-active">Aberta</span>');
       if (isMasterBlocked) {
         estadoHtml = '<span class="status-pill-elim">Bloqueada/Removida pelo Admin</span>';
       } else if (isTrash) {
@@ -2891,7 +3120,7 @@ async function loadTeacherOwnRooms() {
         <tr>
           <td><strong style="color:var(--gold);">${r.pin}</strong></td>
           <td><strong>${r.state?.roomLabel || `Sala ${r.pin}`}</strong></td>
-          <td>${pCount}</td>
+          <td>${pCount} / ${maxStudents}</td>
           <td>${estadoHtml}</td>
           <td>${acoesHtml}</td>
         </tr>
@@ -2996,13 +3225,18 @@ async function teacherRestoreRoom(pin) {
 
 async function createManagedClassRoom() {
   if (!canAccessTeacherGenerator()) return;
-  const label = String(document.getElementById("newClassLabelInput")?.value || "Turma A").trim() || "Turma A";
-  let pin = String(document.getElementById("newClassCustomPinInput")?.value || "").trim().toUpperCase();
-  if (!/^[A-Z0-9]{4}$/.test(pin)) {
-    const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    pin = Array.from({ length: 4 }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+  const label = String(document.getElementById("newClassLabelInput")?.value || "").trim();
+  const maxStudentsRaw = Number(document.getElementById("newClassMaxStudentsInput")?.value || 0);
+  const maxStudents = Math.max(1, Math.min(200, Number.isFinite(maxStudentsRaw) ? maxStudentsRaw : 0));
+
+  if (!label) {
+    return toast("Preencha o Nome da sala antes de gerar.");
+  }
+  if (!maxStudentsRaw || maxStudents < 1) {
+    return toast("Preencha o Nº de alunos (mínimo 1) antes de gerar.");
   }
 
+  const pin = await generateUniqueSixDigitRoomPin();
   const recompRaw = Number(document.getElementById("newClassAutoRecompInput")?.value || AUTO_RECOMP_DEFAULT_COUNT);
   const autoRecompCount = Math.max(1, Math.min(15, Number.isFinite(recompRaw) ? recompRaw : AUTO_RECOMP_DEFAULT_COUNT));
 
@@ -3012,9 +3246,13 @@ async function createManagedClassRoom() {
   activeRoomState = {
     pin,
     roomLabel: label,
+    maxStudents,
+    isTeacherRoom: true,
+    is24h: false,
     started: false,
     ended: false,
     closed: false,
+    entriesLocked: false,
     adminLocked: false,
     adminDeleted: false,
     autoRecompCount,
@@ -3053,7 +3291,7 @@ async function createManagedClassRoom() {
   await fetchRecentEventsAndSubscribe(pin, null, null, null);
   renderTeacherConsole();
   await loadTeacherOwnRooms();
-  toast(`Sala ${pin} criada!`);
+  toast(`Sala "${label}" criada com código único de 6 dígitos: ${pin}!`);
 }
 
 async function assertRoomActionAllowed() {
@@ -3111,6 +3349,18 @@ async function persistRoomStatePatch(patchObj) {
     })
   }).catch(() => {});
   return true;
+}
+
+async function consoleToggleEntriesLock() {
+  if (!(await assertRoomActionAllowed())) return;
+  const nextLocked = !activeRoomState.entriesLocked;
+  if (!(await persistRoomStatePatch({ entriesLocked: nextLocked }))) return;
+  renderTeacherConsole();
+  renderAdminRoomInspector();
+  await loadTeacherOwnRooms();
+  toast(nextLocked
+    ? "🔒 Entradas fechadas! Quem já entrou continua jogando; ninguém mais entra."
+    : "🔓 Entradas reabertas para novos alunos.");
 }
 
 async function consoleStartMatch() {
@@ -3445,7 +3695,7 @@ function renderTeacherConsole() {
   document.getElementById("consoleRoomName").textContent = activeRoomState.roomLabel || `Sala ${activeRoomState.pin}`;
   document.getElementById("consoleRoomPhaseTitle").textContent = lockedByAdmin
     ? "Bloqueada/Fechada pela Administração"
-    : `Fase ${stageNum} • "${story.title}" • Auto-Recomposição: ${activeRoomState.autoRecompCount ?? AUTO_RECOMP_DEFAULT_COUNT} aluno(s)`;
+    : `Fase ${stageNum} • "${story.title}" • Limite: ${activeRoomState.maxStudents || 40} alunos • ${activeRoomState.entriesLocked ? "Entradas Fechadas" : "Entradas Abertas"}`;
 
   const entries = Object.entries(activeRoomState.players || {})
     .map(([k, v]) => ({ key: k, ...v }))
@@ -3453,12 +3703,15 @@ function renderTeacherConsole() {
     .sort((a, b) => (b.score || 0) - (a.score || 0));
 
   const activeCount = entries.filter(p => !p.eliminated && !p.eliminatedPermanent).length;
-  document.getElementById("consolePlayersCount").textContent = `${activeCount} ativos / ${entries.length} total`;
+  document.getElementById("consolePlayersCount").textContent = `${activeCount} ativos / ${entries.length} na sala (máx. ${activeRoomState.maxStudents || 40})`;
+
+  const btnEntries = document.getElementById("btnConsoleToggleEntries");
+  if (btnEntries) btnEntries.textContent = activeRoomState.entriesLocked ? "🔓 Abrir Entradas" : "🔒 Fechar Entradas";
 
   const btnClose = document.getElementById("btnConsoleToggleRoom");
   if (btnClose) btnClose.textContent = activeRoomState.closed ? "🔓 Reabrir Sala" : "🔒 Encerrar Sala";
 
-  ["btnConsoleStartMatch", "btnConsoleEndMatch", "btnConsoleStartOrNext", "btnConsoleToggleRoom", "btnConsoleNewMatch", "btnConsoleWordHint"].forEach(id => {
+  ["btnConsoleStartMatch", "btnConsoleEndMatch", "btnConsoleStartOrNext", "btnConsoleToggleEntries", "btnConsoleToggleRoom", "btnConsoleNewMatch", "btnConsoleWordHint"].forEach(id => {
     const b = document.getElementById(id);
     if (b) b.disabled = lockedByAdmin;
   });
@@ -3530,6 +3783,7 @@ async function inspectRoomInConsole(pin) {
       started: true,
       ended: false,
       closed: !!roomRow?.state?.closed,
+      entriesLocked: !!roomRow?.state?.entriesLocked,
       adminLocked: !!roomRow?.admin_locked,
       adminDeleted: !!roomRow?.admin_deleted,
       autoRecompCount: AUTO_RECOMP_DEFAULT_COUNT,
@@ -3719,14 +3973,16 @@ async function refreshControlPanel() {
     const rooms = rRes.ok ? await rRes.json().catch(() => []) : [];
     if (Array.isArray(rooms)) {
       rooms.forEach(r => {
+        const isTeacherOwned = !!(r.owner_id || r.state?.isTeacherRoom);
+        if (r.state?.is24h && isTeacherOwned) return;
         const ownerName = r.owner_id && profilesById.get(r.owner_id) ? ` • ${profilesById.get(r.owner_id)}` : "";
         const pCount = Object.keys(r.state?.players || {}).length;
         roomMap.set(r.pin, {
           pin: r.pin,
           label: `${r.state?.roomLabel || `Sala ${r.pin}`}${ownerName}`,
-          mode: r.state?.is24h ? "24h" : "Turma",
+          mode: isTeacherOwned ? "Turma (Prof.)" : (r.state?.is24h ? "24h" : "Turma"),
           closed: !!r.state?.closed,
-          locked: !!(r.admin_locked || r.state?.adminLocked),
+          locked: !!(r.admin_locked || r.state?.adminLocked || r.state?.entriesLocked),
           deleted: !!(r.admin_deleted || r.state?.adminDeleted),
           trashed: !!r.deleted_at,
           playersCount: pCount
@@ -3768,7 +4024,7 @@ async function refreshControlPanel() {
     document.getElementById("ctrlRoomsBody").innerHTML = allRooms.map(r => {
       const statusText = r.deleted
         ? "Removida (Admin)"
-        : (r.locked ? "Trancada (Admin)" : (r.trashed ? "Lixeira (30d)" : (r.closed ? "Fechada" : "Aberta")));
+        : (r.locked ? "Trancada/Fechada" : (r.trashed ? "Lixeira (30d)" : (r.closed ? "Fechada" : "Aberta")));
       return `
         <tr>
           <td><strong style="color:var(--gold);">${r.pin}</strong></td>
