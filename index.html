@@ -188,6 +188,48 @@
       display: block;
     }
 
+    .single-status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 900;
+      letter-spacing: 0.4px;
+      border: 1px solid rgba(16, 185, 129, 0.45);
+      background: rgba(16, 185, 129, 0.14);
+      color: #6ee7b7;
+      white-space: nowrap;
+    }
+
+    .single-status-pill.status-slow {
+      border-color: rgba(250, 204, 21, 0.55);
+      background: rgba(250, 204, 21, 0.15);
+      color: #fde047;
+    }
+
+    .single-status-pill.status-error {
+      border-color: rgba(244, 63, 94, 0.6);
+      background: rgba(244, 63, 94, 0.18);
+      color: #fda4af;
+    }
+
+    .diag-report-box {
+      background: #020817;
+      border: 1px solid rgba(148, 163, 184, 0.28);
+      border-radius: 12px;
+      padding: 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 0.78rem;
+      line-height: 1.5;
+      color: #e2e8f0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      max-height: 340px;
+      overflow-y: auto;
+    }
+
     @media (max-width: 860px) {
       body:not(.login-gate-active) .container {
         padding-top: 66px !important;
@@ -223,14 +265,9 @@
         flex-shrink: 0;
       }
 
-      .badge-status {
+      .single-status-pill {
         font-size: 0.74rem;
         padding: 4px 8px;
-        white-space: nowrap;
-      }
-
-      .badge-status .dot {
-        display: none;
       }
 
       .nav-pills {
@@ -715,7 +752,7 @@
   </nav>
 
   <div class="header-actions">
-    <div class="badge-status"><span class="dot online" id="netDot"></span> <span id="netText">🟢 AO VIVO</span></div>
+    <div class="single-status-pill" id="systemHealthPill" title="Status de conexão e latência do sistema">🟢 ONLINE</div>
     <button type="button" class="btn-ghost btn-sm" id="btnFullscreenToggle" onclick="toggleFullscreenMode()" title="Tela cheia (F11)">⛶ Tela Cheia</button>
     <button type="button" class="btn-ghost btn-sm hidden" id="btnLeaveActiveRoom" onclick="leaveCurrentMatchToHub()">Sair</button>
   </div>
@@ -1105,6 +1142,21 @@
       </div>
     </div>
 
+    <div class="card" style="margin-bottom:18px; border-color: rgba(56, 189, 248, 0.45);">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+        <div>
+          <h2 style="margin-bottom:2px;">🩺 Diagnóstico Detalhado de Problemas do Site</h2>
+          <p style="margin-bottom:0; font-size:0.84rem; color:#cbd5e1;">Relatório automático de erros, lentidão, falhas de rede/banco e estado atual. Copie e cole aqui para analisarmos e corrigirmos.</p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn-primary btn-sm" onclick="runSystemHealthCheck(true)">🔎 Testar Agora</button>
+          <button type="button" class="btn-gold btn-sm" onclick="copyDiagnosticsReport()">📋 Copiar Relatório</button>
+          <button type="button" class="btn-ghost btn-sm" onclick="clearDiagnosticsHistory()">🧹 Limpar Logs</button>
+        </div>
+      </div>
+      <div class="diag-report-box" id="adminDiagnosticsBox">Coletando diagnóstico do sistema...</div>
+    </div>
+
     <div class="game-layout">
       <div class="card card-teacher">
         <h2>👥 Contas de Usuário, Cargos &amp; Redefinição de Senha</h2>
@@ -1261,6 +1313,6 @@
     window.addEventListener("storage", updateDrawerUser);
   })();
 </script>
-<script src="/app.js?v=36"></script>
+<script src="/app.js?v=37"></script>
 </body>
 </html>
