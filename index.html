@@ -59,6 +59,12 @@
       width: 100%;
     }
 
+    .story-box {
+      text-align: justify;
+      text-justify: inter-word;
+      line-height: 1.65;
+    }
+
     .toast-stack-container {
       position: fixed;
       right: 16px;
@@ -363,6 +369,17 @@
       margin-top: 12px;
       padding-top: 12px;
       border-top: 1px solid rgba(148, 163, 184, 0.2);
+    }
+
+    .breadcrumb-path-bar {
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: #94a3b8;
+      background: rgba(15, 36, 76, 0.55);
+      border: 1px solid rgba(148, 163, 184, 0.2);
+      border-radius: 10px;
+      padding: 8px 14px;
+      margin-bottom: 14px;
     }
 
     .waiting-match-card {
@@ -1037,7 +1054,11 @@
     </div>
 
     <div class="nav-group-item">
-      <button type="button" class="nav-pill-btn active" id="navLoginBtn" onclick="navigateToRoute('/entrar')">Entrar na conta</button>
+      <button type="button" class="nav-pill-btn active" id="navLoginBtn" onclick="navigateToRoute('/entrar')">ENTRAR</button>
+    </div>
+
+    <div class="nav-group-item">
+      <button type="button" class="nav-pill-btn" id="navSignupBtn" onclick="navigateToRoute('/cadastro')">CADASTRE-SE</button>
     </div>
 
     <div class="nav-group-item">
@@ -1047,11 +1068,9 @@
     <div class="nav-group-item" id="navGroupSalas">
       <button type="button" class="nav-pill-btn" id="navSalas24hBtn" onclick="handleNavGroupClick('/salas/online-24h', 'subSalas')">Salas ▾</button>
       <div class="mobile-submenu-list" id="subSalas">
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/salas/online-24h')">🌐 Salas Online 24h</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/salas/offline')">🤖 Salas Offline</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/salas/salas-escolares')">🏫 Salas Escolares</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/salas/online-24h/a24h01-arena-24h-alfa')">• Arena Alfa (A24H01)</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/salas/online-24h/b24h02-arena-24h-beta')">• Arena Beta (B24H02)</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/salas/online-24h')">° SALAS ONLINE 24H</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/salas/offline')">° SALAS OFFLINE</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/salas/salas-escolares')">° SALAS ESCOLARES</button>
       </div>
     </div>
 
@@ -1060,16 +1079,16 @@
     </div>
 
     <div class="nav-group-item hidden" id="navGroupAdmin">
-      <button type="button" class="nav-pill-btn admin-pill" id="navControlPanelBtn" onclick="handleNavGroupClick('/painel-de-controle', 'subAdmin')">🛡️ Painel de Controle ▾</button>
+      <button type="button" class="nav-pill-btn admin-pill" id="navControlPanelBtn" onclick="handleNavGroupClick('/painel-de-controle', 'subAdmin')">PAINEL DE CONTROLE ▾</button>
       <div class="mobile-submenu-list" id="subAdmin">
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle')">📊 Visão Geral</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/salas-e-atribuicoes')">🏫 Salas e Atribuições</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/escolas')">🔎 Escolas</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/cargos-e-convites')">👥 Cargos e Convites</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/servidores-e-testes')">🖥️ Servidores e Testes</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/mensagens')">📩 Mensagens</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/historico')">🕒 Histórico</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/lixeira')">🗑️ Lixeira</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle')">° VISÃO GERAL</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/salas-e-atribuicoes')">° SALAS E ATRIBUIÇÕES</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/escolas')">° ESCOLAS</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/cargos-e-convites')">° CARGOS E CONVITES</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/servidores-e-testes')">° SERVIDORES E DIAGNÓSTICO</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/mensagens')">° MENSAGENS</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/historico')">° HISTÓRICO</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/lixeira')">° LIXEIRA</button>
       </div>
     </div>
   </nav>
@@ -1077,7 +1096,7 @@
   <div class="header-actions">
     <button type="button" class="online-counter-pill hidden" id="headerOnlineCounterBtn" onclick="openOnlineBreakdownModal()" title="Usuários online">👥 <span id="headerOnlineCount">0</span> online</button>
     <div class="single-status-pill" id="systemHealthPill" title="Status de conexão">🟢 ONLINE</div>
-    <button type="button" class="btn-ghost btn-sm" id="btnFullscreenToggle" onclick="toggleFullscreenMode()" title="Tela cheia">⛶ Tela Cheia</button>
+    <button type="button" class="btn-ghost btn-sm" id="btnFullscreenToggle" onclick="toggleFullscreenMode()" title="Tela cheia">⛶ Tela cheia</button>
     <button type="button" class="btn-ghost btn-sm hidden" id="btnLeaveActiveRoom" onclick="leaveCurrentMatchToHub()">Sair</button>
   </div>
 </header>
@@ -1086,7 +1105,7 @@
 
   <section id="routeEntrar" class="route-view">
     <div class="standalone-page-card">
-      <h1 style="font-size:1.55rem; font-weight:900; margin-top:4px;">🔐 Entrar na conta</h1>
+      <h1 style="font-size:1.55rem; font-weight:900; margin-top:4px;">🔐 ENTRAR</h1>
       <p style="color:#cbd5e1; font-size:0.88rem; margin-top:4px;">Acesse sua conta</p>
 
       <div class="form-group" style="margin-top:14px;">
@@ -1097,10 +1116,10 @@
         <label>Senha</label>
         <input type="password" id="entrarSenhaInput" placeholder="Sua senha">
       </div>
-      <button type="button" class="btn-primary" style="width:100%;" onclick="submitEntrarPage()">Entrar na conta</button>
+      <button type="button" class="btn-primary" style="width:100%;" onclick="submitEntrarPage()">ENTRAR</button>
 
       <div class="duo-actions-stack">
-        <button type="button" class="duo-btn duo-btn-signup" onclick="navigateToRoute('/cadastro')">🪪 Criar conta</button>
+        <button type="button" class="duo-btn duo-btn-signup" onclick="navigateToRoute('/cadastro')">🪪 CADASTRE-SE</button>
         <button type="button" class="duo-btn duo-btn-home" onclick="navigateToRoute('/')">🏠 Início</button>
         <button type="button" class="duo-btn duo-btn-offline-bot" id="entrarBtnOffline" onclick="navigateToRoute('/salas/offline')">🤖 Salas Offline</button>
         <button type="button" class="duo-btn duo-btn-student-code" id="entrarBtnEscolar" onclick="navigateToRoute('/salas/salas-escolares')">🏫 Salas Escolares</button>
@@ -1110,7 +1129,7 @@
 
   <section id="routeCadastro" class="route-view hidden">
     <div class="standalone-page-card">
-      <h1 style="font-size:1.55rem; font-weight:900; margin-top:4px;">🪪 Criar conta</h1>
+      <h1 style="font-size:1.55rem; font-weight:900; margin-top:4px;">🪪 CADASTRE-SE</h1>
       <p style="color:#cbd5e1; font-size:0.88rem; margin-top:4px;">Salve seu progresso, pontos e conquistas. Estudantes entram pelo código escolar sem conta.</p>
 
       <div class="form-group" style="margin-top:14px;">
@@ -1125,10 +1144,10 @@
         <label>Senha (mínimo 6 caracteres)</label>
         <input type="password" id="cadastroSenhaInput" placeholder="Crie uma senha">
       </div>
-      <button type="button" class="btn-gold" style="width:100%;" onclick="submitCadastroPage()">Criar conta</button>
+      <button type="button" class="btn-gold" style="width:100%;" onclick="submitCadastroPage()">CADASTRE-SE</button>
 
       <div class="duo-actions-stack">
-        <button type="button" class="duo-btn duo-btn-login" onclick="navigateToRoute('/entrar')">↪ Entrar na conta</button>
+        <button type="button" class="duo-btn duo-btn-login" onclick="navigateToRoute('/entrar')">↪ ENTRAR</button>
         <button type="button" class="duo-btn duo-btn-home" onclick="navigateToRoute('/')">🏠 Início</button>
       </div>
     </div>
@@ -1137,14 +1156,16 @@
   <section id="routeHome" class="route-view hidden">
     <div class="hero-panel">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-        <div style="font-size:0.8rem; color:var(--accent); font-weight:800; text-transform:uppercase;">Perfil: <span id="homeRoleBadge">Sem conta</span></div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button type="button" class="btn-success btn-sm" onclick="navigateToRoute('/salas/offline')">🤖 Salas Offline</button>
-          <button type="button" class="btn-ghost btn-sm" onclick="navigateToRoute('/entrar')">🔐 Entrar na conta</button>
+        <div style="font-size:0.8rem; color:var(--accent); font-weight:800; text-transform:uppercase;">PERFIL: <span id="homeRoleBadge">Sem conta</span></div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+          <button type="button" class="btn-purple btn-sm hidden" id="homeTopControlPanelBtn" onclick="navigateToRoute('/painel-de-controle')">🎮 Painel de Controle</button>
+          <button type="button" class="btn-primary btn-sm" id="homeTopLoginBtn" onclick="navigateToRoute('/entrar')">ENTRAR</button>
+          <button type="button" class="btn-gold btn-sm" id="homeTopSignupBtn" onclick="navigateToRoute('/cadastro')">CADASTRE-SE</button>
           <button type="button" class="btn-ghost btn-sm hidden" id="homeBtnLogout" onclick="logoutAccountSession()">Sair da conta</button>
         </div>
       </div>
-      <h1 style="font-size:1.7rem; font-weight:900; margin-top:6px;">Investigação Morfológica &amp; Desafios Matemáticos em Tempo Real</h1>
+
+      <h1 style="font-size:1.7rem; font-weight:900; margin-top:12px;">Investigação Morfológica &amp; Desafios Matemáticos em Tempo Real</h1>
       <p style="color:#cbd5e1; margin-top:6px;">Jogue online, treine offline ou entre em uma sala escolar com o código da turma.</p>
 
       <div class="hero-actions-grid">
@@ -1153,7 +1174,10 @@
             <div style="font-weight:900; font-size:1.1rem; color:var(--accent);">🌐 Salas Online 24h</div>
             <p style="font-size:0.88rem; color:#cbd5e1; margin-top:6px;">Partidas abertas a qualquer hora.</p>
           </div>
-          <button type="button" class="btn-primary" onclick="navigateToRoute('/salas/online-24h')">Abrir Salas Online 24h</button>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-primary" style="flex:1;" onclick="navigateToRoute('/salas/online-24h')">🌐 Abrir Salas Online</button>
+            <button type="button" class="btn-success" onclick="navigateToRoute('/salas/offline')">🤖 Salas Offline</button>
+          </div>
         </div>
 
         <div class="action-tile" id="homeTeacherCard">
@@ -1166,10 +1190,10 @@
 
         <div class="action-tile" id="homeAdminCard" style="display:none; border-color: rgba(192, 132, 252, 0.55);">
           <div>
-            <div style="font-weight:900; font-size:1.1rem; color:#e9d5ff;">🛡️ Painel de Controle</div>
+            <div style="font-weight:900; font-size:1.1rem; color:#e9d5ff;">🎮 Painel de Controle</div>
             <p style="font-size:0.88rem; color:#cbd5e1; margin-top:6px;">Gerencie salas, escolas, equipes, mensagens, histórico e lixeira.</p>
           </div>
-          <button type="button" class="btn-purple" onclick="navigateToRoute('/painel-de-controle')">Painel de Controle</button>
+          <button type="button" class="btn-purple" onclick="navigateToRoute('/painel-de-controle')">🎮 Painel de Controle</button>
         </div>
       </div>
     </div>
@@ -1341,7 +1365,7 @@
         <label>Senha</label>
         <input type="password" id="teacherLoginPassword" placeholder="Sua senha">
       </div>
-      <button type="button" class="btn-gold" style="width:100%;" onclick="loginFromTeacherRoute()">Entrar na conta</button>
+      <button type="button" class="btn-gold" style="width:100%;" onclick="loginFromTeacherRoute()">ENTRAR</button>
     </div>
 
     <div id="teacherGeneratorBox" class="hidden">
@@ -1454,7 +1478,7 @@
         <div>
           <span class="brand-pill" id="controlRoleBadge">ADMIN</span>
           <h1 style="font-size:1.5rem; font-weight:900; margin-top:6px;">Painel de Controle</h1>
-          <p style="color:#cbd5e1; font-size:0.88rem; margin-top:4px;">Conta: <strong id="controlOperatorEmail" style="color:var(--gold);">---</strong> • Área: <strong id="controlCurrentSubRoute" style="color:var(--accent);">Visão Geral</strong></p>
+          <p style="color:#cbd5e1; font-size:0.88rem; margin-top:4px;">Conta: <strong id="controlOperatorEmail" style="color:var(--gold);">---</strong> • Área: <strong id="controlCurrentSubRoute" style="color:var(--accent);">Visão geral</strong></p>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
           <button type="button" class="closed-rooms-light-btn" id="btnClosedRoomsAlertLight" onclick="openClosedRoomsAlertModal()">🟡 Salas fechadas: <strong id="closedRoomsAlertCount">0</strong></button>
@@ -1475,7 +1499,7 @@
       <button type="button" class="sub-tab-btn" id="subTabRoomsAssign" onclick="navigateAdminSubRoute('/painel-de-controle/salas-e-atribuicoes')">🏫 Salas e atribuições</button>
       <button type="button" class="sub-tab-btn" id="subTabSchools" onclick="navigateAdminSubRoute('/painel-de-controle/escolas')">🔎 Escolas</button>
       <button type="button" class="sub-tab-btn" id="subTabRoles" onclick="navigateAdminSubRoute('/painel-de-controle/cargos-e-convites')">👥 Cargos e convites</button>
-      <button type="button" class="sub-tab-btn" id="subTabServers" onclick="navigateAdminSubRoute('/painel-de-controle/servidores-e-testes')">🖥️ Servidores e testes</button>
+      <button type="button" class="sub-tab-btn" id="subTabServers" onclick="navigateAdminSubRoute('/painel-de-controle/servidores-e-testes')">🖥️ Servidores e diagnóstico</button>
       <button type="button" class="sub-tab-btn" id="subTabMessages" onclick="navigateAdminSubRoute('/painel-de-controle/mensagens')">📩 Mensagens</button>
       <button type="button" class="sub-tab-btn" id="subTabHistory" onclick="navigateAdminSubRoute('/painel-de-controle/historico')">🕒 Histórico</button>
       <button type="button" class="sub-tab-btn" id="subTabTrash" onclick="navigateAdminSubRoute('/painel-de-controle/lixeira')">🗑️ Lixeira</button>
@@ -1518,7 +1542,7 @@
         </div>
         <div class="action-tile">
           <div>
-            <div style="font-weight:900; color:#e9d5ff;">🖥️ Servidores e testes</div>
+            <div style="font-weight:900; color:#e9d5ff;">🖥️ Servidores e diagnóstico</div>
             <p style="font-size:0.84rem; color:#cbd5e1; margin-top:4px;">Verifique o sistema e copie relatórios de diagnóstico.</p>
           </div>
           <button type="button" class="btn-purple btn-sm" onclick="navigateAdminSubRoute('/painel-de-controle/servidores-e-testes')">Abrir testes</button>
@@ -1990,15 +2014,18 @@
         const avatarEl = document.getElementById("mobileDrawerAvatar");
         const adminGroup = document.getElementById("navGroupAdmin");
         const teacherGroup = document.getElementById("navGroupTeacher");
+        const loginGroupBtn = document.getElementById("navLoginBtn");
+        const topLoginBtn = document.getElementById("homeTopLoginBtn");
+        const topCtrlBtn = document.getElementById("homeTopControlPanelBtn");
         const role = String(parsed?.user?.user_metadata?.role || "").toLowerCase();
         const isLogged = !!(parsed && parsed.access_token);
         const isAdm = role === "admin" || role === "administrator" || role === "adm";
-        if (adminGroup) {
-          adminGroup.classList.toggle("hidden", !(isLogged && (isAdm || role === "moderator" || role === "operator" || role === "qa_tester" || role === "bot_server_test")));
-        }
-        if (teacherGroup) {
-          teacherGroup.classList.toggle("hidden", !isLogged || isAdm || role === "bot_server_test" || role === "qa_tester");
-        }
+        const canCtrl = isLogged && (isAdm || role === "moderator" || role === "operator" || role === "qa_tester" || role === "bot_server_test");
+        if (adminGroup) adminGroup.classList.toggle("hidden", !canCtrl);
+        if (teacherGroup) teacherGroup.classList.toggle("hidden", !isLogged || isAdm || role === "bot_server_test" || role === "qa_tester");
+        if (loginGroupBtn) loginGroupBtn.classList.toggle("hidden", isLogged);
+        if (topLoginBtn) topLoginBtn.classList.toggle("hidden", isLogged);
+        if (topCtrlBtn) topCtrlBtn.classList.toggle("hidden", !canCtrl);
         if (!labelEl || !avatarEl) return;
         const displayName = parsed?.user?.user_metadata?.full_name || parsed?.user?.email || "ENTRAR";
         labelEl.textContent = displayName;
@@ -2009,6 +2036,6 @@
     window.addEventListener("storage", updateDrawerUser);
   })();
 </script>
-<script src="/app.js?v=50"></script>
+<script src="/app.js?v=54"></script>
 </body>
 </html>
