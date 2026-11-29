@@ -22,6 +22,7 @@ const PENALTY_DEFAULT_MS = 60000;
 const RESTORE_WINDOW_DAYS = 30;
 const RESTORE_WINDOW_MS = RESTORE_WINDOW_DAYS * 24 * 60 * 60 * 1000;
 const SLOW_LATENCY_THRESHOLD_MS = 1400;
+const VERY_SLOW_LATENCY_THRESHOLD_MS = 3500;
 const ROOM_PIN_LENGTH = 6;
 const TEACHER_IDLE_LOCK_MS = 5 * 60 * 1000;
 
@@ -168,15 +169,118 @@ let autoStageAdvanceInFlight = false;
 let sharedClockPersistInFlight = false;
 let wordHintClearTimeout = null;
 let healthCheckInFlight = false;
+let pseudoFullscreenActive = false;
 
 const systemIssuesLog = [];
 const auditFindings = [];
+const closedRoomsReportList = [];
 let lastMeasuredLatencyMs = 0;
 let lastHealthLevel = "online";
 let lastHealthSummary = "Sistema operacional e conectado.";
 
+function addUniqueFinding(targetList, finding) {
+  const exists = targetList.some(
+    item => item.area === finding.area && item.title === finding.title
+  );
+  if (!exists) targetList.push(finding);
+}
+
+function recordSystemIssue(category, summary, detail = "", severity = "error") {
+  const entry = {
+    time: new Date().toLocaleTimeString("pt-BR"),
+    category,
+    severity,
+    summary,
+    detail: detail ? String(detail).slice(0, 700) : ""
+  };
+  const last = systemIssuesLog[0];
+  if (!last || last.summary !== entry.summary || last.detail !== entry.detail) {
+    systemIssuesLog.unshift(entry);
+    if (systemIssuesLog.length > 50) systemIssuesLog.length = 50;
+  }
+  if (severity === "error") {
+    updateSystemHealthIndicator("error", `🔴 PROBLEMA: ${summary}`);
+  }
+  renderDiagnosticsBox();
+  renderAdminHistoryView();
+}
+
+function updateSystemHealthIndicator(level, customLabel = "") {
+  lastHealthLevel = level;
+  const pill = document.getElementById("systemHealthPill");
+  if (!pill) return;
+
+  pill.classList.remove("status-slow", "status-error");
+  const isStaff = canAccessControlPanel();
+
+  if (!navigator.onLine) {
+    lastHealthLevel = "error";
+    lastHealthSummary = "Sem conexão com a internet no dispositivo.";
+    pill.classList.add("status-error");
+    pill.textContent = "🔴 SEM REDE";
+    renderDiagnosticsBox();
+    return;
+  }
+
+  if (lastMeasuredLatencyMs >= VERY_SLOW_LATENCY_THRESHOLD_MS) {
+    lastHealthLevel = "error";
+    lastHealthSummary = `Internet muito lenta (${lastMeasuredLatencyMs} ms).`;
+    pill.classList.add("status-error");
+    pill.textContent = "🔴 LENTA";
+    renderDiagnosticsBox();
+    return;
+  }
+
+  if (level === "error") {
+    if (isStaff) {
+      lastHealthSummary = customLabel || "Falha detectada no sistema ou banco.";
+      pill.classList.add("status-error");
+      pill.textContent = "🔴 PROBLEMA";
+    } else {
+      lastHealthLevel = "slow";
+      lastHealthSummary = "Instabilidade de conexão.";
+      pill.classList.add("status-slow");
+      pill.textContent = "🟡 LENTO";
+    }
+  } else if (level === "slow" || lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS) {
+    lastHealthLevel = "slow";
+    lastHealthSummary = customLabel || `Conexão lenta (${lastMeasuredLatencyMs} ms).`;
+    pill.classList.add("status-slow");
+    pill.textContent = "🟡 LENTO";
+  } else {
+    lastHealthLevel = "online";
+    lastHealthSummary = customLabel || `Online e estável (${lastMeasuredLatencyMs || 120} ms).`;
+    pill.textContent = "🟢 ONLINE";
+  }
+
+  renderDiagnosticsBox();
+}
+
+function syncClosedRoomsAlertLight() {
+  const btn = document.getElementById("btnClosedRoomsAlertLight");
+  const cntEl = document.getElementById("closedRoomsAlertCount");
+  if (!btn || !cntEl) return;
+  const count = closedRoomsReportList.length;
+  cntEl.textContent = String(count);
+  btn.classList.toggle("has-closed", count > 0);
+}
+
+function openClosedRoomsAlertModal() {
+  const bodyEl = document.getElementById("closedRoomsAlertBody");
+  if (bodyEl) {
+    bodyEl.textContent = closedRoomsReportList.length
+      ? closedRoomsReportList.join("\n• ")
+      : "Nenhuma sala fechada ou encerrada encontrada.";
+  }
+  document.getElementById("closedRoomsAlertModal")?.classList.remove("hidden");
+}
+
+function closeClosedRoomsAlertModal() {
+  document.getElementById("closedRoomsAlertModal")?.classList.add("hidden");
+}
+
 /* ============================================================================
-   POP-UPS ESTILIZADOS, NOTIFICAÇÕES E CONTADOR ONLINE EM TEMPO REAL
+   POP-UPS ESTILIZADOS, NOTIFICAÇÕES E CONTADOR ONLINE (ADMIN / MODERADOR)
    ============================================================================ */
 function openBeautifulPopup(title, body, badge = "✨ AVISO DO SISTEMA") {
   document.getElementById("beautifulPopupBadge").textContent = badge;
@@ -327,6 +431,8 @@ function computeOnlineBreakdown() {
 }
 
 function updateOnlineCounterUi() {
+  const canSeeOnline = canAccessControlPanel();
+  document.getElementById("headerOnlineCounterBtn")?.classList.toggle("hidden", !canSeeOnline);
   const stats = computeOnlineBreakdown();
   const headerNum = document.getElementById("headerOnlineCount");
   if (headerNum) headerNum.textContent = String(stats.totalOnline);
@@ -335,6 +441,7 @@ function updateOnlineCounterUi() {
 }
 
 function openOnlineBreakdownModal() {
+  if (!canAccessControlPanel()) return;
   const stats = computeOnlineBreakdown();
   document.getElementById("bdOnlineTotal").textContent = String(stats.totalOnline);
   document.getElementById("bdOnlineLobby").textContent = String(stats.lobbyCount);
@@ -348,7 +455,7 @@ function closeOnlineBreakdownModal() {
 }
 
 /* ============================================================================
-   SUB-ROTAS DO PAINEL DE CONTROLE (/painel-de-controle/...)
+   SUB-ROTAS DO PAINEL DE CONTROLE, HISTÓRICO E LIXEIRA
    ============================================================================ */
 function parseAdminSubRoute(pathname) {
   const clean = String(pathname || "").replace(/\/+$/, "").toLowerCase();
@@ -370,6 +477,12 @@ function parseAdminSubRoute(pathname) {
   if (clean === "/painel-de-controle/mensagens") {
     return { subKey: "messages", route: clean, roomPin: "" };
   }
+  if (clean === "/painel-de-controle/historico" || clean === "/painel-de-controle/histórico") {
+    return { subKey: "history", route: clean, roomPin: "" };
+  }
+  if (clean === "/painel-de-controle/lixeira") {
+    return { subKey: "trash", route: clean, roomPin: "" };
+  }
   return { subKey: "rooms", route: "/painel-de-controle", roomPin: "" };
 }
 
@@ -382,6 +495,8 @@ function setAdminSubpageVisibility(subKey) {
   document.getElementById("subTabUsers")?.classList.toggle("active", subKey === "users");
   document.getElementById("subTabServers")?.classList.toggle("active", subKey === "servers");
   document.getElementById("subTabMessages")?.classList.toggle("active", subKey === "messages");
+  document.getElementById("subTabHistory")?.classList.toggle("active", subKey === "history");
+  document.getElementById("subTabTrash")?.classList.toggle("active", subKey === "trash");
 
   if (subKey === "rooms") {
     document.getElementById("adminPageRooms")?.classList.remove("hidden");
@@ -393,6 +508,11 @@ function setAdminSubpageVisibility(subKey) {
     document.getElementById("adminPageServers")?.classList.remove("hidden");
   } else if (subKey === "messages") {
     document.getElementById("adminPageMessages")?.classList.remove("hidden");
+  } else if (subKey === "history") {
+    document.getElementById("adminPageHistory")?.classList.remove("hidden");
+    renderAdminHistoryView();
+  } else if (subKey === "trash") {
+    document.getElementById("adminPageTrash")?.classList.remove("hidden");
   } else if (subKey === "room_detail") {
     document.getElementById("adminRoomInspector")?.classList.remove("hidden");
   }
@@ -423,75 +543,29 @@ async function navigateAdminSubRoute(targetSubPath) {
   }
 }
 
+function renderAdminHistoryView() {
+  const box = document.getElementById("adminHistoryBox");
+  if (!box) return;
+  if (!systemIssuesLog.length) {
+    box.textContent = "Nenhum evento ou erro registrado no histórico desta sessão.";
+    return;
+  }
+  box.textContent = systemIssuesLog
+    .map((item, idx) => `[${idx + 1}] ${item.time} • ${item.category} • ${item.summary}${item.detail ? ` — ${item.detail}` : ""}`)
+    .join("\n");
+}
+
 /* ============================================================================
    BOT DE AUDITORIA E TESTE COMPLETO DO SITE
    ============================================================================ */
-function addUniqueFinding(targetList, finding) {
-  const exists = targetList.some(
-    item => item.area === finding.area && item.title === finding.title
-  );
-  if (!exists) targetList.push(finding);
-}
-
-function recordSystemIssue(category, summary, detail = "", severity = "error") {
-  const entry = {
-    time: new Date().toLocaleTimeString("pt-BR"),
-    category,
-    severity,
-    summary,
-    detail: detail ? String(detail).slice(0, 700) : ""
-  };
-  const last = systemIssuesLog[0];
-  if (!last || last.summary !== entry.summary || last.detail !== entry.detail) {
-    systemIssuesLog.unshift(entry);
-    if (systemIssuesLog.length > 50) systemIssuesLog.length = 50;
-  }
-  if (severity === "error") {
-    updateSystemHealthIndicator("error", `🔴 PROBLEMA: ${summary}`);
-  }
-  renderDiagnosticsBox();
-}
-
-function updateSystemHealthIndicator(level, customLabel = "") {
-  lastHealthLevel = level;
-  const pill = document.getElementById("systemHealthPill");
-  if (!pill) return;
-
-  pill.classList.remove("status-slow", "status-error");
-
-  if (!navigator.onLine) {
-    lastHealthLevel = "error";
-    lastHealthSummary = "Sem conexão com a internet no dispositivo.";
-    pill.classList.add("status-error");
-    pill.textContent = "🔴 SEM REDE";
-    renderDiagnosticsBox();
-    return;
-  }
-
-  if (level === "error") {
-    lastHealthSummary = customLabel || "Falha detectada no sistema, segurança ou banco de dados.";
-    pill.classList.add("status-error");
-    pill.textContent = "🔴 PROBLEMA";
-  } else if (level === "slow") {
-    lastHealthSummary = customLabel || `Conexão lenta (${lastMeasuredLatencyMs} ms).`;
-    pill.classList.add("status-slow");
-    pill.textContent = "🟡 LENTO";
-  } else {
-    lastHealthSummary = customLabel || `Online e estável (${lastMeasuredLatencyMs || 120} ms).`;
-    pill.textContent = "🟢 ONLINE";
-  }
-
-  renderDiagnosticsBox();
-}
-
 async function runFullSiteAuditBot() {
   const findings = [];
+  closedRoomsReportList.length = 0;
 
-  // 1. Interface e elementos críticos
   const requiredDomIds = [
     "routeLoginGate", "routeHome", "routeSalasOnline", "routeCreateClass",
     "routeControlPanel", "activeArenaSection", "arenaWsGrid", "grammarQuizModal",
-    "twoMinMathModal", "beautifulPopupModal", "onlineBreakdownModal"
+    "twoMinMathModal", "beautifulPopupModal", "onlineBreakdownModal", "matchFocusModeOverlay"
   ];
   const missingDom = requiredDomIds.filter(id => !document.getElementById(id));
   if (missingDom.length) {
@@ -499,36 +573,10 @@ async function runFullSiteAuditBot() {
       severity: "BUG / INTERFACE",
       area: "HTML / DOM",
       title: `Elementos ausentes na página: ${missingDom.join(", ")}`,
-      explanation: "Componentes essenciais não foram encontrados no DOM, o que pode impedir telas ou modais de abrir."
+      explanation: "Componentes essenciais não foram encontrados no DOM."
     });
   }
 
-  // 2. Sessão e token
-  if (authSession?.access_token) {
-    try {
-      const payloadPart = authSession.access_token.split(".")[1];
-      if (payloadPart) {
-        const decoded = JSON.parse(atob(payloadPart.replace(/-/g, "+").replace(/_/g, "/")));
-        if (decoded?.exp && Date.now() >= decoded.exp * 1000) {
-          addUniqueFinding(findings, {
-            severity: "SEGURANÇA / SESSÃO",
-            area: "Autenticação",
-            title: "Token JWT expirado no armazenamento local",
-            explanation: "Chamadas PATCH/DELETE autenticadas podem falhar com HTTP 401 se o token não renovar."
-          });
-        }
-      }
-    } catch (e) {}
-  } else {
-    addUniqueFinding(findings, {
-      severity: "ALERTA / PERMISSÃO",
-      area: "Sessão",
-      title: "Nenhuma sessão autenticada ativa durante a varredura",
-      explanation: "Sem token de usuário autenticado, operações restritas por RLS no banco (como alterar cargos ou abrir/fechar salas de professor) podem falhar."
-    });
-  }
-
-  // 3. Teste de conectividade, latência e tabelas/endpoints do Supabase
   const t0 = performance.now();
   try {
     const cfgRes = await fetch(`${SUPABASE_URL}/rest/v1/platform_config?id=eq.global&select=bot_test_enabled`, {
@@ -556,7 +604,6 @@ async function runFullSiteAuditBot() {
     return findings;
   }
 
-  // 4. Teste de salas (incluindo verificação de salas fechadas/encerradas)
   try {
     const roomsRes = await fetch(`${SUPABASE_URL}/rest/v1/salas?select=pin,owner_id,state,deleted_at,admin_locked,admin_deleted&limit=50`, {
       cache: "no-store",
@@ -575,13 +622,8 @@ async function runFullSiteAuditBot() {
       if (Array.isArray(rRows)) {
         rRows.forEach(r => {
           const st = r.state || {};
-          if (st.closed || st.ended) {
-            addUniqueFinding(findings, {
-              severity: "ALERTA / ESTADO DE SALA",
-              area: `Sala ${r.pin}`,
-              title: `Sala ${r.pin} consta como closed=${!!st.closed} / ended=${!!st.ended} no banco`,
-              explanation: "Enquanto closed ou ended estiver true no banco, alunos que tentarem entrar receberão aviso de que a sala está encerrada. Use Abrir Sala / Iniciar Partida para liberar."
-            });
+          if (st.closed || st.ended || st.entriesLocked) {
+            closedRoomsReportList.push(`Sala ${r.pin} (${st.roomLabel || "Sem nome"}) • closed=${!!st.closed} / ended=${!!st.ended} / entriesLocked=${!!st.entriesLocked}`);
           }
         });
       }
@@ -595,8 +637,7 @@ async function runFullSiteAuditBot() {
     });
   }
 
-  // 5. Teste de permissões de alteração de cargo em profiles
-  if (authSession?.user?.id) {
+  if (authSession?.user?.id && isAdminUser()) {
     try {
       const profRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=id,email,role&limit=5`, {
         cache: "no-store",
@@ -608,49 +649,19 @@ async function runFullSiteAuditBot() {
           severity: "ERRO / CARGOS (RLS)",
           area: "Tabela profiles",
           title: `Erro HTTP ${profRes.status} ao acessar profiles`,
-          explanation: `A alteração de cargos depende de permissão na tabela profiles. Detalhe do banco: ${errTxt || "acesso negado / política RLS"}`
+          explanation: `Detalhe do banco: ${errTxt || "acesso negado / política RLS"}`
         });
-      } else {
-        const profs = await profRes.json().catch(() => []);
-        if (Array.isArray(profs) && profs.length > 0 && isAdminUser()) {
-          const testTarget = profs[0];
-          const probePatch = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(testTarget.id)}`, {
-            method: "PATCH",
-            headers: { ...getHeaders(true), "Prefer": "return=representation" },
-            body: JSON.stringify({ role: testTarget.role || "teacher" })
-          });
-          if (!probePatch.ok) {
-            const errTxt = await probePatch.text().catch(() => "");
-            addUniqueFinding(findings, {
-              severity: "ERRO / ALTERAR CARGO",
-              area: "PATCH profiles.role",
-              title: `Alterar cargo falhou com HTTP ${probePatch.status}`,
-              explanation: `O banco bloqueou ou lançou erro ao atualizar role em profiles: ${errTxt || "verifique trigger ou política RLS de UPDATE em profiles"}`
-            });
-          } else {
-            const updatedRows = await probePatch.json().catch(() => []);
-            if (!Array.isArray(updatedRows) || updatedRows.length === 0) {
-              addUniqueFinding(findings, {
-                severity: "BUG / ALTERAR CARGO",
-                area: "PATCH profiles.role",
-                title: "PATCH em profiles retornou 0 linhas atualizadas",
-                explanation: "A requisição não retornou erro HTTP, mas nenhuma linha foi alterada (possível política RLS bloqueando o UPDATE em outros usuários)."
-              });
-            }
-          }
-        }
       }
     } catch (e) {
       addUniqueFinding(findings, {
         severity: "ERRO / CARGOS",
         area: "Teste de Cargos",
         title: e?.message || "Erro ao testar alteração de cargos",
-        explanation: "Falha durante o teste automático de permissão para alterar cargos."
+        explanation: "Falha durante a verificação de cargos."
       });
     }
   }
 
-  // 6. Teste da função RPC claim_word_atomic
   const rpcCheck = await fetch(`${SUPABASE_URL}/rest/v1/rpc/claim_word_atomic`, {
     method: "POST",
     cache: "no-store",
@@ -684,28 +695,36 @@ async function runFullSiteAuditBot() {
     });
   }
 
+  syncClosedRoomsAlertLight();
   return findings;
 }
 
 function buildDiagnosticsText() {
-  const combined = [];
-  auditFindings.forEach(item => addUniqueFinding(combined, item));
+  const isStaff = canAccessControlPanel();
+  const combined = isStaff ? [...auditFindings] : [];
 
   if (!navigator.onLine) {
     addUniqueFinding(combined, {
       severity: "ERRO / REDE",
       area: "Internet",
       title: "Dispositivo sem conexão com a internet",
-      explanation: "O navegador está offline; requisições ao banco e atualizações em tempo real não serão enviadas."
+      explanation: "O navegador está offline."
     });
   }
 
-  if (lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS) {
+  if (lastMeasuredLatencyMs >= VERY_SLOW_LATENCY_THRESHOLD_MS) {
+    addUniqueFinding(combined, {
+      severity: "ERRO / REDE LENTA",
+      area: "Latência Crítica",
+      title: `Internet muito lenta (${lastMeasuredLatencyMs} ms)`,
+      explanation: "Tempo de resposta muito alto."
+    });
+  } else if (lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS) {
     addUniqueFinding(combined, {
       severity: "LENTIDÃO",
       area: "Latência de Rede/Banco",
       title: `Tempo de resposta alto: ${lastMeasuredLatencyMs} ms`,
-      explanation: "Respostas acima de 1400 ms indicam rede instável ou sobrecarga de requisições."
+      explanation: "Conexão lenta detectada."
     });
   }
 
@@ -715,14 +734,14 @@ function buildDiagnosticsText() {
     `Rota: ${window.location.pathname || "/"}`,
     `Indicador atual: ${lastHealthLevel.toUpperCase()} (${lastHealthSummary})`,
     `Latência: ${lastMeasuredLatencyMs ? `${lastMeasuredLatencyMs} ms` : "não medida"}`,
-    `Sala ativa: ${activeRoomPin || "nenhuma"} | Jogador: ${activePlayerNick || "nenhum"}`,
+    `Salas fechadas/encerradas: ${closedRoomsReportList.length} (veja o botão de luz "Salas Fechadas")`,
     `Sessão: ${authSession?.user?.email || "aluno/sem-conta"} | Role: ${currentProfile?.role || "aluno"}`,
     ""
   ];
 
   lines.push(`--- RESULTADO DO BOT DE TESTES GERAIS (${combined.length}) ---`);
   if (!combined.length) {
-    lines.push("Nenhum erro, bloqueio de sala ou falha de permissão detectado na varredura completa.");
+    lines.push("Nenhum erro técnico detectado na verificação atual.");
   } else {
     combined.forEach((f, idx) => {
       lines.push(`${idx + 1}. [${f.severity}] (${f.area}) ${f.title}`);
@@ -730,17 +749,19 @@ function buildDiagnosticsText() {
     });
   }
 
-  lines.push("");
-  lines.push(`--- LOG DE ERROS CAPTURADOS NA SESSÃO (${systemIssuesLog.length}) ---`);
-  if (!systemIssuesLog.length) {
-    lines.push("Nenhum erro capturado durante o uso desta sessão.");
-  } else {
-    systemIssuesLog.forEach((iss, i) => {
-      lines.push(`[${i + 1}] ${iss.time} | ${iss.severity.toUpperCase()} | ${iss.category}: ${iss.summary}`);
-      if (iss.detail) {
-        lines.push(`    Detalhe: ${iss.detail}`);
-      }
-    });
+  if (isStaff) {
+    lines.push("");
+    lines.push(`--- LOG DE ERROS CAPTURADOS NA SESSÃO (${systemIssuesLog.length}) ---`);
+    if (!systemIssuesLog.length) {
+      lines.push("Nenhum erro capturado durante o uso desta sessão.");
+    } else {
+      systemIssuesLog.forEach((iss, i) => {
+        lines.push(`[${i + 1}] ${iss.time} | ${iss.severity.toUpperCase()} | ${iss.category}: ${iss.summary}`);
+        if (iss.detail) {
+          lines.push(`    Detalhe: ${iss.detail}`);
+        }
+      });
+    }
   }
 
   return lines.join("\n");
@@ -764,15 +785,18 @@ async function runSystemHealthCheck(showFeedbackToast = false) {
     const hasCritical = auditFindings.some(f => f.severity.includes("ERRO") || f.severity.includes("VAZAMENTO") || f.severity.includes("BUG"));
     const hasWarning = auditFindings.some(f => f.severity.includes("ALERTA") || f.severity.includes("SEGURANÇA") || f.severity.includes("LENTIDÃO"));
 
-    if (hasCritical) {
-      updateSystemHealthIndicator("error", `${auditFindings.length} problema(s) encontrado(s) pelo bot.`);
-      if (showFeedbackToast) toast("🔴 O bot encontrou problemas — veja o relatório.");
+    if (!navigator.onLine || lastMeasuredLatencyMs >= VERY_SLOW_LATENCY_THRESHOLD_MS) {
+      updateSystemHealthIndicator("error", !navigator.onLine ? "Sem conexão." : `Internet muito lenta (${lastMeasuredLatencyMs} ms).`);
+      if (showFeedbackToast) toast("🔴 Conexão sem rede ou muito lenta.");
+    } else if (hasCritical && canAccessControlPanel()) {
+      updateSystemHealthIndicator("error", `${auditFindings.length} erro(s) técnico(s) encontrado(s) pelo bot.`);
+      if (showFeedbackToast) toast("🔴 O bot encontrou erros técnicos — veja o relatório.");
     } else if (hasWarning || lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS) {
-      updateSystemHealthIndicator("slow", lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS ? `Conexão lenta (${lastMeasuredLatencyMs} ms).` : "Avisos encontrados pelo bot.");
-      if (showFeedbackToast) toast("🟡 O bot encontrou avisos — veja o relatório.");
+      updateSystemHealthIndicator("slow", lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS ? `Conexão lenta (${lastMeasuredLatencyMs} ms).` : "Lentidão ou aviso.");
+      if (showFeedbackToast) toast("🟡 Conexão lenta ou aviso detectado.");
     } else {
-      updateSystemHealthIndicator("online", `Online e sem falhas críticas (${lastMeasuredLatencyMs || 120} ms).`);
-      if (showFeedbackToast) toast(`🟢 Varredura concluída sem falhas críticas (${lastMeasuredLatencyMs} ms).`);
+      updateSystemHealthIndicator("online", `Online e estável (${lastMeasuredLatencyMs || 120} ms).`);
+      if (showFeedbackToast) toast(`🟢 Tudo verificado e estável (${lastMeasuredLatencyMs} ms).`);
     }
   } finally {
     healthCheckInFlight = false;
@@ -802,6 +826,7 @@ function clearDiagnosticsHistory() {
   systemIssuesLog.length = 0;
   auditFindings.length = 0;
   renderDiagnosticsBox();
+  renderAdminHistoryView();
   toast("Histórico de diagnóstico limpo.");
 }
 
@@ -831,6 +856,113 @@ window.addEventListener("online", () => {
 window.addEventListener("offline", () => {
   updateSystemHealthIndicator("error", "Dispositivo offline.");
 });
+
+/* ============================================================================
+   TELA CHEIA MULTI-NAVEGADOR / IPHONE E MODO FOCO NA PARTIDA
+   ============================================================================ */
+function syncFullscreenButtonLabel() {
+  const btn = document.getElementById("btnFullscreenToggle");
+  if (!btn) return;
+  const nativeActive = !!(document.fullscreenElement || document.webkitFullscreenElement);
+  const active = nativeActive || pseudoFullscreenActive;
+  btn.textContent = active ? "🗗 Sair Tela Cheia" : "⛶ Tela Cheia";
+}
+
+async function toggleFullscreenMode() {
+  const nativeActive = !!(document.fullscreenElement || document.webkitFullscreenElement);
+  if (nativeActive || pseudoFullscreenActive) {
+    try {
+      if (document.exitFullscreen) {
+        await document.exitFullscreen().catch(() => {});
+      } else if (document.webkitExitFullscreen) {
+        await document.webkitExitFullscreen().catch(() => {});
+      }
+    } catch (e) {}
+    pseudoFullscreenActive = false;
+    document.body.classList.remove("pseudo-fullscreen-active");
+    syncFullscreenButtonLabel();
+    return;
+  }
+
+  const root = document.documentElement;
+  try {
+    if (root.requestFullscreen) {
+      await root.requestFullscreen();
+      syncFullscreenButtonLabel();
+      return;
+    }
+    if (root.webkitRequestFullscreen) {
+      await root.webkitRequestFullscreen();
+      syncFullscreenButtonLabel();
+      return;
+    }
+  } catch (e) {}
+
+  // Fallback para iPhone / Safari onde o navegador não suporta Fullscreen API em elemento HTML
+  pseudoFullscreenActive = true;
+  document.body.classList.add("pseudo-fullscreen-active");
+  syncFullscreenButtonLabel();
+  toast("Tela cheia ativada (modo imersivo para iPhone/navegador).");
+}
+
+document.addEventListener("fullscreenchange", syncFullscreenButtonLabel);
+document.addEventListener("webkitfullscreenchange", syncFullscreenButtonLabel);
+
+function openMatchFocusMode() {
+  if (!activeRoomState || !Array.isArray(activeRoomState.grid)) {
+    return toast("Entre em uma partida para usar o Modo Foco.");
+  }
+  const overlay = document.getElementById("matchFocusModeOverlay");
+  if (!overlay) return;
+
+  const story = STORIES[(activeRoomState.storyIdx || 0) % STORIES.length];
+  document.getElementById("focusStorySub").textContent = `${story.title} • Fase ${activeRoomState.stage || 1}`;
+
+  const claimed = activeRoomState.claimedWords || {};
+  document.getElementById("focusWordChips").innerHTML = story.words.map(item => {
+    const info = claimed[item.word];
+    if (info) {
+      return `<div class="chip claimed" style="background:${CLASS_COLORS[item.cls] || "#10b981"};">✅ ${item.display} (${info.by})</div>`;
+    }
+    return `<div class="chip">🔍 ${item.display}</div>`;
+  }).join("");
+
+  const focusGrid = document.getElementById("focusWsGrid");
+  if (focusGrid) {
+    focusGrid.innerHTML = "";
+    const wordClsMap = {};
+    story.words.forEach(w => { wordClsMap[w.word] = w.cls; });
+    const foundCoords = {};
+    (activeRoomState.wordPlacements || []).forEach(pl => {
+      if (claimed[pl.word]) {
+        const col = CLASS_COLORS[wordClsMap[pl.word]] || "#10b981";
+        pl.coords.forEach(coord => { foundCoords[coord] = col; });
+      }
+    });
+
+    for (let r = 0; r < GRID_SIZE; r++) {
+      for (let c = 0; c < GRID_SIZE; c++) {
+        const cell = document.createElement("div");
+        cell.className = "cell";
+        cell.dataset.r = r;
+        cell.dataset.c = c;
+        cell.textContent = activeRoomState.grid[r][c];
+        const key = `${r},${c}`;
+        if (foundCoords[key]) {
+          cell.classList.add("found");
+          cell.style.background = foundCoords[key];
+        }
+        focusGrid.appendChild(cell);
+      }
+    }
+  }
+
+  overlay.classList.remove("hidden");
+}
+
+function closeMatchFocusMode() {
+  document.getElementById("matchFocusModeOverlay")?.classList.add("hidden");
+}
 
 /* ============================================================================
    RESTANTE DO MOTOR DO JOGO, SALAS, PROFESSOR E ADMIN
@@ -943,6 +1075,10 @@ function slugifyRoomPath(pin, label = "") {
 
 function extractRoomSlugInfo(pathname) {
   const clean = String(pathname || "").replace(/\/+$/, "");
+  const directRoomMatch = clean.match(/^\/sala\/([a-z0-9_-]+)$/i);
+  if (directRoomMatch) {
+    return { slug: clean.toLowerCase(), pin: directRoomMatch[1].toUpperCase() };
+  }
   const match = clean.match(/^\/salas-online\/([a-z0-9-]+)$/i);
   if (!match) return null;
   const slug = match[1].toLowerCase();
@@ -990,36 +1126,6 @@ function toggleMobileNavDrawer(forceClose = false) {
     const nextOpen = !nav.classList.toggle("mobile-open");
     nav.classList.toggle("mobile-open", nextOpen);
     backdrop?.classList.toggle("open", nextOpen);
-  }
-}
-
-function syncFullscreenButtonLabel() {
-  const btn = document.getElementById("btnFullscreenToggle");
-  if (!btn) return;
-  const active = !!(document.fullscreenElement || document.webkitFullscreenElement);
-  btn.textContent = active ? "🗗 Sair Tela Cheia" : "⛶ Tela Cheia";
-}
-
-async function toggleFullscreenMode() {
-  try {
-    if (!document.fullscreenElement && !document.webkitFullscreenElement) {
-      const root = document.documentElement;
-      if (root.requestFullscreen) {
-        await root.requestFullscreen();
-      } else if (root.webkitRequestFullscreen) {
-        await root.webkitRequestFullscreen();
-      } else {
-        toast("Use F11 no teclado para alternar tela cheia neste navegador.");
-      }
-    } else if (document.exitFullscreen) {
-      await document.exitFullscreen();
-    } else if (document.webkitExitFullscreen) {
-      await document.webkitExitFullscreen();
-    }
-  } catch (e) {
-    toast("Use F11 no teclado para alternar tela cheia.");
-  } finally {
-    syncFullscreenButtonLabel();
   }
 }
 
@@ -1188,7 +1294,7 @@ async function submitGateQuickCode() {
   const nick = String(document.getElementById("gateCodeName")?.value || "").trim();
   const cls = String(document.getElementById("gateCodeClass")?.value || "Geral").trim() || "Geral";
   const pin = String(document.getElementById("gateCodePin")?.value || "").trim().toUpperCase();
-  if (!nick) return toast("Digite seu nome.");
+  if (!nick) return toast("Digite seu nome para entrar.");
   if (!/^[A-Z0-9]{4,8}$/.test(pin)) return toast("Digite o PIN válido da sala.");
 
   await enterRoomByQuickCode({ nick, cls, pin });
@@ -1293,6 +1399,7 @@ function isCurrentPlayerEliminated() {
 }
 
 function kickStudentToCodeLobby(reasonMsg = "A sala está encerrada no momento.") {
+  closeMatchFocusMode();
   if (twoMinTimerInterval) clearInterval(twoMinTimerInterval);
   if (offlineBotInterval) {
     clearInterval(offlineBotInterval);
@@ -1471,6 +1578,7 @@ function recordRouteHistory(route, replaceState = false) {
 }
 
 async function navigateToRoute(targetPath, replaceState = false) {
+  closeMatchFocusMode();
   isOfflineBotMode = false;
   if (offlineBotInterval) {
     clearInterval(offlineBotInterval);
@@ -1970,7 +2078,7 @@ async function openRoomBySlugRoute(pin, slugRoute) {
       pin: cleanPin,
       roomLabel: saved?.label || preset24h?.label || `Sala ${cleanPin}`,
       is24h: !!preset24h,
-      started: true,
+      started: false,
       closed: false,
       entriesLocked: false,
       autoRecompCount: AUTO_RECOMP_DEFAULT_COUNT,
@@ -2194,9 +2302,11 @@ function blinkWordInitialOnBoard(wordUpper, displayLabel = "") {
 
   const [r, c] = coordKey.split(",").map(Number);
   const gridEl = document.getElementById("arenaWsGrid");
+  const focusGridEl = document.getElementById("focusWsGrid");
   const targetCell = gridEl?.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`);
+  const focusTargetCell = focusGridEl?.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`);
 
-  document.querySelectorAll("#arenaWsGrid .cell.word-hint-blink").forEach(el => {
+  document.querySelectorAll(".cell.word-hint-blink").forEach(el => {
     el.classList.remove("word-hint-blink");
   });
   if (wordHintClearTimeout) {
@@ -2204,10 +2314,14 @@ function blinkWordInitialOnBoard(wordUpper, displayLabel = "") {
     wordHintClearTimeout = null;
   }
 
-  if (targetCell) {
-    targetCell.classList.add("word-hint-blink");
+  if (targetCell) targetCell.classList.add("word-hint-blink");
+  if (focusTargetCell) focusTargetCell.classList.add("word-hint-blink");
+
+  if (targetCell || focusTargetCell) {
     wordHintClearTimeout = setTimeout(() => {
-      targetCell.classList.remove("word-hint-blink");
+      document.querySelectorAll(".cell.word-hint-blink").forEach(el => {
+        el.classList.remove("word-hint-blink");
+      });
       wordHintClearTimeout = null;
     }, 6000);
   }
@@ -2900,6 +3014,8 @@ function startTwoMinMathLoop() {
 
     const clockEl = document.getElementById("arenaMathClock");
     if (clockEl) clockEl.textContent = formatted;
+    const focusClockEl = document.getElementById("focusMathClock");
+    if (focusClockEl) focusClockEl.textContent = formatted;
     const indEl = document.getElementById("arenaMathIndicator");
     if (indEl) indEl.textContent = `⏱️ Questão em ${formatted}`;
 
@@ -3341,6 +3457,7 @@ async function checkGrammarChoice(cls) {
 }
 
 function leaveCurrentMatchToHub() {
+  closeMatchFocusMode();
   if (twoMinTimerInterval) clearInterval(twoMinTimerInterval);
   if (offlineBotInterval) {
     clearInterval(offlineBotInterval);
@@ -3578,6 +3695,7 @@ async function teacherRestoreRoom(pin) {
 
   if (patchRes.ok) {
     await loadTeacherOwnRooms();
+    await refreshControlPanel();
     toast(`Sala ${cleanPin} restaurada com sucesso!`);
   } else {
     toast("Não foi possível restaurar a sala.");
@@ -4338,6 +4456,7 @@ async function refreshControlPanel() {
   try {
     const roomMap = new Map();
     const teacherRoomsList = [];
+    const trashRoomsList = [];
 
     DEFAULT_24H_ROOMS.forEach(rm => {
       roomMap.set(rm.pin, {
@@ -4358,6 +4477,15 @@ async function refreshControlPanel() {
     const rooms = rRes.ok ? await rRes.json().catch(() => []) : [];
     if (Array.isArray(rooms)) {
       rooms.forEach(r => {
+        if (r.deleted_at) {
+          trashRoomsList.push({
+            pin: r.pin,
+            label: r.state?.roomLabel || `Sala ${r.pin}`,
+            deletedAt: r.deleted_at,
+            canRestore: isWithin30Days(r.deleted_at)
+          });
+        }
+
         const isTeacherOwned = !!(r.owner_id || r.state?.isTeacherRoom);
         const ownerName = r.owner_id && profilesById.get(r.owner_id) ? profilesById.get(r.owner_id) : "Professor";
         const pCount = Object.keys(r.state?.players || {}).filter(k => !r.state.players[k]?.removedFromRoom).length;
@@ -4465,6 +4593,18 @@ async function refreshControlPanel() {
           </td>
         </tr>
       `).join("") || `<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Nenhuma sala de professor cadastrada no momento.</td></tr>`;
+    }
+
+    const trashBody = document.getElementById("ctrlTrashRoomsBody");
+    if (trashBody) {
+      trashBody.innerHTML = trashRoomsList.map(item => `
+        <tr>
+          <td><strong style="color:var(--gold);">${item.pin}</strong></td>
+          <td>${item.label}</td>
+          <td>${new Date(item.deletedAt).toLocaleString("pt-BR")}</td>
+          <td>${item.canRestore ? `<button type="button" class="btn-success btn-xs" onclick="teacherRestoreRoom('${item.pin}')">♻️ Restaurar (30d)</button>` : "Prazo expirado"}</td>
+        </tr>
+      `).join("") || `<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Nenhuma sala na lixeira.</td></tr>`;
     }
   } catch (e) {
     recordSystemIssue("Salas", "Falha ao atualizar lista de salas", e?.message || "Erro de rede", "error");
@@ -4575,6 +4715,24 @@ async function loadGlobalRankingTable() {
   } catch (e) {}
 }
 
+function prefillInviteLinkFromQueryOrPath() {
+  try {
+    const params = new URLSearchParams(window.location.search || "");
+    const queryPin = String(params.get("sala") || params.get("pin") || "").trim().toUpperCase();
+    const queryClass = String(params.get("turma") || params.get("cls") || "").trim();
+    const pathMatch = String(window.location.pathname || "").match(/^\/sala\/([a-z0-9_-]+)$/i);
+    const pin = queryPin || (pathMatch ? pathMatch[1].toUpperCase() : "");
+
+    if (pin) {
+      openGateQuickCode(pin);
+      const pinEl = document.getElementById("gateCodePin");
+      if (pinEl) pinEl.value = pin;
+      const clsEl = document.getElementById("gateCodeClass");
+      if (clsEl && queryClass) clsEl.value = queryClass;
+    }
+  } catch (e) {}
+}
+
 window.addEventListener("popstate", async () => {
   handlingPopState = true;
   try {
@@ -4612,6 +4770,7 @@ async function initPortal() {
     await navigateToRoute(postAuthRoute, true);
   }
 
+  prefillInviteLinkFromQueryOrPath();
   checkAndDisplayPendingNotifications();
   await restoreMatchIfSavedAfterReload();
 }
