@@ -27,6 +27,32 @@ const ROOM_PIN_LENGTH = 6;
 const TEACHER_IDLE_LOCK_MS = 5 * 60 * 1000;
 const GUEST_INACTIVITY_CLEANUP_MS = 3 * 60 * 1000;
 
+const CLASS_EXPLANATIONS = {
+  "Substantivo": "É a classe de palavra responsável por dar nome aos seres, coisas, sentimentos, lugares e objetos. Pode ser divididos em SUBSTANTIVO PRÓPRIO e COMUM: o próprio nomeia seres/pessoas específicos (ex.: Fernando) e o comum nomeia seres ou objetos no geral (ex.: cobra, cabana).",
+  "Adjetivo": "Caracteriza ou atribui qualidade/estado ao substantivo (ex.: velha cabana, água limpa).",
+  "Artigo": "Acompanha o substantivo para determiná-lo de forma definida (o, a, os, as) ou indefinida (um, uma, uns, umas).",
+  "Numeral": "Indica quantidade exata, ordem, multiplicação ou fração (ex.: dois, primeiro, dobro, metade).",
+  "Pronome": "Substitui ou acompanha o substantivo, indicando pessoas do discurso, posse, demonstração ou indefinição (ex.: ele, alguém, aquele).",
+  "Verbo": "Indica ação, estado ou fenômeno da natureza, variando em tempo, modo e pessoa (ex.: correr, cuidar, abrir).",
+  "Advérbio": "É a classe de palavra responsável por modificar o verbo, o adjetivo ou outro advérbio, indicando modo, tempo, lugar, intensidade etc. Ex.: correu \"DEPRESSA\" — a palavra DEPRESSA é um advérbio que atribui modo/qualidade à ação de correr.",
+  "Preposição": "Palavra invariável que liga termos de uma oração, estabelecendo relação de sentido (ex.: com, para, de, em).",
+  "Conjunção": "Liga orações ou termos semelhantes, indicando adição, oposição, tempo, conclusão etc. (ex.: mas, porém, e, quando).",
+  "Interjeição": "Expressa emoção, advertência, apelo ou reação súbita (ex.: Cuidado!, Socorro!, Silêncio!)"
+};
+
+const PRACTICE_WORD_BANK = [
+  { word: "CORDA", cls: "Substantivo", context: "A [CORDA] firme prendeu o barco no cais." },
+  { word: "CORRER", cls: "Verbo", context: "Precisamos [CORRER] antes que a chuva forte comece." },
+  { word: "CADERNO", cls: "Substantivo", context: "Anotei todas as fórmulas no meu [CADERNO]." },
+  { word: "CAMINHAR", cls: "Verbo", context: "Gosto de [CAMINHAR] pela praça no fim da tarde." },
+  { word: "SILENCIOSO", cls: "Adjetivo", context: "O gato [SILENCIOSO] observava a janela." },
+  { word: "DEVAGAR", cls: "Advérbio", context: "O motorista seguiu [DEVAGAR] pela neblina." },
+  { word: "MARTELO", cls: "Substantivo", context: "O carpinteiro pegou o [MARTELO] sobre a bancada." },
+  { word: "SALTAR", cls: "Verbo", context: "O atleta conseguiu [SALTAR] o obstáculo sem falhar." },
+  { word: "BRILHANTE", cls: "Adjetivo", context: "A ideia [BRILHANTE] resolveu o problema da equipe." },
+  { word: "CEDO", cls: "Advérbio", context: "Acordamos [CEDO] para arrumar o material escolar." }
+];
+
 const VERIFIED_TEACHER_DOMAINS = [
   "prof.educacao.sp.gov.br",
   "professor.educacao.sp.gov.br"
@@ -201,6 +227,156 @@ const closedRoomsReportList = [];
 let lastMeasuredLatencyMs = 0;
 let lastHealthLevel = "online";
 let lastHealthSummary = "Sistema operacional e conectado.";
+
+let orientationState = {
+  active: false,
+  targetWordItem: null,
+  wrongClasses: [],
+  questions: [],
+  answers: {}
+};
+
+function getForbiddenPuzzleWordsSet() {
+  const forbidden = new Set();
+  const currentStory = STORIES[(activeRoomState?.storyIdx || 0) % STORIES.length];
+  (currentStory?.words || []).forEach(w => forbidden.add(String(w.word || "").toUpperCase()));
+  STORIES.forEach(st => (st.words || []).forEach(w => forbidden.add(String(w.word || "").toUpperCase())));
+  return forbidden;
+}
+
+function buildOrientationQuestions() {
+  const forbidden = getForbiddenPuzzleWordsSet();
+  const safePool = PRACTICE_WORD_BANK.filter(entry => !forbidden.has(String(entry.word || "").toUpperCase()));
+  const chosen = [...safePool].sort(() => Math.random() - 0.5).slice(0, 2);
+
+  return chosen.map((entry, idx) => {
+    const distractors = GRAMMAR_CLASSES.filter(c => c !== entry.cls).sort(() => Math.random() - 0.5).slice(0, 3);
+    const options = [entry.cls, ...distractors].sort(() => Math.random() - 0.5);
+    return {
+      id: `q_orient_${idx}`,
+      index: idx + 1,
+      word: entry.word,
+      context: entry.context,
+      correct: entry.cls,
+      options
+    };
+  });
+}
+
+function openOrientationReviewModal(wordItem, wrongClassesArr) {
+  if (isCurrentPlayerPermanentlyEliminated()) return;
+  const lessonsToShow = [];
+  if (wordItem?.cls && !lessonsToShow.includes(wordItem.cls)) {
+    lessonsToShow.push(wordItem.cls);
+  }
+  (wrongClassesArr || []).forEach(c => {
+    if (c && !lessonsToShow.includes(c)) lessonsToShow.push(c);
+  });
+
+  const questions = buildOrientationQuestions();
+  orientationState = {
+    active: true,
+    targetWordItem: wordItem,
+    wrongClasses: [...(wrongClassesArr || [])],
+    questions,
+    answers: {}
+  };
+
+  document.getElementById("orientationIntroSubtitle").textContent =
+    wordItem
+      ? `Você encontrou a palavra "${wordItem.word}", mas errou 3 tentativas. Revise as classes abaixo e acerte as 2 questões para tentar classificar novamente.`
+      : "Revise as classes abaixo e acerte as 2 questões para retornar à partida.";
+
+  document.getElementById("orientationLessonsList").innerHTML = lessonsToShow.map(clsName => {
+    const desc = CLASS_EXPLANATIONS[clsName] || "Classe gramatical da língua portuguesa.";
+    return `<div class="orientation-lesson-item"><strong style="color:${CLASS_COLORS[clsName] || "#facc15"};">${clsName.toUpperCase()}:</strong> ${desc}</div>`;
+  }).join("");
+
+  const qBox = document.getElementById("orientationQuestionsContainer");
+  qBox.innerHTML = questions.map(q => {
+    const optsHtml = q.options.map(opt => {
+      const safeOpt = String(opt).replace(/'/g, "\\'");
+      return `<button type="button" class="class-btn orient-opt-btn" data-qid="${q.id}" data-opt="${opt}" onclick="selectOrientationOption('${q.id}', '${safeOpt}', this)"><span class="color-dot" style="background:${CLASS_COLORS[opt] || "#38bdf8"};"></span> ${opt}</button>`;
+    }).join("");
+    return `
+      <div class="orientation-quiz-card">
+        <div style="font-weight:900; font-size:0.95rem; color:#f8fafc;">${q.index}. ${q.word}</div>
+        <div style="font-size:0.84rem; color:#cbd5e1; margin-top:4px;">${q.context}</div>
+        <div class="orientation-options-grid">${optsHtml}</div>
+      </div>
+    `;
+  }).join("");
+
+  const fb = document.getElementById("orientationFeedbackMsg");
+  if (fb) {
+    fb.classList.add("hidden");
+    fb.textContent = "";
+  }
+
+  document.getElementById("orientationReviewModal")?.classList.remove("hidden");
+}
+
+function selectOrientationOption(qid, optValue, btnEl) {
+  orientationState.answers[qid] = optValue;
+  document.querySelectorAll(`.orient-opt-btn[data-qid="${qid}"]`).forEach(b => b.classList.remove("picked-opt"));
+  if (btnEl) btnEl.classList.add("picked-opt");
+}
+
+function closeOrientationReviewModal() {
+  orientationState.active = false;
+  document.getElementById("orientationReviewModal")?.classList.add("hidden");
+}
+
+function submitOrientationPracticeTest() {
+  const fb = document.getElementById("orientationFeedbackMsg");
+  const allAnswered = orientationState.questions.every(q => !!orientationState.answers[q.id]);
+  if (!allAnswered) {
+    if (fb) {
+      fb.textContent = "Responda as 2 questões antes de concluir a orientação.";
+      fb.classList.remove("hidden");
+    }
+    return;
+  }
+
+  const allCorrect = orientationState.questions.every(q => orientationState.answers[q.id] === q.correct);
+  if (!allCorrect) {
+    orientationState.questions = buildOrientationQuestions();
+    orientationState.answers = {};
+    const qBox = document.getElementById("orientationQuestionsContainer");
+    qBox.innerHTML = orientationState.questions.map(q => {
+      const optsHtml = q.options.map(opt => {
+        const safeOpt = String(opt).replace(/'/g, "\\'");
+        return `<button type="button" class="class-btn orient-opt-btn" data-qid="${q.id}" data-opt="${opt}" onclick="selectOrientationOption('${q.id}', '${safeOpt}', this)"><span class="color-dot" style="background:${CLASS_COLORS[opt] || "#38bdf8"};"></span> ${opt}</button>`;
+      }).join("");
+      return `
+        <div class="orientation-quiz-card">
+          <div style="font-weight:900; font-size:0.95rem; color:#f8fafc;">${q.index}. ${q.word}</div>
+          <div style="font-size:0.84rem; color:#cbd5e1; margin-top:4px;">${q.context}</div>
+          <div class="orientation-options-grid">${optsHtml}</div>
+        </div>
+      `;
+    }).join("");
+    if (fb) {
+      fb.textContent = "Ainda há erro na classificação. Releia as explicações acima e tente novamente.";
+      fb.classList.remove("hidden");
+    }
+    return;
+  }
+
+  const targetItem = orientationState.targetWordItem;
+  closeOrientationReviewModal();
+
+  if (targetItem) {
+    if (activeRoomState?.claimedWords?.[targetItem.word]) {
+      toast(`A palavra "${targetItem.word}" já foi classificada por ${activeRoomState.claimedWords[targetItem.word].by}.`);
+      return;
+    }
+    toast("📘 Revisão concluída! Tente classificar a palavra agora.");
+    openGrammarQuiz(targetItem);
+  } else {
+    toast("📘 Revisão concluída! Você voltou para a partida.");
+  }
+}
 
 function getAdminPurgedRooms() {
   try {
@@ -1811,13 +1987,14 @@ async function runFullSiteAuditBot() {
     "arenaWsGrid", "grammarQuizModal", "twoMinMathModal", "beautifulPopupModal",
     "onlineBreakdownModal", "matchFocusModeOverlay", "btnEnterFocusMode",
     "recompositionChoiceModal", "eliminatedPlayerModal", "toastStackContainer",
-    "forgotPasswordModal", "btnForgotPasswordOpen"
+    "forgotPasswordModal", "btnForgotPasswordOpen", "orientationReviewModal",
+    "permanentSpectatorBanner"
   ];
   const missingDom = requiredDomIds.filter(id => !document.getElementById(id));
   if (missingDom.length) {
     addUniqueFinding(findings, { severity: "FALHA", area: "Interface", title: `Componentes ausentes: ${missingDom.join(", ")}`, explanation: "Elementos não localizados." });
   } else {
-    addWorkingCheck("Interface e Modais", "Todos os componentes principais, recuperação de senha e notificações estão carregados.");
+    addWorkingCheck("Interface e Modais", "Todos os componentes principais, orientação, visualização e notificações estão carregados.");
   }
 
   runSmartRoleAndMenuAudit().forEach(f => addUniqueFinding(findings, f));
@@ -2248,12 +2425,11 @@ function isCurrentPlayerEliminated() {
   if (!me) return false;
   if (me.removedFromRoom || me.eliminatedPermanent) return true;
   if (!me.eliminated) return false;
-  if (me.penaltyUntilMs && Date.now() >= me.penaltyUntilMs) { me.eliminated = false; me.penaltyUntilMs = 0; closeRecompositionChoiceModal(); return false; }
   return true;
 }
 
 function kickStudentToCodeLobby(reasonMsg = "A sala está encerrada no momento.") {
-  closeMatchFocusMode(); closeRecompositionChoiceModal(); closeEliminatedPlayerModal();
+  closeMatchFocusMode(); closeRecompositionChoiceModal(); closeEliminatedPlayerModal(); closeOrientationReviewModal();
   if (twoMinTimerInterval) clearInterval(twoMinTimerInterval);
   if (liveSyncFallbackInterval) { clearInterval(liveSyncFallbackInterval); liveSyncFallbackInterval = null; }
   if (offlineBotInterval) { clearInterval(offlineBotInterval); offlineBotInterval = null; }
@@ -2287,13 +2463,35 @@ function renderWaitingParticipantsList() {
 }
 
 function syncEliminationPenaltyUi() {
-  const banner = document.getElementById("arenaElimPenaltyBanner"), playable = document.getElementById("arenaPlayableContent"), waitingCard = document.getElementById("arenaWaitingStartCard"), clockEl = document.getElementById("arenaElimClock"), descEl = document.getElementById("arenaElimPenaltyDesc");
+  const banner = document.getElementById("arenaElimPenaltyBanner");
+  const playable = document.getElementById("arenaPlayableContent");
+  const waitingCard = document.getElementById("arenaWaitingStartCard");
+  const spectatorBanner = document.getElementById("permanentSpectatorBanner");
+  const clockEl = document.getElementById("arenaElimClock");
+  const descEl = document.getElementById("arenaElimPenaltyDesc");
+
   const notStartedYet = !!(activeRoomState && !isOfflineBotMode && activeRoomState.started === false && !activeRoomState.ended);
-  if (notStartedYet) { waitingCard?.classList.remove("hidden"); playable?.classList.add("hidden"); banner?.classList.add("hidden"); renderWaitingParticipantsList(); return; }
-  else { waitingCard?.classList.add("hidden"); playable?.classList.remove("hidden"); }
+  if (notStartedYet) {
+    waitingCard?.classList.remove("hidden");
+    playable?.classList.add("hidden");
+    banner?.classList.add("hidden");
+    spectatorBanner?.classList.add("hidden");
+    playable?.classList.remove("spectator-dimmed-mode");
+    renderWaitingParticipantsList();
+    return;
+  } else {
+    waitingCard?.classList.add("hidden");
+    playable?.classList.remove("hidden");
+  }
 
   const me = getCurrentPlayerRecord();
-  if (!me) { banner?.classList.add("hidden"); playable?.classList.remove("arena-locked-overlay"); return; }
+  if (!me) {
+    banner?.classList.add("hidden");
+    spectatorBanner?.classList.add("hidden");
+    playable?.classList.remove("arena-locked-overlay");
+    playable?.classList.remove("spectator-dimmed-mode");
+    return;
+  }
 
   if (me.eliminatedPermanent) {
     mathSessionState.active = false;
@@ -2301,62 +2499,50 @@ function syncEliminationPenaltyUi() {
     clearPendingMathSession();
     document.getElementById("twoMinMathModal")?.classList.add("hidden");
     closeRecompositionChoiceModal();
-    banner?.classList.remove("hidden");
-    playable?.classList.add("arena-locked-overlay");
-    if (clockEl) clockEl.textContent = "ELIMINADO";
-    if (descEl) descEl.textContent = "Você foi eliminado da partida. Você pode acompanhar o jogo, mas não pode participar até ser recolocado.";
+    closeOrientationReviewModal();
+    banner?.classList.add("hidden");
+    spectatorBanner?.classList.remove("hidden");
+    playable?.classList.remove("arena-locked-overlay");
+    playable?.classList.add("spectator-dimmed-mode");
     return;
   }
 
-  if (isCurrentPlayerEliminated()) {
-    banner?.classList.remove("hidden"); playable?.classList.add("arena-locked-overlay");
-    const leftMs = Math.max(0, Number(me.penaltyUntilMs || 0) - Date.now()), sec = Math.ceil(leftMs / 1000);
-    const formatted = `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
-    if (clockEl) clockEl.textContent = formatted;
-    if (descEl) descEl.textContent = `Espere 2 minutos (${formatted}) ou resolva 3 contas para voltar.`;
-    const badgeClock = document.getElementById("recompChoiceBadgeClock"), bigClock = document.getElementById("recompChoiceCountdownNum");
-    if (badgeClock) badgeClock.textContent = `ESPERA: ${formatted}`;
-    if (bigClock) bigClock.textContent = formatted;
+  spectatorBanner?.classList.add("hidden");
+  playable?.classList.remove("spectator-dimmed-mode");
+
+  if (me.eliminated && !orientationState.active) {
+    banner?.classList.remove("hidden");
+    playable?.classList.add("arena-locked-overlay");
+    if (clockEl) clockEl.textContent = "ORIENTAÇÃO";
+    if (descEl) descEl.textContent = "Conclua a janela de orientação para voltar a classificar.";
   } else {
-    banner?.classList.add("hidden"); playable?.classList.remove("arena-locked-overlay"); closeRecompositionChoiceModal();
+    banner?.classList.add("hidden");
+    playable?.classList.remove("arena-locked-overlay");
+    closeRecompositionChoiceModal();
   }
 }
 
 function openRecompositionChoiceModal() {
   if (isCurrentPlayerPermanentlyEliminated()) return;
-  document.getElementById("recompositionChoiceModal")?.classList.remove("hidden");
+  openOrientationReviewModal(activeQuizItem, Array.from(quizWrongSet));
 }
-function closeRecompositionChoiceModal() { document.getElementById("recompositionChoiceModal")?.classList.add("hidden"); }
+
+function closeRecompositionChoiceModal() {
+  document.getElementById("recompositionChoiceModal")?.classList.add("hidden");
+}
 
 function chooseRecompWaitTwoMinutes() {
-  if (isCurrentPlayerPermanentlyEliminated()) return;
-  const me = getCurrentPlayerRecord();
-  if (me) { me.eliminated = true; me.penaltyUntilMs = Date.now() + PENALTY_DEFAULT_MS; }
-  closeRecompositionChoiceModal();
-  syncEliminationPenaltyUi();
-  toast("⏳ Aguardando 2 minutos para recomposição.");
+  openOrientationReviewModal(activeQuizItem, Array.from(quizWrongSet));
 }
 
 function chooseRecompSolveThreeMath() {
-  if (isCurrentPlayerPermanentlyEliminated()) return;
-  closeRecompositionChoiceModal();
-  startMathQueue("recomposition", RECOMP_MATH_COUNT, "Resolva 3 contas para voltar à partida.");
+  openOrientationReviewModal(activeQuizItem, Array.from(quizWrongSet));
 }
 
-function openEliminatedPlayerModal(subMsg = "Você foi eliminado da partida. Você pode acompanhar os outros jogando, mas não pode participar até ser recolocado.") {
+function openEliminatedPlayerModal(subMsg = "Você foi eliminado da partida. Você está no modo de visualização e pode acompanhar os outros jogando, mas não pode participar até ser recolocado.") {
   const me = getCurrentPlayerRecord();
   document.getElementById("eliminatedModalSubtitle").textContent = subMsg;
   document.getElementById("eliminatedModalScore").textContent = `${Number(me?.score || 0)} pts`;
-  const card = document.querySelector("#eliminatedPlayerModal .eliminated-modal-card");
-  if (card && !document.getElementById("btnWatchMatchAsSpectator")) {
-    const closeBtn = card.querySelector("button");
-    if (closeBtn) {
-      closeBtn.id = "btnWatchMatchAsSpectator";
-      closeBtn.className = "btn-gold btn-sm";
-      closeBtn.textContent = "👁️ Acompanhar partida";
-      closeBtn.onclick = () => closeEliminatedPlayerModal();
-    }
-  }
   document.getElementById("eliminatedPlayerModal")?.classList.remove("hidden");
 }
 
@@ -2498,6 +2684,7 @@ function logoutAccountSession() {
   closeMatchFocusMode();
   closeRecompositionChoiceModal();
   closeEliminatedPlayerModal();
+  closeOrientationReviewModal();
   if (twoMinTimerInterval) clearInterval(twoMinTimerInterval);
   if (liveSyncFallbackInterval) { clearInterval(liveSyncFallbackInterval); liveSyncFallbackInterval = null; }
   if (offlineBotInterval) { clearInterval(offlineBotInterval); offlineBotInterval = null; }
@@ -2664,9 +2851,7 @@ async function activatePlayerArena(pin, nick, cls, roomRow, skipJoinEvent = fals
   await fetchRecentEventsAndSubscribe(cleanPin, skipJoinEvent ? null : pKey, skipJoinEvent ? null : nick, cls);
 
   if (me && me.eliminatedPermanent) {
-    openEliminatedPlayerModal("Você foi eliminado da partida. Você pode acompanhar o jogo, mas não pode participar até ser recolocado.");
-  } else if (!restorePendingMathSessionIfAny() && me && !me.eliminatedPermanent && !me.removedFromRoom && me.eliminated) {
-    openRecompositionChoiceModal();
+    openEliminatedPlayerModal("Você foi eliminado da partida. Você está no modo de visualização e pode acompanhar os outros jogando, mas não pode participar até ser recolocado.");
   }
 }
 
@@ -2875,6 +3060,7 @@ function applyEventToLocalRoom(ev) {
         document.getElementById("twoMinMathModal")?.classList.add("hidden");
         closeRecompositionChoiceModal();
         closeEliminatedPlayerModal();
+        closeOrientationReviewModal();
         toast("🎉 Você foi recolocado e já pode voltar a jogar.");
       }
     }
@@ -2890,7 +3076,8 @@ function applyEventToLocalRoom(ev) {
         clearPendingMathSession();
         document.getElementById("twoMinMathModal")?.classList.add("hidden");
         closeRecompositionChoiceModal();
-        openEliminatedPlayerModal("Você foi eliminado da partida. Você pode acompanhar os outros jogando, mas não pode participar até ser recolocado.");
+        closeOrientationReviewModal();
+        openEliminatedPlayerModal("Você foi eliminado da partida. Você está no modo de visualização e pode acompanhar os outros jogando, mas não pode participar até ser recolocado.");
       }
     }
   } else if (ev.event_type === "ADMIN_REMOVE_PLAYER") {
@@ -3193,7 +3380,7 @@ function startTwoMinMathLoop() {
       if (cycleIndex > lastTriggeredRoomMathCycle) {
         lastTriggeredRoomMathCycle = cycleIndex;
         const me = getCurrentPlayerRecord();
-        if (me && !me.eliminatedPermanent && !me.removedFromRoom && !mathSessionState.active && isStudentInActiveArena()) {
+        if (me && !me.eliminatedPermanent && !me.removedFromRoom && !me.eliminated && !orientationState.active && !mathSessionState.active && isStudentInActiveArena()) {
           startMathQueue("timer", 1, "Tempo encerrado! Resolva 1 questão de matemática.");
         }
       }
@@ -3220,10 +3407,11 @@ function startMathQueue(mode, count, customSubtitle = "") {
   savePendingMathSession(); renderMathSessionModal();
 }
 
-function triggerRecompositionQueue(reasonMsg = "Recomposição: resolva 3 questões de matemática!") {
+function triggerRecompositionQueue(reasonMsg = "Orientação e revisão") {
   const me = getCurrentPlayerRecord();
   if (!me || me.eliminatedPermanent || me.removedFromRoom) return;
-  me.eliminated = true; startMathQueue("recomposition", RECOMP_MATH_COUNT, reasonMsg);
+  me.eliminated = true;
+  openOrientationReviewModal(activeQuizItem, Array.from(quizWrongSet));
 }
 
 function renderMathSessionModal() {
@@ -3268,7 +3456,7 @@ async function resolveTwoMinMath(choice) {
       await publishRoomEvent({ room_pin: activeRoomPin, event_type: "RECOMP_FAILED_ELIMINATED", player_key: makePlayerKey(activePlayerNick, activePlayerClass), player_name: activePlayerNick, player_class: activePlayerClass });
       openEliminatedPlayerModal("Você errou 3 vezes nas contas da recomposição. Você pode acompanhar a partida sem participar.");
     } else if (me && !me.eliminatedPermanent) {
-      me.eliminated = true; me.penaltyUntilMs = Date.now() + PENALTY_DEFAULT_MS; openRecompositionChoiceModal();
+      me.eliminated = true; openOrientationReviewModal(activeQuizItem, Array.from(quizWrongSet));
     }
     syncEliminationPenaltyUi(); return;
   }
@@ -3281,18 +3469,18 @@ function attachArenaPointerSelection() {
   const gridEl = document.getElementById("arenaWsGrid");
   if (!gridEl) return;
   gridEl.addEventListener("pointerdown", (e) => {
-    if (isCurrentPlayerPermanentlyEliminated() || isCurrentPlayerEliminated() || mathSessionState.active) return; e.preventDefault();
+    if (isCurrentPlayerPermanentlyEliminated() || isCurrentPlayerEliminated() || orientationState.active || mathSessionState.active) return; e.preventDefault();
     const cell = e.target.closest(".cell"); if (!cell || !activeRoomState) return;
     isPointerDragging = true; dragStartCoord = { r: Number(cell.dataset.r), c: Number(cell.dataset.c) }; highlightLine(gridEl, dragStartCoord);
   });
   gridEl.addEventListener("pointermove", (e) => {
-    if (!isPointerDragging || !dragStartCoord || isCurrentPlayerPermanentlyEliminated() || isCurrentPlayerEliminated() || mathSessionState.active) return; e.preventDefault();
+    if (!isPointerDragging || !dragStartCoord || isCurrentPlayerPermanentlyEliminated() || isCurrentPlayerEliminated() || orientationState.active || mathSessionState.active) return; e.preventDefault();
     const target = document.elementFromPoint(e.clientX, e.clientY)?.closest(".cell");
     if (target) highlightLine(gridEl, { r: Number(target.dataset.r), c: Number(target.dataset.c) });
   });
   window.addEventListener("pointerup", () => {
     if (!isPointerDragging) return; isPointerDragging = false;
-    if (!isCurrentPlayerPermanentlyEliminated() && !isCurrentPlayerEliminated() && !mathSessionState.active) evaluateArenaWordSelection();
+    if (!isCurrentPlayerPermanentlyEliminated() && !isCurrentPlayerEliminated() && !orientationState.active && !mathSessionState.active) evaluateArenaWordSelection();
     document.querySelectorAll("#arenaWsGrid .cell.selected").forEach(c => c.classList.remove("selected"));
   });
 }
@@ -3309,7 +3497,7 @@ function highlightLine(gridEl, endCoord) {
 }
 
 function evaluateArenaWordSelection() {
-  if (isCurrentPlayerPermanentlyEliminated() || isCurrentPlayerEliminated() || mathSessionState.active || !selectedCoords.length || !activeRoomState) return;
+  if (isCurrentPlayerPermanentlyEliminated() || isCurrentPlayerEliminated() || orientationState.active || mathSessionState.active || !selectedCoords.length || !activeRoomState) return;
   const wordStr = selectedCoords.map(p => activeRoomState.grid[p.r][p.c]).join(""), revStr = wordStr.split("").reverse().join("");
   const found = STORIES[(activeRoomState.storyIdx || 0) % STORIES.length].words.find(w => w.word === wordStr || w.word === revStr);
   if (!found) return;
@@ -3318,15 +3506,18 @@ function evaluateArenaWordSelection() {
 }
 
 function openGrammarQuiz(item) {
-  if (isCurrentPlayerPermanentlyEliminated() || isCurrentPlayerEliminated() || mathSessionState.active) return;
+  if (isCurrentPlayerPermanentlyEliminated() || mathSessionState.active || orientationState.active) return;
+  const me = getCurrentPlayerRecord();
+  if (me) me.eliminated = false;
   activeQuizItem = item; quizWrongSet = new Set(); quizTries = 0;
   document.getElementById("quizWordLabel").textContent = item.display;
   document.getElementById("quizContextBox").textContent = item.sentence;
   document.getElementById("quizFeedbackBox")?.classList.add("hidden");
   renderGrammarChoiceButtons(); document.getElementById("grammarQuizModal")?.classList.remove("hidden");
+  syncEliminationPenaltyUi();
 }
 
-function closeGrammarQuizModal() { document.getElementById("grammarQuizModal")?.classList.add("hidden"); activeQuizItem = null; }
+function closeGrammarQuizModal() { document.getElementById("grammarQuizModal")?.classList.add("hidden"); }
 
 function renderGrammarChoiceButtons() {
   const box = document.getElementById("quizClassOptions"); if (!box) return; box.innerHTML = "";
@@ -3340,24 +3531,31 @@ function renderGrammarChoiceButtons() {
 async function checkGrammarChoice(cls) {
   if (!activeQuizItem) return;
   if (cls === activeQuizItem.cls) {
-    const pts = quizTries === 0 ? 100 : 70, word = activeQuizItem.word; closeGrammarQuizModal();
+    const pts = quizTries === 0 ? 100 : 70, word = activeQuizItem.word;
+    const itemToClaim = activeQuizItem;
+    activeQuizItem = null;
+    closeGrammarQuizModal();
     await publishRoomEvent({ room_pin: activeRoomPin, stage: activeRoomState?.stage || 1, event_type: "CLAIM_WORD", player_key: makePlayerKey(activePlayerNick, activePlayerClass), player_name: activePlayerNick, player_class: activePlayerClass, word, points: pts });
-    toast(`✅ Correto! +${pts} pts`);
+    toast(`✅ Correto! +${pts} pts (${itemToClaim.cls})`);
   } else {
     quizTries++; quizWrongSet.add(cls); renderGrammarChoiceButtons();
     const fb = document.getElementById("quizFeedbackBox");
-    if (fb) { fb.textContent = `Incorreto. Dica: ${activeQuizItem.hint}`; fb.classList.remove("hidden"); }
+    if (fb) { fb.textContent = `Incorreto (${quizTries}/3). Dica: ${activeQuizItem.hint}`; fb.classList.remove("hidden"); }
     if (quizTries >= 3) {
+      const failedItem = activeQuizItem;
+      const wrongList = Array.from(quizWrongSet);
       closeGrammarQuizModal();
-      const me = getCurrentPlayerRecord(); if (me) { me.eliminated = true; me.penaltyUntilMs = Date.now() + PENALTY_DEFAULT_MS; }
-      syncEliminationPenaltyUi(); openRecompositionChoiceModal();
+      const me = getCurrentPlayerRecord();
+      if (me) me.eliminated = true;
+      syncEliminationPenaltyUi();
+      openOrientationReviewModal(failedItem, wrongList);
     }
   }
 }
 
 function leaveCurrentMatchToHub() {
   if (!authSession) purgeGuestDataCompletely("Partida encerrada. Dados removidos.");
-  closeMatchFocusMode(); closeRecompositionChoiceModal(); closeEliminatedPlayerModal();
+  closeMatchFocusMode(); closeRecompositionChoiceModal(); closeEliminatedPlayerModal(); closeOrientationReviewModal();
   if (twoMinTimerInterval) clearInterval(twoMinTimerInterval);
   if (liveSyncFallbackInterval) { clearInterval(liveSyncFallbackInterval); liveSyncFallbackInterval = null; }
   if (offlineBotInterval) { clearInterval(offlineBotInterval); offlineBotInterval = null; }
@@ -3621,7 +3819,7 @@ async function adminEliminatePlayer(playerKey, penaltyMinutes = 2) {
   });
   await publishRoomEvent({ room_pin: activeRoomPin, event_type: "ADMIN_ELIMINATE_PLAYER", player_key: playerKey, target_player_key: playerKey, player_name: pl.name, bonus_points: 0 });
   if (isAdminUser()) recordAdminAuditAction(`Eliminou ${pl.name} da sala ${activeRoomPin}`, "", activeRoomPin, "ELIMINATE_PLAYER");
-  toast(`${pl.name} eliminado da partida (modo espectador ativo).`);
+  toast(`${pl.name} eliminado da partida (modo de visualização ativo).`);
 }
 
 async function adminRemovePlayerFromRoom(playerKey) {
@@ -3660,7 +3858,7 @@ function buildModerationRowsHtml(entries) {
     <tr>
       <td><strong>#${idx + 1}</strong></td>
       <td><strong>${p.name}</strong><div style="font-size:0.74rem; color:var(--text-muted);">(${p.cls || "Geral"})</div></td>
-      <td>${p.eliminatedPermanent ? '<span class="status-pill-elim">Eliminado</span>' : (p.eliminated ? '<span class="status-pill-elim">Recomposição</span>' : '<span class="status-pill-active">Ativo</span>')}</td>
+      <td>${p.eliminatedPermanent ? '<span class="status-pill-elim">Eliminado</span>' : (p.eliminated ? '<span class="status-pill-elim">Orientação</span>' : '<span class="status-pill-active">Ativo</span>')}</td>
       <td>${p.stageScore ?? p.score ?? 0}</td>
       <td style="color:var(--gold); font-weight:900;">${p.score || 0}</td>
       <td>${(p.words || []).length}</td>
