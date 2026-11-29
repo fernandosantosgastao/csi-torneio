@@ -2,14 +2,15 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#020817">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Educação SP • CSI Torneio</title>
   <link rel="manifest" href="/manifest.json">
   <link rel="stylesheet" href="/style.css">
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
   <style>
     :root {
       --bg-panel: rgba(15, 36, 76, 0.72);
@@ -47,6 +48,17 @@
     body.pseudo-fullscreen-active .container {
       padding-top: 12px !important;
       max-width: 100% !important;
+    }
+
+    body:not(.pseudo-fullscreen-active) #floatingExitPseudoFullscreenBtn {
+      display: none !important;
+    }
+
+    body.pseudo-fullscreen-active #floatingExitPseudoFullscreenBtn {
+      position: fixed;
+      top: 10px;
+      right: 10px;
+      z-index: 9998;
     }
 
     body:not(.auth-standalone-active) .container {
@@ -220,6 +232,12 @@
       z-index: 300;
       overflow-y: auto;
     }
+
+    #grammarQuizModal { z-index: 310; }
+    #orientationReviewModal, #recompositionChoiceModal { z-index: 320; }
+    #twoMinMathModal { z-index: 330; }
+    #eliminatedPlayerModal, #podiumClassificationModal { z-index: 340; }
+    #beautifulPopupModal, #forgotPasswordModal, #closedRoomsAlertModal, #onlineBreakdownModal { z-index: 350; }
 
     .modal-card {
       background: linear-gradient(145deg, #0c214a, #061229);
@@ -422,16 +440,18 @@
 
     .ws-grid {
       display: grid;
-      grid-template-columns: repeat(14, minmax(24px, 34px));
-      gap: 4px;
+      width: 100%;
+      max-width: 528px;
+      grid-template-columns: repeat(14, minmax(0, 1fr));
+      gap: clamp(2px, 0.7vw, 4px);
       user-select: none;
       touch-action: none;
     }
 
     .ws-grid .cell {
       aspect-ratio: 1 / 1;
-      min-width: 24px;
-      min-height: 24px;
+      min-width: 0;
+      min-height: 0;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -439,7 +459,7 @@
       border: 1px solid rgba(148, 163, 184, 0.22);
       border-radius: 6px;
       font-weight: 900;
-      font-size: 0.86rem;
+      font-size: clamp(0.62rem, 2.5vw, 0.86rem);
       color: #f8fafc;
       cursor: pointer;
       transition: transform 0.1s ease, background-color 0.15s ease;
@@ -453,7 +473,7 @@
 
     .ws-grid .cell.found {
       color: #020817 !important;
-      font-weight: 950 !important;
+      font-weight: 900 !important;
       border-color: rgba(255, 255, 255, 0.55) !important;
       box-shadow: inset 0 0 0 1.5px rgba(2, 8, 23, 0.35);
     }
@@ -1483,9 +1503,9 @@
 <header>
   <button type="button" class="mobile-menu-toggle" id="btnMobileMenuToggle" onclick="event.stopPropagation(); toggleMobileNavDrawer();" aria-label="Abrir menu">☰</button>
 
-  <div class="brand" style="cursor:pointer;" onclick="navigateToRoute('/')">
+  <button type="button" class="brand" style="cursor:pointer; background:transparent; border:none; padding:0; color:inherit; font:inherit;" onclick="navigateToRoute('/')" aria-label="Ir para o início">
     🏆 CSI TORNEIO <span class="brand-pill">REALTIME</span>
-  </div>
+  </button>
 
   <nav class="nav-pills" id="mainNavPills" onclick="event.stopPropagation()">
     <div class="mobile-drawer-head">
@@ -1558,18 +1578,20 @@
       <h1 style="font-size:1.55rem; font-weight:900; margin-top:4px;">🔐 ENTRAR</h1>
       <p style="color:#cbd5e1; font-size:0.88rem; margin-top:4px;">Acesse sua conta</p>
 
-      <div class="form-group" style="margin-top:14px;">
-        <label>E-mail</label>
-        <input type="email" id="entrarEmailInput" placeholder="seuemail@exemplo.com">
-      </div>
-      <div class="form-group">
-        <label>Senha</label>
-        <input type="password" id="entrarSenhaInput" placeholder="Sua senha">
-      </div>
-      <div style="display:flex; justify-content:flex-end; margin-bottom:10px;">
-        <button type="button" class="inline-link-btn" id="btnForgotPasswordOpen" onclick="openForgotPasswordModal()">Esqueci minha senha</button>
-      </div>
-      <button type="button" class="btn-primary" style="width:100%;" onclick="submitEntrarPage()">ENTRAR</button>
+      <form onsubmit="event.preventDefault(); submitEntrarPage();">
+        <div class="form-group" style="margin-top:14px;">
+          <label for="entrarEmailInput">E-mail</label>
+          <input type="email" id="entrarEmailInput" placeholder="seuemail@exemplo.com" autocomplete="email">
+        </div>
+        <div class="form-group">
+          <label for="entrarSenhaInput">Senha</label>
+          <input type="password" id="entrarSenhaInput" placeholder="Sua senha" autocomplete="current-password">
+        </div>
+        <div style="display:flex; justify-content:flex-end; margin-bottom:10px;">
+          <button type="button" class="inline-link-btn" id="btnForgotPasswordOpen" onclick="openForgotPasswordModal()">Esqueci minha senha</button>
+        </div>
+        <button type="submit" class="btn-primary" style="width:100%;">ENTRAR</button>
+      </form>
 
       <div class="duo-actions-stack">
         <button type="button" class="duo-btn duo-btn-signup" onclick="navigateToRoute('/cadastro')">🪪 CADASTRE-SE</button>
@@ -1585,23 +1607,25 @@
       <h1 style="font-size:1.55rem; font-weight:900; margin-top:4px;">🪪 CADASTRE-SE</h1>
       <p style="color:#cbd5e1; font-size:0.88rem; margin-top:4px;">Crie sua conta. E-mails institucionais de professores da rede (<strong>@prof.educacao.sp.gov.br</strong> ou <strong>@professor.educacao.sp.gov.br</strong>) ativam o Portal do Professor.</p>
 
-      <div class="form-group" style="margin-top:14px;">
-        <label>Nome completo</label>
-        <input type="text" id="cadastroNomeInput" placeholder="Seu nome completo" autocomplete="name">
-      </div>
-      <div class="form-group">
-        <label>E-mail</label>
-        <input type="email" id="cadastroEmailInput" placeholder="seuemail@exemplo.com" autocomplete="email">
-      </div>
-      <div class="form-group">
-        <label>Data de nascimento</label>
-        <input type="date" id="cadastroNascimentoInput">
-      </div>
-      <div class="form-group">
-        <label>Senha (mínimo 6 caracteres)</label>
-        <input type="password" id="cadastroSenhaInput" placeholder="Crie uma senha" autocomplete="new-password">
-      </div>
-      <button type="button" class="btn-gold" style="width:100%;" onclick="submitCadastroPage()">CADASTRE-SE</button>
+      <form onsubmit="event.preventDefault(); submitCadastroPage();">
+        <div class="form-group" style="margin-top:14px;">
+          <label for="cadastroNomeInput">Nome completo</label>
+          <input type="text" id="cadastroNomeInput" placeholder="Seu nome completo" autocomplete="name">
+        </div>
+        <div class="form-group">
+          <label for="cadastroEmailInput">E-mail</label>
+          <input type="email" id="cadastroEmailInput" placeholder="seuemail@exemplo.com" autocomplete="email">
+        </div>
+        <div class="form-group">
+          <label for="cadastroNascimentoInput">Data de nascimento</label>
+          <input type="date" id="cadastroNascimentoInput">
+        </div>
+        <div class="form-group">
+          <label for="cadastroSenhaInput">Senha (mínimo 6 caracteres)</label>
+          <input type="password" id="cadastroSenhaInput" placeholder="Crie uma senha" autocomplete="new-password">
+        </div>
+        <button type="submit" class="btn-gold" style="width:100%;">CADASTRE-SE</button>
+      </form>
 
       <div id="cadastroInstitutionalNotice" class="teacher-guide-banner hidden" style="margin-top:14px;"></div>
 
@@ -1649,7 +1673,7 @@
 
         <div class="action-tile hidden" id="homeTeacherCard">
           <div>
-            <div style="font-weight:900; font-size:1.1rem; color:var(--gold);">🧑‍🏫 Portal do Professor</div>
+            <div style="font-weight:900; font-size:1.1rem; color:var(--gold);">🧑🏫 Portal do Professor</div>
             <p style="font-size:0.88rem; color:#cbd5e1; margin-top:6px;">Gerencie suas turmas e partidas com os alunos.</p>
           </div>
           <button type="button" class="btn-gold" onclick="navigateToRoute('/portal-do-professor')">Portal do Professor</button>
@@ -1732,21 +1756,21 @@
         </div>
       </div>
 
-      <div id="escolarFormBox" style="margin-top:14px;">
+      <form id="escolarFormBox" style="margin-top:14px;" onsubmit="event.preventDefault(); submitEscolarCodePage();">
         <div class="form-group">
-          <label>Seu Nome</label>
+          <label for="escolarNomeInput">Seu Nome</label>
           <input type="text" id="escolarNomeInput" placeholder="Ex: Ana">
         </div>
         <div class="form-group">
-          <label>Sua Turma</label>
+          <label for="escolarTurmaInput">Sua Turma</label>
           <input type="text" id="escolarTurmaInput" placeholder="Ex: 8º Ano B">
         </div>
         <div class="form-group">
-          <label>Código da Sala</label>
+          <label for="escolarCodigoInput">Código da Sala</label>
           <input type="text" id="escolarCodigoInput" maxlength="10" placeholder="Ex: TESTE01" style="text-transform:uppercase; letter-spacing:2px; font-weight:800;">
         </div>
-        <button type="button" class="btn-success" style="width:100%;" onclick="submitEscolarCodePage()">Entrar na sala</button>
-      </div>
+        <button type="submit" class="btn-success" style="width:100%;">Entrar na sala</button>
+      </form>
     </div>
   </section>
 
@@ -1830,17 +1854,19 @@
 
   <section id="routePortalProfessor" class="route-view hidden">
     <div id="teacherLoginCard" class="card card-teacher" style="max-width:520px; margin:0 auto;">
-      <h2>🧑‍🏫 Portal do Professor</h2>
+      <h2>🧑🏫 Portal do Professor</h2>
       <p>Acesse sua conta de professor para abrir e gerenciar suas turmas.</p>
-      <div class="form-group">
-        <label>E-mail</label>
-        <input type="email" id="teacherLoginEmail" placeholder="professor@prof.educacao.sp.gov.br">
-      </div>
-      <div class="form-group">
-        <label>Senha</label>
-        <input type="password" id="teacherLoginPassword" placeholder="Sua senha">
-      </div>
-      <button type="button" class="btn-gold" style="width:100%;" onclick="loginFromTeacherRoute()">ENTRAR</button>
+      <form onsubmit="event.preventDefault(); loginFromTeacherRoute();">
+        <div class="form-group">
+          <label for="teacherLoginEmail">E-mail</label>
+          <input type="email" id="teacherLoginEmail" placeholder="professor@prof.educacao.sp.gov.br" autocomplete="email">
+        </div>
+        <div class="form-group">
+          <label for="teacherLoginPassword">Senha</label>
+          <input type="password" id="teacherLoginPassword" placeholder="Sua senha" autocomplete="current-password">
+        </div>
+        <button type="submit" class="btn-gold" style="width:100%;">ENTRAR</button>
+      </form>
     </div>
 
     <div id="teacherGeneratorBox" class="hidden">
@@ -1903,8 +1929,8 @@
             <button type="button" class="btn-success btn-sm" id="btnConsoleOpenRoom" onclick="teacherSetRoomOpenState(true)">ABRIR SALA</button>
             <button type="button" class="btn-danger btn-sm" id="btnConsoleCloseRoom" onclick="teacherSetRoomOpenState(false)">FECHAR SALA</button>
             <button type="button" class="btn-success btn-sm" id="btnConsoleStartMatch" onclick="consoleStartMatch()">INICIAR PARTIDA</button>
-            <button type="button" class="btn-gold btn-sm" id="btnConsoleClassifyMatch" onclick="consoleClassifyAndShowPodium()">ENCERRAR PARTIDA E CLASSIFICAR</button>
-            <button type="button" class="btn-danger btn-sm" id="btnConsoleEndMatch" onclick="consoleFinishAndClassifyMatch()">ENCERRAR PARTIDA</button>
+            <button type="button" class="btn-gold btn-sm" id="btnConsoleClassifyMatch" onclick="consoleClassifyAndShowPodium()" title="Finaliza a rodada atual e exibe o pódio com os 3 ganhadores sem fechar a sala">ENCERRAR PARTIDA E CLASSIFICAR</button>
+            <button type="button" class="btn-danger btn-sm" id="btnConsoleEndMatch" onclick="consoleFinishAndClassifyMatch()" title="Encerra a partida, limpa o placar e fecha a sala para novas entradas">FECHAR E ENCERRAR SALA</button>
             <button type="button" class="btn-primary btn-sm" id="btnConsoleNewMatch" onclick="consoleNewMatch()">NOVA PARTIDA</button>
             <button type="button" class="btn-primary btn-sm" id="btnConsoleWordHint" onclick="consoleSendWordHint()">DICA DE PALAVRA</button>
             <button type="button" class="btn-success btn-sm" onclick="exportRoomCsv()">EXPORTAR CSV</button>
@@ -2205,11 +2231,11 @@
         <div class="card card-teacher">
           <h2>💬 Aviso ao abrir a sala</h2>
           <div class="form-group">
-            <label>Código da sala</label>
+            <label for="adminRoomPopupPin">Código da sala</label>
             <input type="text" id="adminRoomPopupPin" placeholder="Ex: A24H01" style="text-transform:uppercase;">
           </div>
           <div class="form-group">
-            <label>Frequência</label>
+            <label for="adminRoomPopupFreq">Frequência</label>
             <select id="adminRoomPopupFreq" style="width:100%; padding:8px; border-radius:8px; background:#0b1c3d; color:#f8fafc; border:1px solid rgba(148,163,184,0.35);">
               <option value="always">Sempre que abrir a sala</option>
               <option value="1">1 vez</option>
@@ -2218,7 +2244,7 @@
             </select>
           </div>
           <div class="form-group">
-            <label>Mensagem</label>
+            <label for="adminRoomPopupText">Mensagem</label>
             <textarea id="adminRoomPopupText" rows="3" placeholder="Escreva a mensagem..." style="width:100%; padding:10px; border-radius:8px; background:#0b1c3d; color:#f8fafc; border:1px solid rgba(148,163,184,0.35);"></textarea>
           </div>
           <button type="button" class="btn-gold" onclick="saveAdminRoomPopupMessage()">✨ Salvar aviso</button>
@@ -2227,7 +2253,7 @@
         <div class="card card-student">
           <h2>📢 Enviar notificação</h2>
           <div class="form-group">
-            <label>Destino</label>
+            <label for="adminNotifyTargetType">Destino</label>
             <select id="adminNotifyTargetType" onchange="toggleAdminNotifyTargetInput()" style="width:100%; padding:8px; border-radius:8px; background:#0b1c3d; color:#f8fafc; border:1px solid rgba(148,163,184,0.35);">
               <option value="all_teachers">Professores</option>
               <option value="all_users">Todos os usuários</option>
@@ -2235,11 +2261,11 @@
             </select>
           </div>
           <div class="form-group hidden" id="adminNotifySpecificWrap">
-            <label>E-mail</label>
+            <label for="adminNotifySpecificValue">E-mail</label>
             <input type="text" id="adminNotifySpecificValue" placeholder="usuario@exemplo.com">
           </div>
           <div class="form-group">
-            <label>Mensagem</label>
+            <label for="adminNotifyMessageText">Mensagem</label>
             <textarea id="adminNotifyMessageText" rows="3" placeholder="Digite a mensagem..." style="width:100%; padding:10px; border-radius:8px; background:#0b1c3d; color:#f8fafc; border:1px solid rgba(148,163,184,0.35);"></textarea>
           </div>
           <button type="button" class="btn-success" onclick="sendAdminBroadcastNotification()">📨 Enviar</button>
@@ -2291,8 +2317,8 @@
           <button type="button" class="btn-success btn-sm" onclick="teacherSetRoomOpenState(true)">ABRIR SALA</button>
           <button type="button" class="btn-danger btn-sm" onclick="teacherSetRoomOpenState(false)">FECHAR SALA</button>
           <button type="button" class="btn-success btn-sm" onclick="consoleStartMatch()">INICIAR PARTIDA</button>
-          <button type="button" class="btn-gold btn-sm" onclick="consoleClassifyAndShowPodium()">ENCERRAR PARTIDA E CLASSIFICAR</button>
-          <button type="button" class="btn-danger btn-sm" onclick="consoleFinishAndClassifyMatch()">ENCERRAR PARTIDA</button>
+          <button type="button" class="btn-gold btn-sm" onclick="consoleClassifyAndShowPodium()" title="Finaliza a rodada atual e exibe o pódio com os 3 ganhadores sem fechar a sala">ENCERRAR PARTIDA E CLASSIFICAR</button>
+          <button type="button" class="btn-danger btn-sm" onclick="consoleFinishAndClassifyMatch()" title="Encerra a partida, limpa o placar e fecha a sala para novas entradas">FECHAR E ENCERRAR SALA</button>
           <button type="button" class="btn-primary btn-sm" onclick="consoleNewMatch()">NOVA PARTIDA</button>
           <button type="button" class="btn-primary btn-sm" onclick="consoleSendWordHint()">DICA DE PALAVRA</button>
           <button type="button" class="btn-ghost btn-sm" onclick="exportRoomCsv()">EXPORTAR CSV</button>
@@ -2330,7 +2356,7 @@
 
 </div>
 
-<div id="podiumClassificationModal" class="modal-backdrop hidden">
+<div id="podiumClassificationModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
   <div class="modal-card">
     <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
       <span style="background:rgba(250,204,21,0.2); color:#fde047; border:1px solid rgba(250,204,21,0.5); font-size:0.75rem; font-weight:900; padding:4px 10px; border-radius:999px;">🏆 CLASSIFICAÇÃO FINAL</span>
@@ -2343,7 +2369,7 @@
   </div>
 </div>
 
-<div id="forgotPasswordModal" class="modal-backdrop hidden">
+<div id="forgotPasswordModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
   <div class="modal-card">
     <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:8px;">
       <span style="color:var(--gold); font-size:0.78rem; font-weight:900; letter-spacing:0.6px;">🔑 RECUPERAR SENHA</span>
@@ -2355,15 +2381,15 @@
     </p>
 
     <div class="form-group">
-      <label>E-mail cadastrado</label>
+      <label for="resetEmailField">E-mail cadastrado</label>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
-        <input type="email" id="resetEmailField" placeholder="seuemail@exemplo.com" style="flex:1; min-width:190px;">
+        <input type="email" id="resetEmailField" placeholder="seuemail@exemplo.com" autocomplete="email" style="flex:1; min-width:190px;">
         <button type="button" class="btn-gold btn-sm" id="btnSendResetCode" onclick="sendRecoveryCodeToEmail()">Enviar código</button>
       </div>
     </div>
 
     <div class="form-group">
-      <label>Código recebido por e-mail (opcional se clicou no link)</label>
+      <label for="resetOtpCodeField">Código recebido por e-mail (opcional se clicou no link)</label>
       <div style="display:flex; gap:8px; flex-wrap:wrap;">
         <input type="text" id="resetOtpCodeField" placeholder="Ex: 123456" style="flex:1; min-width:150px; letter-spacing:2px; font-weight:800;">
         <button type="button" class="btn-primary btn-sm" id="btnVerifyResetCode" onclick="verifyRecoveryOtpCode()">Validar código</button>
@@ -2371,26 +2397,28 @@
     </div>
 
     <div id="resetNewPasswordBox" class="hidden" style="margin-top:12px; padding-top:12px; border-top:1px solid rgba(148,163,184,0.22);">
-      <div class="form-group">
-        <label>Nova senha (mínimo 6 caracteres)</label>
-        <input type="password" id="resetNewPasswordInput" placeholder="Digite a nova senha">
-      </div>
-      <div class="form-group">
-        <label>Confirmar nova senha</label>
-        <input type="password" id="resetConfirmPasswordInput" placeholder="Repita a nova senha">
-      </div>
-      <button type="button" class="btn-success" style="width:100%;" id="btnConfirmNewPassword" onclick="confirmNewPasswordReset()">Salvar nova senha</button>
+      <form onsubmit="event.preventDefault(); confirmNewPasswordReset();">
+        <div class="form-group">
+          <label for="resetNewPasswordInput">Nova senha (mínimo 6 caracteres)</label>
+          <input type="password" id="resetNewPasswordInput" placeholder="Digite a nova senha" autocomplete="new-password">
+        </div>
+        <div class="form-group">
+          <label for="resetConfirmPasswordInput">Confirmar nova senha</label>
+          <input type="password" id="resetConfirmPasswordInput" placeholder="Repita a nova senha" autocomplete="new-password">
+        </div>
+        <button type="submit" class="btn-success" style="width:100%;" id="btnConfirmNewPassword">Salvar nova senha</button>
+      </form>
     </div>
 
     <div id="resetFlowStatusMsg" style="margin-top:10px; font-size:0.83rem; color:#7dd3fc;"></div>
   </div>
 </div>
 
-<div id="orientationReviewModal" class="modal-backdrop hidden">
+<div id="orientationReviewModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
   <div class="orientation-modal-card">
     <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
       <span style="background:rgba(250,204,21,0.18); color:#fde047; border:1px solid rgba(250,204,21,0.55); font-size:0.76rem; font-weight:900; padding:4px 10px; border-radius:999px;">📘 ORIENTAÇÃO E REVISÃO</span>
-      <button type="button" class="btn-ghost btn-xs" onclick="closeOrientationReviewModal()">✕ Sair da orientação</button>
+      <button type="button" class="btn-ghost btn-xs" onclick="closeOrientationReviewModal()" title="Minimiza a janela; a recomposição continua ativa até concluir a revisão">✕ Minimizar</button>
     </div>
 
     <h2 style="margin:0 0 6px 0; font-size:1.4rem; font-weight:900; color:#facc15;">VOCÊ ERROU! Vamos a uma breve revisão?</h2>
@@ -2410,7 +2438,7 @@
   </div>
 </div>
 
-<div id="recompositionChoiceModal" class="modal-backdrop hidden">
+<div id="recompositionChoiceModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
   <div class="recomp-choice-card">
     <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
       <span style="color:#facc15; font-size:0.8rem; font-weight:900; letter-spacing:0.6px;">🛠️ RECOMPOSIÇÃO</span>
@@ -2431,7 +2459,7 @@
   </div>
 </div>
 
-<div id="eliminatedPlayerModal" class="modal-backdrop hidden">
+<div id="eliminatedPlayerModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
   <div class="eliminated-modal-card">
     <div class="eliminated-icon-circle">👁️</div>
     <h2 style="margin:0 0 8px 0; font-size:1.6rem; font-weight:900; color:#e2e8f0;">Você foi eliminado da partida</h2>
@@ -2443,7 +2471,7 @@
   </div>
 </div>
 
-<div id="matchFocusModeOverlay" class="focus-mode-overlay hidden">
+<div id="matchFocusModeOverlay" class="focus-mode-overlay hidden" role="dialog" aria-modal="true">
   <div class="focus-mode-topbar">
     <div>
       <strong style="color:var(--gold); font-size:1.05rem;">🎯 MODO FOCO</strong>
@@ -2467,7 +2495,7 @@
   </div>
 </div>
 
-<div id="closedRoomsAlertModal" class="modal-backdrop hidden">
+<div id="closedRoomsAlertModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
   <div class="beautiful-popup-card">
     <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
       <span style="background:rgba(250,204,21,0.2); color:#fde047; border:1px solid rgba(250,204,21,0.5); font-size:0.75rem; font-weight:900; padding:4px 10px; border-radius:999px;">💡 SALAS FECHADAS</span>
@@ -2479,7 +2507,7 @@
   </div>
 </div>
 
-<div id="beautifulPopupModal" class="modal-backdrop hidden">
+<div id="beautifulPopupModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
   <div class="beautiful-popup-card">
     <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
       <span id="beautifulPopupBadge" style="background:linear-gradient(135deg,#38bdf8,#a855f7); color:#020817; font-size:0.75rem; font-weight:900; padding:4px 10px; border-radius:999px;">✨ AVISO</span>
@@ -2491,7 +2519,7 @@
   </div>
 </div>
 
-<div id="onlineBreakdownModal" class="modal-backdrop hidden">
+<div id="onlineBreakdownModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
   <div class="beautiful-popup-card">
     <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
       <span style="background:rgba(56,189,248,0.2); color:#7dd3fc; border:1px solid rgba(56,189,248,0.45); font-size:0.75rem; font-weight:900; padding:4px 10px; border-radius:999px;">👥 ONLINE</span>
@@ -2508,7 +2536,7 @@
   </div>
 </div>
 
-<div id="grammarQuizModal" class="modal-backdrop hidden">
+<div id="grammarQuizModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
   <div class="modal-card">
     <div style="font-size:0.8rem; color:var(--gold); font-weight:800;">⚡ PALAVRA ENCONTRADA</div>
     <h2 style="margin:6px 0 10px 0;">"<span id="quizWordLabel" style="color:var(--accent);"></span>"</h2>
@@ -2519,7 +2547,7 @@
   </div>
 </div>
 
-<div id="twoMinMathModal" class="modal-backdrop hidden">
+<div id="twoMinMathModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
   <div class="modal-card math-lock">
     <div style="display:flex; justify-content:space-between; align-items:center;">
       <span style="font-size:0.8rem; color:#d8b4fe; font-weight:800;">🔒 DESAFIO MATEMÁTICO</span>
@@ -2531,39 +2559,6 @@
   </div>
 </div>
 
-<script>
-  window.handleNavGroupClick = function(route, submenuId) {
-    if (window.innerWidth <= 860 && submenuId) {
-      const sub = document.getElementById(submenuId);
-      if (sub) {
-        const wasOpen = sub.classList.contains("open");
-        document.querySelectorAll(".mobile-submenu-list").forEach(el => el.classList.remove("open"));
-        if (!wasOpen) {
-          sub.classList.add("open");
-          return;
-        }
-      }
-    }
-    if (typeof window.navigateToRoute === "function") {
-      window.navigateToRoute(route);
-    }
-  };
-
-  if (typeof window.toggleMobileNavDrawer !== "function") {
-    window.toggleMobileNavDrawer = function(forceClose) {
-      const nav = document.getElementById("mainNavPills");
-      const backdrop = document.getElementById("mobileNavBackdrop");
-      if (!nav) return;
-      if (forceClose) {
-        nav.classList.remove("mobile-open");
-        if (backdrop) backdrop.classList.remove("open");
-      } else {
-        const open = nav.classList.toggle("mobile-open");
-        if (backdrop) backdrop.classList.toggle("open", open);
-      }
-    };
-  }
-</script>
-<script src="/app.js?v=60"></script>
+<script src="/app.js?v=61"></script>
 </body>
 </html>
