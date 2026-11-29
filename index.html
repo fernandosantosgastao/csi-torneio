@@ -1621,7 +1621,19 @@
         </div>
         <div class="form-group">
           <label for="cadastroEmailInput">E-mail</label>
-          <input type="email" id="cadastroEmailInput" placeholder="seuemail@exemplo.com" autocomplete="email">
+          <input type="email" id="cadastroEmailInput" placeholder="seuemail@exemplo.com" autocomplete="email" oninput="onCadastroEmailInputChange()" onchange="onCadastroEmailInputChange()">
+        </div>
+        <div class="form-group hidden" id="cadastroTeacherSchoolBox">
+          <label for="cadastroSchoolSelect">🏫 Escola de atuação (obrigatório para e-mail institucional)</label>
+          <select id="cadastroSchoolSelect" onchange="onCadastroSchoolSelectChange()">
+            <option value="">Selecione sua escola na lista...</option>
+            <option value="__NOT_FOUND__">❓ Não encontrei minha escola</option>
+          </select>
+          <div id="cadastroCustomSchoolBox" class="hidden" style="margin-top:10px;">
+            <label for="cadastroCustomSchoolNameInput">Nome da sua escola (será registrada como Escola não cadastrada)</label>
+            <input type="text" id="cadastroCustomSchoolNameInput" placeholder="Ex: E.E. Prof. João da Silva">
+            <div style="font-size:0.78rem; color:#fde047; margin-top:4px;">⚠️ Sua conta será vinculada a esta escola com status <strong>Escola não cadastrada</strong> até a validação pelo painel.</div>
+          </div>
         </div>
         <div class="form-group">
           <label for="cadastroNascimentoInput">Data de nascimento</label>
@@ -1883,6 +1895,7 @@
           <div>
             <h2 style="margin-bottom:4px;">⚡ Minhas Salas</h2>
             <p style="margin-bottom:0;">Professor: <strong id="teacherActiveName" style="color:var(--gold);">---</strong></p>
+            <p id="teacherSchoolBadgeLine" style="margin:4px 0 0 0; font-size:0.84rem; color:#7dd3fc;"></p>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button type="button" class="btn-gold btn-sm" id="btnOpenTeacherSchoolRequest" onclick="openSchoolRequestModal()">🏫 Cadastrar minha escola</button>
@@ -1915,6 +1928,46 @@
             </thead>
             <tbody id="teacherOwnRoomsBody">
               <tr><td colspan="5" style="text-align:center; color:var(--text-muted);">Carregando salas...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card card-teacher" style="margin-bottom:18px;">
+        <h2>🗑️ Lixeira — Salas Excluídas</h2>
+        <p style="font-size:0.84rem; color:var(--text-muted); margin-top:2px;">Salas movidas para a lixeira não aparecem em Minhas Salas e podem ser restauradas.</p>
+        <div style="margin-top:10px; overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>CÓDIGO</th>
+                <th>TURMA / SALA</th>
+                <th>DATA</th>
+                <th>AÇÕES</th>
+              </tr>
+            </thead>
+            <tbody id="teacherSoftTrashBody">
+              <tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Nenhuma sala excluída na lixeira.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card card-teacher" style="margin-bottom:18px; border-color:rgba(244,63,94,0.45);">
+        <h2>⛔ Lixeira — Salas Excluídas Definitivamente</h2>
+        <p style="font-size:0.84rem; color:#fda4af; margin-top:2px;">Salas excluídas definitivamente não podem ser restauradas pelo professor — contate o suporte.</p>
+        <div style="margin-top:10px; overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>CÓDIGO</th>
+                <th>TURMA / SALA</th>
+                <th>STATUS</th>
+                <th>AÇÕES</th>
+              </tr>
+            </thead>
+            <tbody id="teacherPermTrashBody">
+              <tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Nenhuma sala excluída definitivamente.</td></tr>
             </tbody>
           </table>
         </div>
@@ -2423,7 +2476,8 @@
 
     <div id="adminPageTrash" class="admin-subpage hidden">
       <div class="card card-teacher">
-        <h2>🗑️ Lixeira</h2>
+        <h2>🗑️ Lixeira — Salas Excluídas</h2>
+        <p style="font-size:0.84rem; color:var(--text-muted); margin-top:2px;">Salas movidas para a lixeira podem ser restauradas ou enviadas para exclusão definitiva.</p>
         <div style="overflow-x:auto;">
           <table>
             <thead>
@@ -2435,7 +2489,27 @@
               </tr>
             </thead>
             <tbody id="ctrlTrashRoomsBody">
-              <tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Nenhuma sala na lixeira.</td></tr>
+              <tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Nenhuma sala excluída na lixeira.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card card-teacher" style="margin-top:18px; border-color:rgba(244,63,94,0.45);">
+        <h2>⛔ Lixeira — Salas Excluídas Definitivamente</h2>
+        <p style="font-size:0.84rem; color:#fda4af; margin-top:2px;">Salas removidas permanentemente não aparecem no menu Salas.</p>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>CÓDIGO</th>
+                <th>SALA</th>
+                <th>DATA</th>
+                <th>STATUS / AÇÕES</th>
+              </tr>
+            </thead>
+            <tbody id="ctrlPermTrashRoomsBody">
+              <tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Nenhuma sala excluída definitivamente.</td></tr>
             </tbody>
           </table>
         </div>
@@ -2836,6 +2910,6 @@
     }
   })();
 </script>
-<script src="/app.js?v=64"></script>
+<script src="/app.js?v=65"></script>
 </body>
 </html>
