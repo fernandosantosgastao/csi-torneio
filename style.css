@@ -47,7 +47,7 @@ body {
   -webkit-overflow-scrolling: touch;
 }
 
-body.pseudo-fullscreen {
+body.pseudo-fullscreen-active {
   position: relative !important;
   inset: auto !important;
   z-index: 9999;
@@ -785,7 +785,7 @@ body.focus-wordsearch-mode .cell {
   align-items: center;
   justify-content: center;
   padding: 16px;
-  z-index: 2147483647 !important;
+  z-index: 300;
 }
 
 .modal-card {
@@ -953,15 +953,12 @@ body.focus-wordsearch-mode .cell {
 }
 
 .toast {
-  position: fixed;
-  bottom: 20px;
-  right: 20px;
+  position: relative;
   background: var(--bg-panel);
   border: 1px solid rgba(56, 189, 248, 0.4);
   border-left: 5px solid var(--accent);
   color: #fff;
   padding: 12px 18px;
   border-radius: 10px;
-  z-index: 2147483647;
   font-weight: 700;
 }

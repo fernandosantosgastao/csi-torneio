@@ -1883,7 +1883,7 @@ async function submitEscolarCodePage() {
   if (!nick) return toast("Digite seu nome.");
   if (!/^[A-Z0-9]{4,10}$/.test(pin)) return toast("Digite o código da sala escolar.");
 
-  const roomRow = await fetchLatestRoomSnapshot(pin).catch(() => null);
+  const roomRow = ensureRoomRowHasGrid(await fetchLatestRoomSnapshot(pin).catch(() => null));
   if (!roomRow || !roomRow.state?.grid) return toast(`Sala ${pin} não encontrada.`);
   const pKey = makePlayerKey(nick, cls);
   const check = canPlayerEnterRoom(roomRow, pKey);
@@ -4420,6 +4420,31 @@ function isRoomTimedOutByTeacherInactivity(roomRow) {
   return !!(lastActive && (Date.now() - lastActive) >= TEACHER_IDLE_LOCK_MS);
 }
 
+function ensureRoomRowHasGrid(roomRow) {
+  if (!roomRow || !roomRow.state) return roomRow;
+  const st = roomRow.state;
+  if (Array.isArray(st.grid) && st.grid.length === GRID_SIZE) {
+    if (!Number.isFinite(Number(st.mathCycleStartMs)) || Number(st.mathCycleStartMs) <= 0) {
+      st.mathCycleStartMs = Date.now();
+    }
+    return roomRow;
+  }
+  const cleanPin = String(roomRow.pin || st.pin || "SALA").trim().toUpperCase();
+  const storyIdx = Number.isInteger(st.storyIdx) && st.storyIdx >= 0 ? (st.storyIdx % STORIES.length) : 0;
+  const story = STORIES[storyIdx] || STORIES[0];
+  const built = buildWordSearchMatrix(`server_${cleanPin}_${storyIdx}`, story.words);
+  st.storyIdx = storyIdx;
+  st.grid = built.grid;
+  st.wordPlacements = built.placements;
+  if (!st.claimedWords || typeof st.claimedWords !== "object") st.claimedWords = {};
+  if (!st.players || typeof st.players !== "object") st.players = {};
+  if (!st.removedPlayers || typeof st.removedPlayers !== "object") st.removedPlayers = {};
+  if (!Number.isFinite(Number(st.mathCycleStartMs)) || Number(st.mathCycleStartMs) <= 0) {
+    st.mathCycleStartMs = Date.now();
+  }
+  return roomRow;
+}
+
 function canPlayerEnterRoom(roomRow, pKey) {
   const st = roomRow?.state || {};
   if (roomRow?.admin_deleted || st.adminDeleted || roomRow?.deleted_at) return { allowed: false, msg: "Sala indisponível." };
@@ -4541,7 +4566,7 @@ async function openRoomBySlugRoute(pin, slugRoute, routeKind = "") {
     return navigateToRoute(is24hRoute ? "/salas/online-24h" : "/salas/salas-escolares", true);
   }
 
-  const roomRow = await fetchLatestRoomSnapshot(cleanPin).catch(() => null);
+  const roomRow = ensureRoomRowHasGrid(await fetchLatestRoomSnapshot(cleanPin).catch(() => null));
   if (!roomRow || !roomRow.state?.grid) {
     return navigateToRoute(is24hRoute ? "/salas/online-24h" : "/salas/salas-escolares", true);
   }
@@ -4643,7 +4668,7 @@ async function enterRoom24h(pin, label, storyIdx = 0) {
   const cls = String(document.getElementById("playerClass24h")?.value || "Geral").trim() || "Geral";
   if (!nick) return toast("Digite seu nome para jogar.");
 
-  const roomRow = await fetchLatestRoomSnapshot(cleanPin).catch(() => null);
+  const roomRow = ensureRoomRowHasGrid(await fetchLatestRoomSnapshot(cleanPin).catch(() => null));
   if (!roomRow || !roomRow.state?.grid) return toast("Sala não encontrada.");
   const check = canPlayerEnterRoom(roomRow, makePlayerKey(nick, cls));
   if (!check.allowed) return toast(check.msg);
@@ -4659,7 +4684,7 @@ async function restoreMatchIfSavedAfterReload() {
     if (!raw) return;
     const saved = JSON.parse(raw);
     if (!saved?.pin || !saved?.nick) return;
-    const row = await fetchLatestRoomSnapshot(saved.pin);
+    const row = ensureRoomRowHasGrid(await fetchLatestRoomSnapshot(saved.pin));
     if (!row || !row.state?.grid) { clearSavedMatchContext(); return; }
     const pKey = makePlayerKey(saved.nick, saved.cls || "Geral");
     const check = canPlayerEnterRoom(row, pKey);
@@ -6592,7 +6617,13 @@ async function saveEditedMemberProfile() {
   });
 
   if (!rpcRes?.ok) {
-    toast(rpcRes?.msg || "Falha ao atualizar os dados do membro.");
+    const reasonMap = {
+      forbidden: "Sem permissão para alterar este cadastro.",
+      missing_user_id: "ID do membro ausente.",
+      member_not_found: "Membro não encontrado no banco de dados.",
+      invalid_role: "Perfil/cargo inválido."
+    };
+    toast(reasonMap[rpcRes?.reason] || rpcRes?.msg || "Falha ao atualizar os dados do membro.");
     return;
   }
 

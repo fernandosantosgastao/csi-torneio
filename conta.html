@@ -312,7 +312,23 @@
       statusBox: document.getElementById("statusBox"),
     };
 
+    const MAIN_APP_AUTH_KEY = "csi_teacher_auth";
     let isRecoveryMode = false;
+
+    function syncSessionWithMainApp(session) {
+      try {
+        if (session?.access_token && session?.user) {
+          localStorage.setItem(MAIN_APP_AUTH_KEY, JSON.stringify({
+            access_token: session.access_token,
+            refresh_token: session.refresh_token || "",
+            expires_at: session.expires_at || 0,
+            user: session.user
+          }));
+        } else {
+          localStorage.removeItem(MAIN_APP_AUTH_KEY);
+        }
+      } catch (e) {}
+    }
 
     function showMessage(text, type = "info") {
       ui.statusBox.textContent = text;
@@ -333,6 +349,7 @@
     }
 
     function updateScreen(session) {
+      syncSessionWithMainApp(session);
       const loggedIn = Boolean(session?.user);
 
       if (isRecoveryMode) {

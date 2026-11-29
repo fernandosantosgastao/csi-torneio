@@ -3,14 +3,14 @@
 // Salve este arquivo na raiz pública (mesma pasta de index.html e app.js).
 // =============================================================================
 
-const CACHE_VERSION = "csi-torneio-offline-v66";
+const CACHE_VERSION = "csi-torneio-offline-v67";
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
 const CORE_ASSETS = [
   "/",
   "/index.html",
-  "/app.js?v=66",
+  "/app.js?v=67",
   "/app.js",
   "/style.css",
   "/manifest.json"
@@ -162,17 +162,33 @@ async function matchCachedAsset(request) {
 }
 
 async function handleNavigationRequest(request) {
+  let pathname = "/";
+  try {
+    pathname = new URL(request.url).pathname || "/";
+  } catch (e) {}
+
+  const isStandaloneContaPage = pathname === "/conta.html" || pathname === "/conta";
+
   try {
     const networkRes = await fetchWithTimeout(request, 4500);
     if (networkRes && networkRes.ok) {
-      const shellCache = await caches.open(SHELL_CACHE);
-      shellCache.put("/index.html", networkRes.clone()).catch(() => {});
+      if (isStandaloneContaPage) {
+        const runtimeCache = await caches.open(RUNTIME_CACHE);
+        runtimeCache.put("/conta.html", networkRes.clone()).catch(() => {});
+      } else {
+        const shellCache = await caches.open(SHELL_CACHE);
+        shellCache.put("/index.html", networkRes.clone()).catch(() => {});
+      }
       return networkRes;
     }
-    const cachedOnBadStatus = (await caches.match("/index.html")) || (await caches.match("/"));
+    const cachedOnBadStatus = isStandaloneContaPage
+      ? await caches.match("/conta.html")
+      : ((await caches.match("/index.html")) || (await caches.match("/")));
     return cachedOnBadStatus || networkRes;
   } catch (e) {
-    const cachedHtml = (await caches.match("/index.html")) || (await caches.match("/"));
+    const cachedHtml = isStandaloneContaPage
+      ? await caches.match("/conta.html")
+      : ((await caches.match("/index.html")) || (await caches.match("/")));
     if (cachedHtml) return cachedHtml;
     return new Response(OFFLINE_FALLBACK_HTML, {
       status: 200,
