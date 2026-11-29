@@ -112,6 +112,12 @@
       flex: 1 1 auto;
     }
 
+    .nav-group-item {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+    }
+
     .nav-pill-btn {
       background: transparent;
       border: none;
@@ -125,6 +131,10 @@
       text-transform: uppercase;
       cursor: pointer;
       transition: color 0.15s ease, border-color 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
     }
 
     .nav-pill-btn:hover {
@@ -143,6 +153,28 @@
     .nav-pill-btn.admin-pill.active {
       color: #facc15;
       border-bottom-color: #facc15;
+    }
+
+    .mobile-submenu-list {
+      display: none;
+    }
+
+    .mobile-submenu-btn {
+      background: rgba(2, 8, 23, 0.55);
+      border: none;
+      border-bottom: 1px solid rgba(148, 163, 184, 0.08);
+      color: #cbd5e1;
+      text-align: left;
+      padding: 11px 18px 11px 32px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      width: 100%;
+    }
+
+    .mobile-submenu-btn:hover {
+      color: #facc15;
+      background: rgba(56, 189, 248, 0.12);
     }
 
     .mobile-drawer-head {
@@ -559,7 +591,7 @@
         position: fixed;
         top: 0;
         left: 0;
-        width: min(86vw, 320px);
+        width: min(88vw, 330px);
         height: 100vh;
         height: 100dvh;
         flex-direction: column;
@@ -591,8 +623,8 @@
 
       .nav-pill-btn {
         text-align: left;
-        padding: 15px 18px;
-        font-size: 0.88rem;
+        padding: 14px 18px;
+        font-size: 0.86rem;
         letter-spacing: 0.8px;
         border-bottom: 1px solid rgba(148, 163, 184, 0.12);
         width: 100%;
@@ -602,6 +634,11 @@
         background: #f43f5e;
         color: #ffffff;
         border-bottom-color: #f43f5e;
+      }
+
+      .mobile-submenu-list.open {
+        display: flex;
+        flex-direction: column;
       }
     }
 
@@ -1042,11 +1079,46 @@
       </div>
       <button type="button" class="mobile-drawer-close" onclick="event.stopPropagation(); toggleMobileNavDrawer(true);" aria-label="Fechar menu">✕</button>
     </div>
-    <button type="button" class="nav-pill-btn active" id="navLoginBtn" onclick="navigateToRoute('/login')">Login</button>
-    <button type="button" class="nav-pill-btn" id="navHomeBtn" onclick="navigateToRoute('/')">Home</button>
-    <button type="button" class="nav-pill-btn" id="navSalas24hBtn" onclick="navigateToRoute('/salas-online')">Salas 24h</button>
-    <button type="button" class="nav-pill-btn" id="navCreateClassBtn" onclick="navigateToRoute('/gerador-de-salas')">Portal do Professor</button>
-    <button type="button" class="nav-pill-btn admin-pill hidden" id="navControlPanelBtn" onclick="navigateToRoute('/painel-de-controle')">🛡️ Painel de Controle</button>
+
+    <div class="nav-group-item">
+      <button type="button" class="nav-pill-btn active" id="navLoginBtn" onclick="navigateToRoute('/login')">Login</button>
+    </div>
+
+    <div class="nav-group-item">
+      <button type="button" class="nav-pill-btn" id="navHomeBtn" onclick="navigateToRoute('/')">Home</button>
+    </div>
+
+    <div class="nav-group-item" id="navGroupSalas24h">
+      <button type="button" class="nav-pill-btn" id="navSalas24hBtn" onclick="handleNavGroupClick('/salas-online', 'subSalas24h')">Salas 24h ▾</button>
+      <div class="mobile-submenu-list" id="subSalas24h">
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/salas-online')">🌐 Lobby Salas 24h</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/salas-online/a24h01-arena-24h-alfa')">• Arena 24h • Alfa (A24H01)</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/salas-online/b24h02-arena-24h-beta')">• Arena 24h • Beta (B24H02)</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/salas-online/c24h03-arena-24h-gama')">• Arena 24h • Gama (C24H03)</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/salas-online/d24h04-arena-24h-delta')">• Arena 24h • Delta (D24H04)</button>
+      </div>
+    </div>
+
+    <div class="nav-group-item" id="navGroupTeacher">
+      <button type="button" class="nav-pill-btn" id="navCreateClassBtn" onclick="handleNavGroupClick('/gerador-de-salas', 'subTeacher')">Portal do Professor ▾</button>
+      <div class="mobile-submenu-list" id="subTeacher">
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/gerador-de-salas')">⚡ Minhas Salas &amp; Gerador</button>
+      </div>
+    </div>
+
+    <div class="nav-group-item hidden" id="navGroupAdmin">
+      <button type="button" class="nav-pill-btn admin-pill" id="navControlPanelBtn" onclick="handleNavGroupClick('/painel-de-controle', 'subAdmin')">🛡️ Painel de Controle ▾</button>
+      <div class="mobile-submenu-list" id="subAdmin">
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle')">🏫 Salas</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/salas/a24h01')">• Sala A24H01</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/escolas/professores/salas')">🧑‍🏫 Escolas / Professores / Salas</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/usuários')">👥 Usuários, Mods &amp; Senhas</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/servidores')">🖥️ Servidores &amp; Diagnóstico</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/mensagens')">📩 Mensagens &amp; Notificações</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/historico')">🕒 Histórico</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/lixeira')">🗑️ Lixeira</button>
+      </div>
+    </div>
   </nav>
 
   <div class="header-actions">
@@ -1857,6 +1929,25 @@
 </div>
 
 <script>
+  window.handleNavGroupClick = function(route, submenuId) {
+    if (window.innerWidth <= 860 && submenuId) {
+      var sub = document.getElementById(submenuId);
+      if (sub) {
+        var wasOpen = sub.classList.contains("open");
+        document.querySelectorAll(".mobile-submenu-list").forEach(function(el) {
+          el.classList.remove("open");
+        });
+        if (!wasOpen) {
+          sub.classList.add("open");
+          return;
+        }
+      }
+    }
+    if (typeof window.navigateToRoute === "function") {
+      window.navigateToRoute(route);
+    }
+  };
+
   if (typeof window.toggleMobileNavDrawer !== "function") {
     window.toggleMobileNavDrawer = function(forceClose) {
       var nav = document.getElementById("mainNavPills");
@@ -1878,6 +1969,16 @@
         const parsed = raw ? JSON.parse(raw) : null;
         const labelEl = document.getElementById("mobileDrawerUserLabel");
         const avatarEl = document.getElementById("mobileDrawerAvatar");
+        const adminGroup = document.getElementById("navGroupAdmin");
+        const teacherGroup = document.getElementById("navGroupTeacher");
+        const role = String(parsed?.user?.user_metadata?.role || "").toLowerCase();
+        const isLogged = !!(parsed && parsed.access_token);
+        if (adminGroup) {
+          adminGroup.classList.toggle("hidden", !(isLogged && (role === "admin" || role === "moderator")));
+        }
+        if (teacherGroup) {
+          teacherGroup.classList.toggle("hidden", !isLogged);
+        }
         if (!labelEl || !avatarEl) return;
         const displayName = parsed?.user?.user_metadata?.full_name || parsed?.user?.email || "ENTRAR";
         labelEl.textContent = displayName;
@@ -1888,6 +1989,6 @@
     window.addEventListener("storage", updateDrawerUser);
   })();
 </script>
-<script src="/app.js?v=44"></script>
+<script src="/app.js?v=45"></script>
 </body>
 </html>
