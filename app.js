@@ -197,7 +197,7 @@ function getRoomPopupsMap() {
   }
 }
 
-function saveRoomPopupMessage() {
+function saveAdminRoomPopupMessage() {
   const pin = String(document.getElementById("adminRoomPopupPin")?.value || "").trim().toUpperCase();
   const freq = String(document.getElementById("adminRoomPopupFreq")?.value || "always");
   const message = String(document.getElementById("adminRoomPopupText")?.value || "").trim();
@@ -424,7 +424,7 @@ async function navigateAdminSubRoute(targetSubPath) {
 }
 
 /* ============================================================================
-   AUDITORIA E SAÚDE DO SISTEMA
+   BOT DE AUDITORIA E TESTE COMPLETO DO SITE
    ============================================================================ */
 function addUniqueFinding(targetList, finding) {
   const exists = targetList.some(
@@ -484,23 +484,26 @@ function updateSystemHealthIndicator(level, customLabel = "") {
   renderDiagnosticsBox();
 }
 
-function auditClientSecurityAndDom() {
+async function runFullSiteAuditBot() {
   const findings = [];
 
+  // 1. Interface e elementos críticos
   const requiredDomIds = [
     "routeLoginGate", "routeHome", "routeSalasOnline", "routeCreateClass",
-    "routeControlPanel", "activeArenaSection", "arenaWsGrid", "grammarQuizModal", "twoMinMathModal"
+    "routeControlPanel", "activeArenaSection", "arenaWsGrid", "grammarQuizModal",
+    "twoMinMathModal", "beautifulPopupModal", "onlineBreakdownModal"
   ];
   const missingDom = requiredDomIds.filter(id => !document.getElementById(id));
   if (missingDom.length) {
     addUniqueFinding(findings, {
-      severity: "ERRO / BUG",
-      area: "Funcionamento / DOM",
-      title: `Elementos ausentes no HTML: ${missingDom.join(", ")}`,
-      explanation: "Sem esses elementos no index.html, telas, modais ou o tabuleiro 14x14 podem não abrir ou quebrar."
+      severity: "BUG / INTERFACE",
+      area: "HTML / DOM",
+      title: `Elementos ausentes na página: ${missingDom.join(", ")}`,
+      explanation: "Componentes essenciais não foram encontrados no DOM, o que pode impedir telas ou modais de abrir."
     });
   }
 
+  // 2. Sessão e token
   if (authSession?.access_token) {
     try {
       const payloadPart = authSession.access_token.split(".")[1];
@@ -509,50 +512,24 @@ function auditClientSecurityAndDom() {
         if (decoded?.exp && Date.now() >= decoded.exp * 1000) {
           addUniqueFinding(findings, {
             severity: "SEGURANÇA / SESSÃO",
-            area: "Token Expirado",
-            title: "Token de autenticação expirado na sessão atual",
-            explanation: "Operações autenticadas podem falhar com HTTP 401 até renovar ou fazer login novamente."
+            area: "Autenticação",
+            title: "Token JWT expirado no armazenamento local",
+            explanation: "Chamadas PATCH/DELETE autenticadas podem falhar com HTTP 401 se o token não renovar."
           });
         }
       }
     } catch (e) {}
-  }
-
-  if (activeRoomPin && activeRoomState && !isOfflineBotMode) {
-    if (!Array.isArray(activeRoomState.grid) || activeRoomState.grid.length !== GRID_SIZE) {
-      addUniqueFinding(findings, {
-        severity: "BUG / ESTADO",
-        area: "Grade do Jogo",
-        title: `Grade inválida ou ausente na sala ${activeRoomPin}`,
-        explanation: "A grade da sala não possui 14 linhas; o tabuleiro pode falhar ao renderizar ou validar palavras."
-      });
-    }
-    if (typeof activeRoomState.mathCycleStartMs !== "number" || activeRoomState.mathCycleStartMs <= 0) {
-      addUniqueFinding(findings, {
-        severity: "BUG / CRONÔMETRO",
-        area: "Sincronização de Tempo",
-        title: `Cronômetro compartilhado sem mathCycleStartMs válido na sala ${activeRoomPin}`,
-        explanation: "Sem o marco de início persistido na sala, o tempo da questão de matemática pode divergir entre aparelhos."
-      });
-    }
-  }
-
-  if (!window.supabase?.createClient) {
+  } else {
     addUniqueFinding(findings, {
-      severity: "ERRO / REALTIME",
-      area: "Comunicação em Tempo Real",
-      title: "SDK Supabase Realtime não carregado",
-      explanation: "Eventos da sala não chegarão via WebSocket instantâneo; a tela dependerá de buscas HTTP."
+      severity: "ALERTA / PERMISSÃO",
+      area: "Sessão",
+      title: "Nenhuma sessão autenticada ativa durante a varredura",
+      explanation: "Sem token de usuário autenticado, operações restritas por RLS no banco (como alterar cargos ou abrir/fechar salas de professor) podem falhar."
     });
   }
 
-  return findings;
-}
-
-async function auditSupabaseEndpointsAndDataLeakage() {
-  const findings = [];
+  // 3. Teste de conectividade, latência e tabelas/endpoints do Supabase
   const t0 = performance.now();
-
   try {
     const cfgRes = await fetch(`${SUPABASE_URL}/rest/v1/platform_config?id=eq.global&select=bot_test_enabled`, {
       cache: "no-store",
@@ -560,11 +537,12 @@ async function auditSupabaseEndpointsAndDataLeakage() {
     });
     lastMeasuredLatencyMs = Math.round(performance.now() - t0);
     if (!cfgRes.ok) {
+      const errTxt = await cfgRes.text().catch(() => "");
       addUniqueFinding(findings, {
         severity: "ERRO / BANCO",
         area: "platform_config",
-        title: `Falha HTTP ${cfgRes.status} ao consultar platform_config`,
-        explanation: "A tabela de configuração global retornou erro ou bloqueio de permissão."
+        title: `Falha HTTP ${cfgRes.status} em platform_config`,
+        explanation: errTxt || "Não foi possível ler a configuração global."
       });
     }
   } catch (err) {
@@ -572,12 +550,107 @@ async function auditSupabaseEndpointsAndDataLeakage() {
     addUniqueFinding(findings, {
       severity: "ERRO / REDE",
       area: "Conexão Supabase",
-      title: `Falha de rede ao acessar o Supabase: ${err?.message || "erro desconhecido"}`,
-      explanation: "Sem comunicação com o Supabase, salas, placar e login online não funcionam."
+      title: `Falha de rede: ${err?.message || "sem conexão"}`,
+      explanation: "Sem comunicação com o Supabase, salas e contas online não sincronizam."
     });
     return findings;
   }
 
+  // 4. Teste de salas (incluindo verificação de salas fechadas/encerradas)
+  try {
+    const roomsRes = await fetch(`${SUPABASE_URL}/rest/v1/salas?select=pin,owner_id,state,deleted_at,admin_locked,admin_deleted&limit=50`, {
+      cache: "no-store",
+      headers: getHeaders(false)
+    });
+    if (!roomsRes.ok) {
+      const errTxt = await roomsRes.text().catch(() => "");
+      addUniqueFinding(findings, {
+        severity: "ERRO / SALAS",
+        area: "Tabela salas",
+        title: `Erro HTTP ${roomsRes.status} ao consultar salas`,
+        explanation: errTxt || "Falha ao ler as salas no banco."
+      });
+    } else {
+      const rRows = await roomsRes.json().catch(() => []);
+      if (Array.isArray(rRows)) {
+        rRows.forEach(r => {
+          const st = r.state || {};
+          if (st.closed || st.ended) {
+            addUniqueFinding(findings, {
+              severity: "ALERTA / ESTADO DE SALA",
+              area: `Sala ${r.pin}`,
+              title: `Sala ${r.pin} consta como closed=${!!st.closed} / ended=${!!st.ended} no banco`,
+              explanation: "Enquanto closed ou ended estiver true no banco, alunos que tentarem entrar receberão aviso de que a sala está encerrada. Use Abrir Sala / Iniciar Partida para liberar."
+            });
+          }
+        });
+      }
+    }
+  } catch (e) {
+    addUniqueFinding(findings, {
+      severity: "ERRO / SALAS",
+      area: "Consulta de Salas",
+      title: e?.message || "Erro ao auditar salas",
+      explanation: "Falha ao verificar o estado das salas."
+    });
+  }
+
+  // 5. Teste de permissões de alteração de cargo em profiles
+  if (authSession?.user?.id) {
+    try {
+      const profRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=id,email,role&limit=5`, {
+        cache: "no-store",
+        headers: getHeaders(false)
+      });
+      if (!profRes.ok) {
+        const errTxt = await profRes.text().catch(() => "");
+        addUniqueFinding(findings, {
+          severity: "ERRO / CARGOS (RLS)",
+          area: "Tabela profiles",
+          title: `Erro HTTP ${profRes.status} ao acessar profiles`,
+          explanation: `A alteração de cargos depende de permissão na tabela profiles. Detalhe do banco: ${errTxt || "acesso negado / política RLS"}`
+        });
+      } else {
+        const profs = await profRes.json().catch(() => []);
+        if (Array.isArray(profs) && profs.length > 0 && isAdminUser()) {
+          const testTarget = profs[0];
+          const probePatch = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(testTarget.id)}`, {
+            method: "PATCH",
+            headers: { ...getHeaders(true), "Prefer": "return=representation" },
+            body: JSON.stringify({ role: testTarget.role || "teacher" })
+          });
+          if (!probePatch.ok) {
+            const errTxt = await probePatch.text().catch(() => "");
+            addUniqueFinding(findings, {
+              severity: "ERRO / ALTERAR CARGO",
+              area: "PATCH profiles.role",
+              title: `Alterar cargo falhou com HTTP ${probePatch.status}`,
+              explanation: `O banco bloqueou ou lançou erro ao atualizar role em profiles: ${errTxt || "verifique trigger ou política RLS de UPDATE em profiles"}`
+            });
+          } else {
+            const updatedRows = await probePatch.json().catch(() => []);
+            if (!Array.isArray(updatedRows) || updatedRows.length === 0) {
+              addUniqueFinding(findings, {
+                severity: "BUG / ALTERAR CARGO",
+                area: "PATCH profiles.role",
+                title: "PATCH em profiles retornou 0 linhas atualizadas",
+                explanation: "A requisição não retornou erro HTTP, mas nenhuma linha foi alterada (possível política RLS bloqueando o UPDATE em outros usuários)."
+              });
+            }
+          }
+        }
+      }
+    } catch (e) {
+      addUniqueFinding(findings, {
+        severity: "ERRO / CARGOS",
+        area: "Teste de Cargos",
+        title: e?.message || "Erro ao testar alteração de cargos",
+        explanation: "Falha durante o teste automático de permissão para alterar cargos."
+      });
+    }
+  }
+
+  // 6. Teste da função RPC claim_word_atomic
   const rpcCheck = await fetch(`${SUPABASE_URL}/rest/v1/rpc/claim_word_atomic`, {
     method: "POST",
     cache: "no-store",
@@ -602,6 +675,15 @@ async function auditSupabaseEndpointsAndDataLeakage() {
     });
   }
 
+  if (!window.supabase?.createClient) {
+    addUniqueFinding(findings, {
+      severity: "ERRO / REALTIME",
+      area: "Realtime SDK",
+      title: "SDK Supabase Realtime não carregado",
+      explanation: "Eventos da sala não chegarão via WebSocket instantâneo."
+    });
+  }
+
   return findings;
 }
 
@@ -623,12 +705,12 @@ function buildDiagnosticsText() {
       severity: "LENTIDÃO",
       area: "Latência de Rede/Banco",
       title: `Tempo de resposta alto: ${lastMeasuredLatencyMs} ms`,
-      explanation: "Respostas acima de 1400 ms indicam rede instável ou sobrecarga de requisições, podendo atrasar salas com muitos alunos."
+      explanation: "Respostas acima de 1400 ms indicam rede instável ou sobrecarga de requisições."
     });
   }
 
   const lines = [
-    "=== RELATÓRIO COMPLETO DE DIAGNÓSTICO E SEGURANÇA — CSI TORNEIO ===",
+    "=== RELATÓRIO DO BOT DE AUDITORIA COMPLETA — CSI TORNEIO ===",
     `Data/Hora: ${new Date().toLocaleString("pt-BR")}`,
     `Rota: ${window.location.pathname || "/"}`,
     `Indicador atual: ${lastHealthLevel.toUpperCase()} (${lastHealthSummary})`,
@@ -638,18 +720,18 @@ function buildDiagnosticsText() {
     ""
   ];
 
-  lines.push(`--- AUDITORIA DE FUNCIONAMENTO, BUGS, SEGURANÇA E VAZAMENTO (${combined.length}) ---`);
+  lines.push(`--- RESULTADO DO BOT DE TESTES GERAIS (${combined.length}) ---`);
   if (!combined.length) {
-    lines.push("Nenhum bug, falha de segurança ou vazamento evidente detectado na verificação atual.");
+    lines.push("Nenhum erro, bloqueio de sala ou falha de permissão detectado na varredura completa.");
   } else {
     combined.forEach((f, idx) => {
       lines.push(`${idx + 1}. [${f.severity}] (${f.area}) ${f.title}`);
-      lines.push(`   O que significa / risco: ${f.explanation}`);
+      lines.push(`   Causa / Detalhe: ${f.explanation}`);
     });
   }
 
   lines.push("");
-  lines.push(`--- LOG DE ERROS OCORRIDOS NA SESSÃO (${systemIssuesLog.length}) ---`);
+  lines.push(`--- LOG DE ERROS CAPTURADOS NA SESSÃO (${systemIssuesLog.length}) ---`);
   if (!systemIssuesLog.length) {
     lines.push("Nenhum erro capturado durante o uso desta sessão.");
   } else {
@@ -676,30 +758,21 @@ async function runSystemHealthCheck(showFeedbackToast = false) {
 
   try {
     auditFindings.length = 0;
-    const domAndSec = auditClientSecurityAndDom();
-    domAndSec.forEach(item => addUniqueFinding(auditFindings, item));
-
-    if (!navigator.onLine) {
-      updateSystemHealthIndicator("error", "Sem conexão com a internet.");
-      if (showFeedbackToast) toast("🔴 Sem conexão com a internet.");
-      return;
-    }
-
-    const dbAndLeak = await auditSupabaseEndpointsAndDataLeakage();
-    dbAndLeak.forEach(item => addUniqueFinding(auditFindings, item));
+    const botFindings = await runFullSiteAuditBot();
+    botFindings.forEach(item => addUniqueFinding(auditFindings, item));
 
     const hasCritical = auditFindings.some(f => f.severity.includes("ERRO") || f.severity.includes("VAZAMENTO") || f.severity.includes("BUG"));
     const hasWarning = auditFindings.some(f => f.severity.includes("ALERTA") || f.severity.includes("SEGURANÇA") || f.severity.includes("LENTIDÃO"));
 
     if (hasCritical) {
-      updateSystemHealthIndicator("error", `${auditFindings.length} ponto(s) crítico(s)/alerta(s) encontrado(s).`);
-      if (showFeedbackToast) toast("🔴 Problemas ou alertas encontrados no diagnóstico.");
+      updateSystemHealthIndicator("error", `${auditFindings.length} problema(s) encontrado(s) pelo bot.`);
+      if (showFeedbackToast) toast("🔴 O bot encontrou problemas — veja o relatório.");
     } else if (hasWarning || lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS) {
-      updateSystemHealthIndicator("slow", lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS ? `Conexão lenta (${lastMeasuredLatencyMs} ms).` : "Atenção de segurança/latência.");
-      if (showFeedbackToast) toast("🟡 Atenção ou lentidão detectada no diagnóstico.");
+      updateSystemHealthIndicator("slow", lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS ? `Conexão lenta (${lastMeasuredLatencyMs} ms).` : "Avisos encontrados pelo bot.");
+      if (showFeedbackToast) toast("🟡 O bot encontrou avisos — veja o relatório.");
     } else {
       updateSystemHealthIndicator("online", `Online e sem falhas críticas (${lastMeasuredLatencyMs || 120} ms).`);
-      if (showFeedbackToast) toast(`🟢 Tudo verificado e estável (${lastMeasuredLatencyMs} ms).`);
+      if (showFeedbackToast) toast(`🟢 Varredura concluída sem falhas críticas (${lastMeasuredLatencyMs} ms).`);
     }
   } finally {
     healthCheckInFlight = false;
@@ -711,7 +784,7 @@ async function copyDiagnosticsReport() {
   try {
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(txt);
-      toast("📋 Relatório completo de diagnóstico copiado!");
+      toast("📋 Relatório completo do bot copiado!");
       return;
     }
   } catch (e) {}
@@ -722,7 +795,7 @@ async function copyDiagnosticsReport() {
   ta.select();
   document.execCommand("copy");
   ta.remove();
-  toast("📋 Relatório completo de diagnóstico copiado!");
+  toast("📋 Relatório completo do bot copiado!");
 }
 
 function clearDiagnosticsHistory() {
@@ -736,7 +809,7 @@ window.addEventListener("error", (event) => {
   recordSystemIssue(
     "Erro de Script (JS)",
     event?.message || "Erro inesperado no JavaScript",
-    `Arquivo: ${event?.filename || "desconhecido"} • Linha: ${event?.lineno || "?"} • Pode impedir o funcionamento de algum botão ou modal.`,
+    `Arquivo: ${event?.filename || "desconhecido"} • Linha: ${event?.lineno || "?"}`,
     "error"
   );
 });
@@ -746,7 +819,7 @@ window.addEventListener("unhandledrejection", (event) => {
   recordSystemIssue(
     "Falha Assíncrona",
     reasonMsg,
-    "Uma operação em segundo plano (rede, banco ou autenticação) falhou sem resposta esperada.",
+    "Uma operação em segundo plano falhou sem resposta esperada.",
     "error"
   );
 });
@@ -759,6 +832,9 @@ window.addEventListener("offline", () => {
   updateSystemHealthIndicator("error", "Dispositivo offline.");
 });
 
+/* ============================================================================
+   RESTANTE DO MOTOR DO JOGO, SALAS, PROFESSOR E ADMIN
+   ============================================================================ */
 let mathSessionState = {
   active: false,
   mode: null,
@@ -1216,7 +1292,7 @@ function isCurrentPlayerEliminated() {
   return true;
 }
 
-function kickStudentToCodeLobby(reasonMsg = "A partida acabou e a sala foi encerrada pelo professor.") {
+function kickStudentToCodeLobby(reasonMsg = "A sala está encerrada no momento.") {
   if (twoMinTimerInterval) clearInterval(twoMinTimerInterval);
   if (offlineBotInterval) {
     clearInterval(offlineBotInterval);
@@ -1758,7 +1834,7 @@ function canPlayerEnterRoom(roomRow, pKey) {
     return { allowed: false, msg: `Sala ${roomRow.pin} está na lixeira no momento.` };
   }
   if (roomRow?.closed || st.closed || roomRow?.admin_locked || st.adminLocked) {
-    return { allowed: false, msg: `A sala ${roomRow.pin} está encerrada no momento.` };
+    return { allowed: false, msg: "A sala esta encerrada no momento." };
   }
   if (isRoomTimedOutByTeacherInactivity(roomRow)) {
     return { allowed: false, msg: "Sala bloqueada automaticamente: o professor não utilizou a sala por 5 minutos." };
@@ -1768,7 +1844,7 @@ function canPlayerEnterRoom(roomRow, pKey) {
   const alreadyInside = !!(pKey && playersMap[pKey] && !playersMap[pKey].removedFromRoom);
 
   if (st.entriesLocked && !alreadyInside) {
-    return { allowed: false, msg: "O professor fechou a entrada de novos alunos nesta sala." };
+    return { allowed: false, msg: "A sala esta encerrada no momento para novas entradas." };
   }
 
   const maxStudents = Number(st.maxStudents || 0);
@@ -2543,7 +2619,7 @@ function scheduleArenaUiUpdate() {
     uiRenderDebounce = null;
     updateOnlineCounterUi();
     if (activeRoomState && (activeRoomState.closed || activeRoomState.ended) && isStudentInActiveArena()) {
-      kickStudentToCodeLobby("A partida acabou e a sala foi encerrada pelo professor.");
+      kickStudentToCodeLobby("A sala está encerrada no momento.");
       return;
     }
     checkStageTransitionMathTrigger();
@@ -2619,7 +2695,7 @@ async function fetchRecentEventsAndSubscribe(pin, pKey, nick, cls) {
         activeRoomMeta = nextRow;
         if (nextRow.closed || nextRow.state?.closed || nextRow.admin_locked || nextRow.state?.adminLocked || nextRow.admin_deleted || nextRow.state?.adminDeleted) {
           if (isStudentInActiveArena()) {
-            kickStudentToCodeLobby("A partida acabou e a sala foi encerrada pelo professor.");
+            kickStudentToCodeLobby("A sala está encerrada no momento.");
             return;
           }
         }
@@ -3623,7 +3699,7 @@ async function consoleSendWordHint() {
 async function persistRoomStatePatch(patchObj) {
   if (!(await assertRoomActionAllowed())) return false;
   Object.assign(activeRoomState, { ...patchObj, teacherLastActiveMs: Date.now() });
-  await fetch(`${SUPABASE_URL}/rest/v1/salas`, {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/salas`, {
     method: "POST",
     headers: { ...getHeaders(true), "Prefer": "resolution=merge-duplicates" },
     body: JSON.stringify({
@@ -3634,7 +3710,14 @@ async function persistRoomStatePatch(patchObj) {
       state: activeRoomState,
       updated_at: new Date().toISOString()
     })
-  }).catch(() => {});
+  }).catch(() => null);
+
+  if (res && !res.ok) {
+    const errTxt = await res.text().catch(() => "");
+    recordSystemIssue("Atualização de Sala", `Falha HTTP ${res.status} ao atualizar sala ${activeRoomPin}`, errTxt || "Verifique permissões da tabela salas.", "error");
+    toast(`Erro ${res.status} ao salvar estado da sala no banco.`);
+    return false;
+  }
   return true;
 }
 
@@ -3642,7 +3725,9 @@ async function teacherSetRoomOpenState(allowEntries) {
   if (!(await assertRoomActionAllowed())) return;
   const ok = await persistRoomStatePatch({
     entriesLocked: !allowEntries,
-    closed: false
+    closed: false,
+    ended: false,
+    started: activeRoomState.started ?? true
   });
   if (!ok) return;
   renderTeacherConsole();
@@ -4143,6 +4228,7 @@ async function controlRemoveModerator(email) {
 
   if (!res.ok) {
     const errTxt = await res.text().catch(() => "");
+    recordSystemIssue("Moderadores", `Falha HTTP ${res.status} ao remover moderador`, errTxt || "", "error");
     return toast(`Não foi possível remover moderador: ${errTxt || res.status}`);
   }
 
@@ -4158,13 +4244,20 @@ async function controlChangeUserRole(userId, email, nextRole) {
 
   const res = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}`, {
     method: "PATCH",
-    headers: { ...getHeaders(true), "Prefer": "return=minimal" },
+    headers: { ...getHeaders(true), "Prefer": "return=representation" },
     body: JSON.stringify({ role: nextRole })
   });
 
   if (!res.ok) {
     const errTxt = await res.text().catch(() => "");
+    recordSystemIssue("Alterar Cargo", `Falha HTTP ${res.status} ao mudar cargo de ${email || userId} para ${nextRole}`, errTxt || "Verifique políticas RLS ou triggers da tabela profiles.", "error");
     return toast(`Erro ao alterar cargo: ${errTxt || res.status}`);
+  }
+
+  const updatedRows = await res.json().catch(() => []);
+  if (!Array.isArray(updatedRows) || updatedRows.length === 0) {
+    recordSystemIssue("Alterar Cargo", `Nenhuma linha atualizada em profiles para ${email || userId}`, "Possível bloqueio por política RLS de UPDATE em profiles.", "error");
+    return toast("Cargo não atualizado (0 linhas afetadas — verifique RLS).");
   }
 
   if (nextRole !== "moderator" && email) {
@@ -4210,7 +4303,8 @@ async function refreshControlPanel() {
   try {
     const uRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=*&limit=200`, { cache: "no-store", headers: getHeaders(false) });
     if (!uRes.ok) {
-      recordSystemIssue("Perfis", `Erro ${uRes.status} ao listar contas`, "Verifique políticas RLS ou permissões da tabela profiles.", "error");
+      const errTxt = await uRes.text().catch(() => "");
+      recordSystemIssue("Perfis", `Erro ${uRes.status} ao listar contas`, errTxt || "Verifique políticas RLS ou permissões da tabela profiles.", "error");
     }
     const users = uRes.ok ? await uRes.json().catch(() => []) : [];
     const listUsers = Array.isArray(users) ? users : [];
@@ -4268,7 +4362,7 @@ async function refreshControlPanel() {
         const ownerName = r.owner_id && profilesById.get(r.owner_id) ? profilesById.get(r.owner_id) : "Professor";
         const pCount = Object.keys(r.state?.players || {}).filter(k => !r.state.players[k]?.removedFromRoom).length;
         const maxStudents = Number(r.state?.maxStudents || 40);
-        const isLocked = !!(r.admin_locked || r.state?.adminLocked || r.state?.entriesLocked || isRoomTimedOutByTeacherInactivity(r));
+        const isLocked = !!(r.admin_locked || r.state?.adminLocked || r.state?.entriesLocked || r.state?.closed || r.state?.ended || isRoomTimedOutByTeacherInactivity(r));
 
         if (isTeacherOwned) {
           teacherRoomsList.push({
@@ -4277,7 +4371,7 @@ async function refreshControlPanel() {
             ownerName,
             pCount,
             maxStudents,
-            closed: !!r.state?.closed,
+            closed: !!(r.state?.closed || r.state?.ended),
             locked: isLocked,
             deleted: !!(r.admin_deleted || r.state?.adminDeleted)
           });
@@ -4288,7 +4382,7 @@ async function refreshControlPanel() {
           pin: r.pin,
           label: `${r.state?.roomLabel || `Sala ${r.pin}`}${isTeacherOwned ? ` • ${ownerName}` : ""}`,
           mode: isTeacherOwned ? "Turma (Prof.)" : (r.state?.is24h ? "24h" : "Turma"),
-          closed: !!r.state?.closed,
+          closed: !!(r.state?.closed || r.state?.ended),
           locked: isLocked,
           deleted: !!(r.admin_deleted || r.state?.adminDeleted),
           trashed: !!r.deleted_at,
