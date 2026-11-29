@@ -200,9 +200,6 @@ let lastMeasuredLatencyMs = 0;
 let lastHealthLevel = "online";
 let lastHealthSummary = "Sistema operacional e conectado.";
 
-/* ============================================================================
-   REGISTRO DE EXCLUSÕES DO ADMIN (PARA NÃO REAPARECEREM)
-   ============================================================================ */
 function getAdminPurgedRooms() {
   try {
     const arr = JSON.parse(localStorage.getItem(ADMIN_PURGED_ROOMS_KEY) || "[]");
@@ -230,9 +227,6 @@ function clearAllPurgedMarks() {
   try { localStorage.removeItem(ADMIN_PURGED_ROOMS_KEY); } catch (e) {}
 }
 
-/* ============================================================================
-   CARGOS, PODERES, CONVITE DE OPERADOR E LIMPEZA DE SEM-CONTA
-   ============================================================================ */
 function getEffectiveRole() {
   if (!authSession) return "guest";
   const r = String(currentProfile?.role || authSession?.user?.user_metadata?.role || "user").trim().toLowerCase();
@@ -406,9 +400,6 @@ function checkPendingOperatorInviteForCurrentUser() {
   }
 }
 
-/* ============================================================================
-   MENU HAMBÚRGUER, SUBMENUS E VISIBILIDADE POR CARGO
-   ============================================================================ */
 window.handleNavGroupClick = function(route, submenuId) {
   if (window.innerWidth <= 860 && submenuId) {
     const sub = document.getElementById(submenuId);
@@ -432,14 +423,25 @@ function syncMenuRoleVisibility() {
   const navGroupAdmin = document.getElementById("navGroupAdmin");
   const navGroupTeacher = document.getElementById("navGroupTeacher");
   const navControlBtn = document.getElementById("navControlPanelBtn");
+  const navLoginBtn = document.getElementById("navLoginBtn");
+  const navSignupBtn = document.getElementById("navSignupBtn");
   const homeAdminCard = document.getElementById("homeAdminCard");
   const homeTeacherCard = document.getElementById("homeTeacherCard");
   const extBar = document.getElementById("adminExternalShortcutsBar");
   const homeLogoutBtn = document.getElementById("homeBtnLogout");
+  const homeTopLoginBtn = document.getElementById("homeTopLoginBtn");
+  const homeTopSignupBtn = document.getElementById("homeTopSignupBtn");
+  const homeTopControlBtn = document.getElementById("homeTopControlPanelBtn");
   const homeRoleBadge = document.getElementById("homeRoleBadge");
 
   if (homeRoleBadge) homeRoleBadge.textContent = ROLE_TITLES[role] || role;
   if (homeLogoutBtn) homeLogoutBtn.classList.toggle("hidden", !isLogged);
+  if (homeTopLoginBtn) homeTopLoginBtn.classList.toggle("hidden", isLogged);
+  if (homeTopSignupBtn) homeTopSignupBtn.classList.toggle("hidden", isLogged);
+  if (homeTopControlBtn) homeTopControlBtn.classList.toggle("hidden", !canCtrl);
+  if (navLoginBtn) navLoginBtn.classList.toggle("hidden", isLogged);
+  if (navSignupBtn) navSignupBtn.classList.toggle("hidden", isLogged);
+
   if (navGroupAdmin) navGroupAdmin.classList.toggle("hidden", !canCtrl);
   if (navControlBtn) navControlBtn.classList.toggle("hidden", !canCtrl);
   if (homeAdminCard) homeAdminCard.style.display = canCtrl ? "flex" : "none";
@@ -454,11 +456,16 @@ function syncMenuRoleVisibility() {
 
   const entrarBtnEscolar = document.getElementById("entrarBtnEscolar");
   if (entrarBtnEscolar) entrarBtnEscolar.classList.toggle("hidden", isLogged);
+
+  const labelEl = document.getElementById("mobileDrawerUserLabel");
+  const avatarEl = document.getElementById("mobileDrawerAvatar");
+  if (labelEl && avatarEl) {
+    const displayName = isLogged ? (currentProfile?.full_name || currentProfile?.email || authSession?.user?.email || "CONTA") : "ENTRAR";
+    labelEl.textContent = displayName;
+    avatarEl.textContent = isLogged ? displayName.slice(0, 2).toUpperCase() : "👤";
+  }
 }
 
-/* ============================================================================
-   ROTEAMENTO EXCLUSIVO PT-BR (SEM SOBREPOSIÇÃO DE TELAS)
-   ============================================================================ */
 function parseControlRoutePtBr(pathname) {
   const clean = String(pathname || "").replace(/\/+$/, "").toLowerCase();
   if (!clean.startsWith("/painel-de-controle")) return null;
@@ -537,7 +544,7 @@ function formatSubRouteFriendlyName(subKey) {
     school_detail: "Detalhes da escola",
     school_user: "Usuário da escola",
     roles_invites: "Cargos e convites",
-    servers_tests: "Servidores e testes",
+    servers_tests: "Servidores e diagnóstico",
     messages: "Mensagens",
     history: "Histórico",
     trash: "Lixeira"
@@ -586,6 +593,7 @@ function showRouteSection(route) {
   if (!salasInfo?.pin && !isOfflineBotMode) document.getElementById("activeArenaSection")?.classList.add("hidden");
 
   document.getElementById("navLoginBtn")?.classList.toggle("active", route === "/entrar");
+  document.getElementById("navSignupBtn")?.classList.toggle("active", route === "/cadastro");
   document.getElementById("navHomeBtn")?.classList.toggle("active", route === "/");
   document.getElementById("navSalas24hBtn")?.classList.toggle("active", !!salasInfo);
   document.getElementById("navCreateClassBtn")?.classList.toggle("active", route === "/portal-do-professor");
@@ -688,9 +696,6 @@ async function navigateAdminSubRoute(targetSubPath) {
   else if (parsed?.subKey === "school_user") openSchoolUserDetailRoute(parsed.schoolSlug, parsed.userSlug);
 }
 
-/* ============================================================================
-   PÁGINAS /ENTRAR, /CADASTRO E /SALAS/SALAS-ESCOLARES
-   ============================================================================ */
 async function submitEntrarPage() {
   const email = String(document.getElementById("entrarEmailInput")?.value || "").trim().toLowerCase();
   const password = String(document.getElementById("entrarSenhaInput")?.value || "");
@@ -776,9 +781,6 @@ async function submitEscolarCodePage() {
   toast(`Entrou na sala ${pin}.`);
 }
 
-/* ============================================================================
-   ESCOLAS E USUÁRIOS (/painel-de-controle/escolas/...)
-   ============================================================================ */
 function slugifyNameSegment(str) {
   return String(str || "escola")
     .normalize("NFD")
@@ -860,9 +862,6 @@ function openSchoolUserDetailRoute(schoolSlug, userSlug) {
   if (backBtn) backBtn.onclick = () => navigateAdminSubRoute(`/painel-de-controle/escolas/${sSlug}`);
 }
 
-/* ============================================================================
-   DIAGNÓSTICO PROFUNDO (HTML, DESIGN, ROTAS, JOGABILIDADE, BANCO E SESSÃO)
-   ============================================================================ */
 function addUniqueFinding(targetList, finding) {
   if (!targetList.some(item => item.area === finding.area && item.title === finding.title)) targetList.push(finding);
 }
@@ -1282,7 +1281,7 @@ async function runFocusedBotSuite(suiteKey = "full") {
   workingChecksList.length = 0;
 
   if (suiteKey === "routes_menus") {
-    const requiredIds = ["btnMobileMenuToggle", "mainNavPills", "navLoginBtn", "navHomeBtn", "navSalas24hBtn", "navCreateClassBtn", "navControlPanelBtn"];
+    const requiredIds = ["btnMobileMenuToggle", "mainNavPills", "navLoginBtn", "navSignupBtn", "navHomeBtn", "navSalas24hBtn", "navCreateClassBtn", "navControlPanelBtn"];
     const missing = requiredIds.filter(id => !document.getElementById(id));
     if (missing.length) {
       addUniqueFinding(auditFindings, { severity: "FALHA", area: "Menus", title: `Itens ausentes: ${missing.join(", ")}`, explanation: "Botões não encontrados no DOM." });
@@ -1850,9 +1849,17 @@ async function refreshAccessTokenIfNeeded(sessionObj) {
 async function loadSessionAndProfile() {
   try {
     const raw = localStorage.getItem("csi_teacher_auth");
-    if (!raw) return;
+    if (!raw) {
+      authSession = null;
+      currentProfile = null;
+      return;
+    }
     let parsed = JSON.parse(raw);
-    if (!parsed?.access_token || !parsed?.user?.id) return;
+    if (!parsed?.access_token || !parsed?.user?.id) {
+      authSession = null;
+      currentProfile = null;
+      return;
+    }
     parsed = await refreshAccessTokenIfNeeded(parsed);
     authSession = parsed;
 
@@ -1891,10 +1898,38 @@ async function loadPlatformState() {
 }
 
 function logoutAccountSession() {
-  authSession = null; currentProfile = null; activeRoomPin = ""; activeRoomState = null; activeRoomMeta = null;
+  if (authSession?.access_token) {
+    fetch(`${SUPABASE_URL}/auth/v1/logout`, {
+      method: "POST",
+      headers: getHeaders(true)
+    }).catch(() => {});
+  }
+  authSession = null;
+  currentProfile = null;
+  activeRoomPin = "";
+  activeRoomState = null;
+  activeRoomMeta = null;
   clearSavedMatchContext();
-  try { localStorage.removeItem("csi_teacher_auth"); } catch (e) {}
-  leaveCurrentMatchToHub(); updateNavVisibility(); toast("Sessão encerrada."); navigateToRoute("/entrar");
+  try {
+    localStorage.removeItem("csi_teacher_auth");
+    localStorage.removeItem(LAST_ROUTE_KEY);
+  } catch (e) {}
+  closeMatchFocusMode();
+  closeRecompositionChoiceModal();
+  closeEliminatedPlayerModal();
+  if (twoMinTimerInterval) clearInterval(twoMinTimerInterval);
+  if (liveSyncFallbackInterval) { clearInterval(liveSyncFallbackInterval); liveSyncFallbackInterval = null; }
+  if (offlineBotInterval) { clearInterval(offlineBotInterval); offlineBotInterval = null; }
+  isOfflineBotMode = false;
+  mathSessionState.active = false;
+  clearPendingMathSession();
+  document.getElementById("twoMinMathModal")?.classList.add("hidden");
+  document.getElementById("activeArenaSection")?.classList.add("hidden");
+  document.getElementById("btnLeaveActiveRoom")?.classList.add("hidden");
+  updateNavVisibility();
+  updateOnlineCounterUi();
+  toast("Você saiu da conta.");
+  navigateToRoute("/entrar", true, true);
 }
 
 function buildSeedRng(seed) {
