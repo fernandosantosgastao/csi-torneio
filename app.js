@@ -28,7 +28,7 @@ const TEACHER_IDLE_LOCK_MS = 5 * 60 * 1000;
 const GUEST_INACTIVITY_CLEANUP_MS = 3 * 60 * 1000;
 
 const CLASS_EXPLANATIONS = {
-  "Substantivo": "É a classe de palavra responsável por dar nome aos seres, coisas, sentimentos, lugares e objetos. Pode ser divididos em SUBSTANTIVO PRÓPRIO e COMUM: o próprio nomeia seres/pessoas específicos (ex.: Fernando) e o comum nomeia seres ou objetos no geral (ex.: cobra, cabana).",
+  "Substantivo": "É a classe de palavra responsável por dar nome aos seres, coisas, sentimentos, lugares e objetos. Pode ser divididos em SUBSTANTIVO PRÓRPRIO e COMUM: o próprio nomeia seres/pessoas específicos (ex.: Fernando) e o comum nomeia seres ou objetos no geral (ex.: cobra, cabana).",
   "Adjetivo": "Caracteriza ou atribui qualidade/estado ao substantivo (ex.: velha cabana, água limpa).",
   "Artigo": "Acompanha o substantivo para determiná-lo de forma definida (o, a, os, as) ou indefinida (um, uma, uns, umas).",
   "Numeral": "Indica quantidade exata, ordem, multiplicação ou fração (ex.: dois, primeiro, dobro, metade).",
@@ -3033,12 +3033,34 @@ function ensureWordPlacementExists(wordUpper) {
   }
 }
 
+function isEventPriorToMatchEnd(ev) {
+  const endedAt = Number(activeRoomState?.matchEndedAtMs || 0);
+  if (!endedAt || !ev?.created_at) return false;
+  const evTime = Date.parse(ev.created_at);
+  return !Number.isNaN(evTime) && evTime < endedAt;
+}
+
 function applyEventToLocalRoom(ev) {
   if (!activeRoomState || !ev) return;
   const dedupKey = ev.id ? `id_${ev.id}` : `fb_${ev.event_type}_${ev.word || ""}_${ev.player_key || ""}_${ev.target_player_key || ""}`;
   if (seenEventIds.has(dedupKey)) return;
   seenEventIds.add(dedupKey);
   if (ev.id && ev.id > lastProcessedEventId) lastProcessedEventId = ev.id;
+
+  if (ev.event_type === "ADMIN_END_MATCH") {
+    activeRoomState.started = false;
+    activeRoomState.ended = true;
+    activeRoomState.closed = true;
+    activeRoomState.entriesLocked = true;
+    activeRoomState.players = {};
+    activeRoomState.claimedWords = {};
+    if (isStudentInActiveArena()) kickStudentToCodeLobby("A partida foi encerrada.");
+    return;
+  }
+
+  if (activeRoomState.closed || isEventPriorToMatchEnd(ev)) {
+    return;
+  }
 
   if (!activeRoomState.players) activeRoomState.players = {};
   if (!activeRoomState.claimedWords) activeRoomState.claimedWords = {};
@@ -3168,7 +3190,7 @@ function applyEventToLocalRoom(ev) {
   else if (ev.event_type === "ADMIN_SEND_HINT" && isStudentInActiveArena()) {
     const tKey = ev.target_player_key || pk;
     if (!tKey || (myKey && tKey === myKey)) showStudentHintBanner(String(ev.word || "Atenção à frase.").trim());
-  } else if (ev.event_type === "ADMIN_END_MATCH" && isStudentInActiveArena()) kickStudentToCodeLobby("A partida foi encerrada.");
+  }
 }
 
 function showStudentHintBanner(hintText) {
@@ -3215,25 +3237,28 @@ async function pollRoomEventsIncremental(cleanPin) {
       }
       const prevClock = ensureRoomSharedMathClock();
       const nextClock = Number(snap.state.mathCycleStartMs || 0) > 0 ? Number(snap.state.mathCycleStartMs) : prevClock;
-      const mergedPlayers = { ...(snap.state.players || {}), ...(activeRoomState.players || {}) };
-      Object.keys(snap.state.players || {}).forEach(k => {
-        if (snap.state.players[k]) {
-          mergedPlayers[k] = {
-            ...mergedPlayers[k],
-            ...snap.state.players[k],
-            eliminatedPermanent: !!snap.state.players[k].eliminatedPermanent,
-            removedFromRoom: !!snap.state.players[k].removedFromRoom
-          };
-        }
-      });
+      const isClosedNow = !!(snap.closed || snap.state.closed);
+      const mergedPlayers = isClosedNow ? {} : { ...(snap.state.players || {}), ...(activeRoomState.players || {}) };
+      if (!isClosedNow) {
+        Object.keys(snap.state.players || {}).forEach(k => {
+          if (snap.state.players[k]) {
+            mergedPlayers[k] = {
+              ...mergedPlayers[k],
+              ...snap.state.players[k],
+              eliminatedPermanent: !!snap.state.players[k].eliminatedPermanent,
+              removedFromRoom: !!snap.state.players[k].removedFromRoom
+            };
+          }
+        });
+      }
       activeRoomState = {
         ...activeRoomState,
         ...snap.state,
         mathCycleStartMs: nextClock,
         started: snap.state.started !== undefined ? snap.state.started : activeRoomState.started,
         ended: snap.state.ended !== undefined ? snap.state.ended : activeRoomState.ended,
-        closed: snap.state.closed !== undefined ? snap.state.closed : activeRoomState.closed,
-        claimedWords: { ...(snap.state.claimedWords || {}), ...(activeRoomState.claimedWords || {}) },
+        closed: isClosedNow,
+        claimedWords: isClosedNow ? {} : { ...(snap.state.claimedWords || {}), ...(activeRoomState.claimedWords || {}) },
         players: mergedPlayers
       };
     }
@@ -3857,7 +3882,22 @@ async function consoleClassifyAndShowPodium() {
 
 async function consoleFinishAndClassifyMatch() {
   if (!(await assertRoomActionAllowed())) return;
-  await persistRoomStatePatch({ started: false, ended: true, closed: true, entriesLocked: true, players: {}, claimedWords: {} });
+  const endedAtMs = Date.now();
+  await persistRoomStatePatch({
+    started: false,
+    ended: true,
+    closed: true,
+    entriesLocked: true,
+    matchEndedAtMs: endedAtMs,
+    players: {},
+    claimedWords: {}
+  });
+  await fetch(`${SUPABASE_URL}/rest/v1/sala_eventos?room_pin=ilike.${encodeURIComponent(activeRoomPin)}`, {
+    method: "DELETE",
+    headers: getHeaders(false)
+  }).catch(() => {});
+  seenEventIds.clear();
+  lastProcessedEventId = 0;
   await publishRoomEvent({ room_pin: activeRoomPin, event_type: "ADMIN_END_MATCH" });
   if (isAdminUser()) recordAdminAuditAction(`Encerrou partida e fechou sala ${activeRoomPin}`, "", activeRoomPin, "END_MATCH");
   renderTeacherConsole(); renderAdminRoomInspector(); toast("🏁 Partida encerrada e sala fechada.");
