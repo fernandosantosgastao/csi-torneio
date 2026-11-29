@@ -168,6 +168,8 @@ let botTestAllowed = true;
 let authLoadedOnce = false;
 let routeStack = [];
 let handlingPopState = false;
+let recoveryTokenReady = false;
+let recoveryAccessToken = "";
 
 let activeRoomPin = "";
 let activeRoomState = null;
@@ -291,6 +293,242 @@ function classifyRegistrationEmail(emailStr) {
     verifiedTeacher: false,
     domain
   };
+}
+
+function setResetStatusMessage(msg, isError = false) {
+  const el = document.getElementById("resetFlowStatusMsg");
+  if (!el) return;
+  el.textContent = msg || "";
+  el.style.color = isError ? "#fda4af" : "#7dd3fc";
+}
+
+function revealResetPasswordStep(statusMsg = "Verificação concluída. Digite sua nova senha abaixo.") {
+  recoveryTokenReady = true;
+  document.getElementById("resetNewPasswordBox")?.classList.remove("hidden");
+  setResetStatusMessage(statusMsg, false);
+  setTimeout(() => document.getElementById("resetNewPasswordInput")?.focus(), 60);
+}
+
+function openForgotPasswordModal(prefillEmail = "") {
+  const loginEmail = String(prefillEmail || document.getElementById("entrarEmailInput")?.value || "").trim().toLowerCase();
+  const resetField = document.getElementById("resetEmailField");
+  if (resetField && loginEmail) resetField.value = loginEmail;
+  if (!recoveryTokenReady) {
+    document.getElementById("resetNewPasswordBox")?.classList.add("hidden");
+    setResetStatusMessage("");
+  }
+  document.getElementById("forgotPasswordModal")?.classList.remove("hidden");
+}
+
+function closeForgotPasswordModal() {
+  document.getElementById("forgotPasswordModal")?.classList.add("hidden");
+}
+
+async function sendRecoveryCodeToEmail() {
+  const email = String(document.getElementById("resetEmailField")?.value || "").trim().toLowerCase();
+  if (!email || !email.includes("@")) {
+    return setResetStatusMessage("Informe um e-mail válido para enviar o código.", true);
+  }
+
+  const btn = document.getElementById("btnSendResetCode");
+  if (btn) btn.disabled = true;
+  setResetStatusMessage("Enviando código/link de recuperação...", false);
+
+  try {
+    const redirectUrl = `${window.location.origin}/entrar`;
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/recover`, {
+      method: "POST",
+      headers: {
+        "apikey": SUPABASE_KEY,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        email,
+        redirect_to: redirectUrl
+      })
+    });
+
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      const errText = errData.msg || errData.error_description || `Falha HTTP ${res.status}`;
+      recordSystemIssue("Recuperação de Senha", "Falha ao enviar código de recuperação", errText, "error");
+      return setResetStatusMessage(`Não foi possível enviar: ${errText}`, true);
+    }
+
+    setResetStatusMessage("Código/link enviado para o seu e-mail. Digite o código recebido acima ou clique no link do e-mail.", false);
+    toast("📧 Código de redefinição enviado para seu e-mail.");
+  } catch (err) {
+    setResetStatusMessage(`Erro de conexão: ${err?.message || "verifique a rede"}`, true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function verifyRecoveryOtpCode() {
+  const email = String(document.getElementById("resetEmailField")?.value || "").trim().toLowerCase();
+  const token = String(document.getElementById("resetOtpCodeField")?.value || "").trim();
+
+  if (!email || !email.includes("@")) {
+    return setResetStatusMessage("Informe o mesmo e-mail para validar o código.", true);
+  }
+  if (!token) {
+    return setResetStatusMessage("Digite o código recebido no seu e-mail.", true);
+  }
+
+  const btn = document.getElementById("btnVerifyResetCode");
+  if (btn) btn.disabled = true;
+  setResetStatusMessage("Validando código...", false);
+
+  try {
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/verify`, {
+      method: "POST",
+      headers: {
+        "apikey": SUPABASE_KEY,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        email,
+        token,
+        type: "recovery"
+      })
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.access_token) {
+      const msg = data.msg || data.error_description || "Código inválido ou expirado.";
+      return setResetStatusMessage(msg, true);
+    }
+
+    recoveryAccessToken = data.access_token;
+    authSession = {
+      access_token: data.access_token,
+      refresh_token: data.refresh_token || "",
+      expires_at: data.expires_at || 0,
+      user: data.user
+    };
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(authSession));
+    revealResetPasswordStep("✅ Código validado! Agora informe e salve sua nova senha.");
+  } catch (err) {
+    setResetStatusMessage(`Erro ao validar código: ${err?.message || "sem rede"}`, true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function confirmNewPasswordReset() {
+  const newPass = String(document.getElementById("resetNewPasswordInput")?.value || "");
+  const confirmPass = String(document.getElementById("resetConfirmPasswordInput")?.value || "");
+
+  if (newPass.length < 6) {
+    return setResetStatusMessage("A nova senha deve ter pelo menos 6 caracteres.", true);
+  }
+  if (newPass !== confirmPass) {
+    return setResetStatusMessage("As senhas digitadas não coincidem.", true);
+  }
+
+  const tokenToUse = recoveryAccessToken || authSession?.access_token;
+  if (!tokenToUse) {
+    return setResetStatusMessage("Valide o código no e-mail ou abra o link de recuperação primeiro.", true);
+  }
+
+  const btn = document.getElementById("btnConfirmNewPassword");
+  if (btn) btn.disabled = true;
+  setResetStatusMessage("Salvando nova senha...", false);
+
+  try {
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+      method: "PUT",
+      headers: {
+        "apikey": SUPABASE_KEY,
+        "Authorization": `Bearer ${tokenToUse}`,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ password: newPass })
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg = data.msg || data.error_description || "Não foi possível atualizar a senha.";
+      return setResetStatusMessage(msg, true);
+    }
+
+    recoveryTokenReady = false;
+    recoveryAccessToken = "";
+    document.getElementById("resetNewPasswordInput").value = "";
+    document.getElementById("resetConfirmPasswordInput").value = "";
+    document.getElementById("resetOtpCodeField").value = "";
+    closeForgotPasswordModal();
+    toast("✅ Senha redefinida com sucesso! Entre com sua nova senha.");
+    await navigateToRoute("/entrar", true, false);
+  } catch (err) {
+    setResetStatusMessage(`Erro ao salvar senha: ${err?.message || "sem rede"}`, true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function handleRecoveryCallbackFromUrl() {
+  try {
+    const rawHash = String(window.location.hash || "");
+    const rawSearch = String(window.location.search || "");
+    const hashParams = new URLSearchParams(rawHash.startsWith("#") ? rawHash.slice(1) : rawHash);
+    const searchParams = new URLSearchParams(rawSearch.startsWith("?") ? rawSearch.slice(1) : rawSearch);
+
+    const type = hashParams.get("type") || searchParams.get("type") || "";
+    const accessToken = hashParams.get("access_token") || "";
+    const refreshToken = hashParams.get("refresh_token") || "";
+    const expiresAt = Number(hashParams.get("expires_at") || 0);
+    const code = searchParams.get("code") || "";
+    const errorDesc = hashParams.get("error_description") || searchParams.get("error_description") || "";
+
+    if (errorDesc) {
+      await navigateToRoute("/entrar", true, false);
+      openForgotPasswordModal();
+      setResetStatusMessage(`Link de recuperação inválido ou expirado: ${decodeURIComponent(errorDesc)}`, true);
+      return true;
+    }
+
+    if (type === "recovery" && accessToken) {
+      recoveryAccessToken = accessToken;
+      authSession = {
+        access_token: accessToken,
+        refresh_token: refreshToken,
+        expires_at: expiresAt,
+        user: authSession?.user || null
+      };
+      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(authSession));
+      try {
+        window.history.replaceState({ route: "/entrar", sentinel: true }, "", "/entrar");
+      } catch (e) {}
+      await navigateToRoute("/entrar", true, false);
+      openForgotPasswordModal();
+      revealResetPasswordStep("✅ Link verificado! Digite sua nova senha abaixo.");
+      return true;
+    }
+
+    if (code && window.supabase?.createClient) {
+      const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+      const { data, error } = await client.auth.exchangeCodeForSession(code);
+      if (!error && data?.session?.access_token) {
+        recoveryAccessToken = data.session.access_token;
+        authSession = {
+          access_token: data.session.access_token,
+          refresh_token: data.session.refresh_token || "",
+          expires_at: data.session.expires_at || 0,
+          user: data.session.user
+        };
+        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(authSession));
+        try {
+          window.history.replaceState({ route: "/entrar", sentinel: true }, "", "/entrar");
+        } catch (e) {}
+        await navigateToRoute("/entrar", true, false);
+        openForgotPasswordModal();
+        revealResetPasswordStep("✅ Link de recuperação confirmado! Digite sua nova senha abaixo.");
+        return true;
+      }
+    }
+  } catch (e) {}
+  return false;
 }
 
 function getEffectiveRole() {
@@ -1570,13 +1808,14 @@ async function runFullSiteAuditBot() {
     "routeSalasEscolares", "routePortalProfessor", "routeControlPanel", "activeArenaSection",
     "arenaWsGrid", "grammarQuizModal", "twoMinMathModal", "beautifulPopupModal",
     "onlineBreakdownModal", "matchFocusModeOverlay", "btnEnterFocusMode",
-    "recompositionChoiceModal", "eliminatedPlayerModal", "toastStackContainer"
+    "recompositionChoiceModal", "eliminatedPlayerModal", "toastStackContainer",
+    "forgotPasswordModal", "btnForgotPasswordOpen"
   ];
   const missingDom = requiredDomIds.filter(id => !document.getElementById(id));
   if (missingDom.length) {
     addUniqueFinding(findings, { severity: "FALHA", area: "Interface", title: `Componentes ausentes: ${missingDom.join(", ")}`, explanation: "Elementos não localizados." });
   } else {
-    addWorkingCheck("Interface e Modais", "Todos os componentes principais e notificações estão carregados.");
+    addWorkingCheck("Interface e Modais", "Todos os componentes principais, recuperação de senha e notificações estão carregados.");
   }
 
   runSmartRoleAndMenuAudit().forEach(f => addUniqueFinding(findings, f));
@@ -2134,7 +2373,7 @@ async function loadSessionAndProfile() {
       return;
     }
     let parsed = JSON.parse(raw);
-    if (!parsed?.access_token || !parsed?.user?.id) {
+    if (!parsed?.access_token) {
       authSession = null;
       currentProfile = null;
       return;
@@ -2147,32 +2386,35 @@ async function loadSessionAndProfile() {
     }
     authSession = parsed;
 
-    const emailLower = String(authSession.user.email || "").trim().toLowerCase();
+    const userId = authSession.user?.id || "";
+    const emailLower = String(authSession.user?.email || "").trim().toLowerCase();
     const domainCheck = classifyRegistrationEmail(emailLower);
     const fallbackRole = domainCheck.status === "verified_teacher"
       ? "teacher"
       : String(authSession.user?.user_metadata?.role || "user").toLowerCase();
 
     currentProfile = {
-      id: authSession.user.id,
+      id: userId,
       email: emailLower,
-      full_name: authSession.user.user_metadata?.full_name || "",
+      full_name: authSession.user?.user_metadata?.full_name || "",
       role: fallbackRole,
       verified_teacher: domainCheck.status === "verified_teacher",
       subscription_status: "active"
     };
 
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(authSession.user.id)}&select=*`, {
-      cache: "no-store",
-      headers: getHeaders(false)
-    });
-    if (res.ok) {
-      const rows = await res.json().catch(() => []);
-      if (Array.isArray(rows) && rows[0]) {
-        currentProfile = { ...currentProfile, ...rows[0] };
-        if (domainCheck.status === "verified_teacher") {
-          currentProfile.role = "teacher";
-          currentProfile.verified_teacher = true;
+    if (userId) {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}&select=*`, {
+        cache: "no-store",
+        headers: getHeaders(false)
+      });
+      if (res.ok) {
+        const rows = await res.json().catch(() => []);
+        if (Array.isArray(rows) && rows[0]) {
+          currentProfile = { ...currentProfile, ...rows[0] };
+          if (domainCheck.status === "verified_teacher") {
+            currentProfile.role = "teacher";
+            currentProfile.verified_teacher = true;
+          }
         }
       }
     }
@@ -2214,6 +2456,8 @@ function logoutAccountSession() {
   }
   authSession = null;
   currentProfile = null;
+  recoveryTokenReady = false;
+  recoveryAccessToken = "";
   activeRoomPin = "";
   activeRoomState = null;
   activeRoomMeta = null;
@@ -3532,8 +3776,7 @@ async function refreshControlPanel() {
 }
 
 function prefillResetPassword(email) {
-  const input = document.getElementById("ctrlResetEmailInput");
-  if (input) { input.value = email; controlSendPasswordReset(); }
+  openForgotPasswordModal(email);
 }
 
 async function controlSendPasswordReset() {
@@ -3541,7 +3784,7 @@ async function controlSendPasswordReset() {
   if (!email) return toast("Informe o e-mail.");
   const res = await fetch(`${SUPABASE_URL}/auth/v1/recover`, { method: "POST", headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ email, redirect_to: `${window.location.origin}/entrar` }) });
   if (isAdminUser()) recordAdminAuditAction(`Solicitou redefinição de senha para ${email}`, "", null, "PASSWORD_RESET");
-  toast(res.ok ? `Link enviado para ${email}.` : "Falha ao enviar link.");
+  toast(res.ok ? `Código/link enviado para ${email}.` : "Falha ao enviar código/link.");
 }
 
 async function controlAddModerator() {
@@ -3610,21 +3853,30 @@ window.addEventListener("popstate", async () => {
   } finally { handlingPopState = false; }
 });
 
+window.addEventListener("hashchange", async () => {
+  await handleRecoveryCallbackFromUrl();
+});
+
 async function initPortal() {
   syncFullscreenButtonLabel(); attachArenaPointerSelection();
   await loadSessionAndProfile();
   syncMenuRoleVisibility();
   await loadPlatformState();
-  checkPendingOperatorInviteForCurrentUser();
-  updateOnlineCounterUi();
 
-  const initialRoute = readInitialRoute();
-  routeStack = [initialRoute];
-  authLoadedOnce = true;
+  const handledRecovery = await handleRecoveryCallbackFromUrl();
+  if (!handledRecovery) {
+    const initialRoute = readInitialRoute();
+    routeStack = [initialRoute];
+    authLoadedOnce = true;
 
-  await navigateToRoute(initialRoute, true, false);
-  checkAndDisplayPendingNotifications();
-  await restoreMatchIfSavedAfterReload();
+    await navigateToRoute(initialRoute, true, false);
+    checkPendingOperatorInviteForCurrentUser();
+    updateOnlineCounterUi();
+    checkAndDisplayPendingNotifications();
+    await restoreMatchIfSavedAfterReload();
+  } else {
+    authLoadedOnce = true;
+  }
 }
 
 initPortal();
