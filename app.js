@@ -556,8 +556,59 @@ function renderAdminHistoryView() {
 }
 
 /* ============================================================================
-   BOT DE AUDITORIA E TESTE COMPLETO DO SITE
+   BOT DE AUDITORIA E TESTE COMPLETO DO SITE (INCLUINDO MODO FOCO)
    ============================================================================ */
+function testFocusModeRuntimeCheck() {
+  const problems = [];
+  const overlay = document.getElementById("matchFocusModeOverlay");
+  const fGrid = document.getElementById("focusWsGrid");
+  const fChips = document.getElementById("focusWordChips");
+  const fClock = document.getElementById("focusMathClock");
+
+  if (!overlay || !fGrid || !fChips || !fClock) {
+    problems.push({
+      severity: "BUG / MODO FOCO",
+      area: "Modo Foco UI",
+      title: "Elementos do Modo Foco ausentes no HTML",
+      explanation: "Faltam matchFocusModeOverlay, focusWsGrid, focusWordChips ou focusMathClock no index.html."
+    });
+    return problems;
+  }
+
+  if (activeRoomState) {
+    if (!Array.isArray(activeRoomState.grid) || activeRoomState.grid.length !== GRID_SIZE) {
+      problems.push({
+        severity: "BUG / MODO FOCO",
+        area: "Grade do Modo Foco",
+        title: "Grade 14x14 inválida ao abrir o Modo Foco",
+        explanation: "activeRoomState.grid não possui 14 linhas; clicar em Modo Foco pode falhar ao montar as células."
+      });
+    }
+    try {
+      const wasHidden = overlay.classList.contains("hidden");
+      openMatchFocusMode();
+      if (fGrid.children.length !== GRID_SIZE * GRID_SIZE) {
+        problems.push({
+          severity: "BUG / MODO FOCO",
+          area: "Renderização do Grid",
+          title: `Modo Foco renderizou ${fGrid.children.length} células em vez de ${GRID_SIZE * GRID_SIZE}`,
+          explanation: "A grade do Modo Foco não completou todas as 196 células."
+        });
+      }
+      if (wasHidden) closeMatchFocusMode();
+    } catch (err) {
+      problems.push({
+        severity: "ERRO / MODO FOCO",
+        area: "Execução openMatchFocusMode",
+        title: err?.message || "Erro ao executar openMatchFocusMode",
+        explanation: "Falha ao abrir ou renderizar a janela do Modo Foco."
+      });
+    }
+  }
+
+  return problems;
+}
+
 async function runFullSiteAuditBot() {
   const findings = [];
   closedRoomsReportList.length = 0;
@@ -576,6 +627,9 @@ async function runFullSiteAuditBot() {
       explanation: "Componentes essenciais não foram encontrados no DOM."
     });
   }
+
+  const focusFindings = testFocusModeRuntimeCheck();
+  focusFindings.forEach(f => addUniqueFinding(findings, f));
 
   const t0 = performance.now();
   try {
@@ -898,7 +952,6 @@ async function toggleFullscreenMode() {
     }
   } catch (e) {}
 
-  // Fallback para iPhone / Safari onde o navegador não suporta Fullscreen API em elemento HTML
   pseudoFullscreenActive = true;
   document.body.classList.add("pseudo-fullscreen-active");
   syncFullscreenButtonLabel();
@@ -909,55 +962,67 @@ document.addEventListener("fullscreenchange", syncFullscreenButtonLabel);
 document.addEventListener("webkitfullscreenchange", syncFullscreenButtonLabel);
 
 function openMatchFocusMode() {
-  if (!activeRoomState || !Array.isArray(activeRoomState.grid)) {
-    return toast("Entre em uma partida para usar o Modo Foco.");
-  }
-  const overlay = document.getElementById("matchFocusModeOverlay");
-  if (!overlay) return;
-
-  const story = STORIES[(activeRoomState.storyIdx || 0) % STORIES.length];
-  document.getElementById("focusStorySub").textContent = `${story.title} • Fase ${activeRoomState.stage || 1}`;
-
-  const claimed = activeRoomState.claimedWords || {};
-  document.getElementById("focusWordChips").innerHTML = story.words.map(item => {
-    const info = claimed[item.word];
-    if (info) {
-      return `<div class="chip claimed" style="background:${CLASS_COLORS[item.cls] || "#10b981"};">✅ ${item.display} (${info.by})</div>`;
+  try {
+    if (!activeRoomState || !Array.isArray(activeRoomState.grid) || activeRoomState.grid.length !== GRID_SIZE) {
+      toast("Entre em uma partida com tabuleiro ativo para usar o Modo Foco.");
+      return;
     }
-    return `<div class="chip">🔍 ${item.display}</div>`;
-  }).join("");
+    const overlay = document.getElementById("matchFocusModeOverlay");
+    if (!overlay) {
+      throw new Error("Elemento matchFocusModeOverlay não encontrado.");
+    }
 
-  const focusGrid = document.getElementById("focusWsGrid");
-  if (focusGrid) {
-    focusGrid.innerHTML = "";
-    const wordClsMap = {};
-    story.words.forEach(w => { wordClsMap[w.word] = w.cls; });
-    const foundCoords = {};
-    (activeRoomState.wordPlacements || []).forEach(pl => {
-      if (claimed[pl.word]) {
-        const col = CLASS_COLORS[wordClsMap[pl.word]] || "#10b981";
-        pl.coords.forEach(coord => { foundCoords[coord] = col; });
-      }
-    });
+    const story = STORIES[(activeRoomState.storyIdx || 0) % STORIES.length];
+    const subEl = document.getElementById("focusStorySub");
+    if (subEl) subEl.textContent = `${story.title} • Fase ${activeRoomState.stage || 1}`;
 
-    for (let r = 0; r < GRID_SIZE; r++) {
-      for (let c = 0; c < GRID_SIZE; c++) {
-        const cell = document.createElement("div");
-        cell.className = "cell";
-        cell.dataset.r = r;
-        cell.dataset.c = c;
-        cell.textContent = activeRoomState.grid[r][c];
-        const key = `${r},${c}`;
-        if (foundCoords[key]) {
-          cell.classList.add("found");
-          cell.style.background = foundCoords[key];
+    const claimed = activeRoomState.claimedWords || {};
+    const chipsEl = document.getElementById("focusWordChips");
+    if (chipsEl) {
+      chipsEl.innerHTML = story.words.map(item => {
+        const info = claimed[item.word];
+        if (info) {
+          return `<div class="chip claimed" style="background:${CLASS_COLORS[item.cls] || "#10b981"};">✅ ${item.display} (${info.by})</div>`;
         }
-        focusGrid.appendChild(cell);
+        return `<div class="chip">🔍 ${item.display}</div>`;
+      }).join("");
+    }
+
+    const focusGrid = document.getElementById("focusWsGrid");
+    if (focusGrid) {
+      focusGrid.innerHTML = "";
+      const wordClsMap = {};
+      story.words.forEach(w => { wordClsMap[w.word] = w.cls; });
+      const foundCoords = {};
+      (activeRoomState.wordPlacements || []).forEach(pl => {
+        if (claimed[pl.word]) {
+          const col = CLASS_COLORS[wordClsMap[pl.word]] || "#10b981";
+          pl.coords.forEach(coord => { foundCoords[coord] = col; });
+        }
+      });
+
+      for (let r = 0; r < GRID_SIZE; r++) {
+        for (let c = 0; c < GRID_SIZE; c++) {
+          const cell = document.createElement("div");
+          cell.className = "cell";
+          cell.dataset.r = r;
+          cell.dataset.c = c;
+          cell.textContent = activeRoomState.grid[r][c];
+          const key = `${r},${c}`;
+          if (foundCoords[key]) {
+            cell.classList.add("found");
+            cell.style.background = foundCoords[key];
+          }
+          focusGrid.appendChild(cell);
+        }
       }
     }
-  }
 
-  overlay.classList.remove("hidden");
+    overlay.classList.remove("hidden");
+  } catch (err) {
+    recordSystemIssue("Modo Foco", err?.message || "Falha ao abrir Modo Foco", "Ocorreu um erro ao montar a visualização em Modo Foco.", "error");
+    toast("Não foi possível abrir o Modo Foco. Veja o relatório no painel.");
+  }
 }
 
 function closeMatchFocusMode() {
