@@ -27,6 +27,16 @@ const ROOM_PIN_LENGTH = 6;
 const TEACHER_IDLE_LOCK_MS = 5 * 60 * 1000;
 const GUEST_INACTIVITY_CLEANUP_MS = 3 * 60 * 1000;
 
+const VERIFIED_TEACHER_DOMAINS = [
+  "prof.educacao.sp.gov.br",
+  "professor.educacao.sp.gov.br"
+];
+
+const BLOCKED_INSTITUTIONAL_DOMAINS = [
+  "servidor.educacao.sp.gov.br",
+  "educacao.sp.gov.br"
+];
+
 const ROLE_TITLES = {
   guest: "Sem conta",
   user: "Usuário",
@@ -217,6 +227,72 @@ function clearAllPurgedMarks() {
   try { localStorage.removeItem(ADMIN_PURGED_ROOMS_KEY); } catch (e) {}
 }
 
+function isStudentOrInstitutionalEmail(emailStr) {
+  const clean = String(emailStr || "").trim().toLowerCase();
+  return (
+    clean.includes("aluno") ||
+    clean.includes("estudante") ||
+    clean.includes("student") ||
+    clean.endsWith(".edu") ||
+    clean.endsWith(".edu.br") ||
+    clean.endsWith(".gov.br") ||
+    clean.includes("escola") ||
+    clean.includes("seduc") ||
+    clean.includes("etec")
+  );
+}
+
+function classifyRegistrationEmail(emailStr) {
+  const clean = String(emailStr || "").trim().toLowerCase();
+  const atIdx = clean.lastIndexOf("@");
+  if (atIdx <= 0) {
+    return { status: "invalid", message: "Informe um e-mail válido." };
+  }
+
+  const domain = clean.slice(atIdx + 1);
+
+  if (VERIFIED_TEACHER_DOMAINS.includes(domain)) {
+    return {
+      status: "verified_teacher",
+      role: "teacher",
+      verifiedTeacher: true,
+      domain
+    };
+  }
+
+  if (
+    BLOCKED_INSTITUTIONAL_DOMAINS.includes(domain) ||
+    domain.endsWith(".educacao.sp.gov.br") ||
+    domain.endsWith(".gov.br") ||
+    domain.endsWith(".edu.br") ||
+    domain.endsWith(".edu") ||
+    clean.includes("servidor.") ||
+    clean.includes("seduc") ||
+    clean.includes("etec")
+  ) {
+    return {
+      status: "blocked_institutional",
+      domain,
+      message: `O domínio @${domain} não é liberado no cadastro automático. Para acesso exclusivo, entre em contato com a administração e solicite uma conta dedicada.`
+    };
+  }
+
+  if (isStudentOrInstitutionalEmail(clean)) {
+    return {
+      status: "blocked_student",
+      domain,
+      message: "E-mails estudantis ou institucionais não são aceitos no cadastro comum. Estudantes entram pelo código escolar sem conta."
+    };
+  }
+
+  return {
+    status: "standard_user",
+    role: "user",
+    verifiedTeacher: false,
+    domain
+  };
+}
+
 function getEffectiveRole() {
   if (!authSession || !authSession.access_token) return "guest";
   const r = String(currentProfile?.role || authSession?.user?.user_metadata?.role || "user").trim().toLowerCase();
@@ -233,10 +309,8 @@ function isAdminUser() {
   return !!(authSession && getEffectiveRole() === "admin");
 }
 
-function isModeratorOrOperator() {
-  if (!authSession) return false;
-  const r = getEffectiveRole();
-  return r === "moderator" || r === "operator";
+function isTeacherOnlyUser() {
+  return !!(authSession && getEffectiveRole() === "teacher");
 }
 
 function canAccessControlPanel() {
@@ -276,21 +350,6 @@ async function persistAuditLogToSupabase(actionType, targetPin = null, details =
       })
     }).catch(() => {});
   } catch (e) {}
-}
-
-function isStudentOrInstitutionalEmail(emailStr) {
-  const clean = String(emailStr || "").trim().toLowerCase();
-  return (
-    clean.includes("aluno") ||
-    clean.includes("estudante") ||
-    clean.includes("student") ||
-    clean.endsWith(".edu") ||
-    clean.endsWith(".edu.br") ||
-    clean.endsWith(".gov.br") ||
-    clean.includes("escola") ||
-    clean.includes("seduc") ||
-    clean.includes("etec")
-  );
 }
 
 function markGuestSessionActive(nick, cls, pin) {
@@ -403,12 +462,14 @@ window.handleNavGroupClick = function(route, submenuId) {
 function syncMenuRoleVisibility() {
   const isLogged = !!(authSession && authSession.access_token);
   const role = getEffectiveRole();
+  const isTeacherOnly = isTeacherOnlyUser();
   const canCtrl = canAccessControlPanel();
   const canTeacher = canAccessTeacherGenerator();
   const allowGuestCode = canUseGuestCodeFlow();
 
   const navLoginBtn = document.getElementById("navLoginBtn");
   const navSignupBtn = document.getElementById("navSignupBtn");
+  const navHomeBtn = document.getElementById("navHomeBtn");
   const navGroupSalasOnline = document.getElementById("navGroupSalasOnline");
   const navGroupSalasOffline = document.getElementById("navGroupSalasOffline");
   const navGroupCodigoEscolar = document.getElementById("navGroupCodigoEscolar");
@@ -419,15 +480,27 @@ function syncMenuRoleVisibility() {
   if (!isLogged) {
     navLoginBtn?.parentElement?.classList.remove("hidden");
     navSignupBtn?.parentElement?.classList.remove("hidden");
+    navHomeBtn?.parentElement?.classList.remove("hidden");
     navGroupSalasOnline?.classList.add("hidden");
     navGroupSalasOffline?.classList.remove("hidden");
     navGroupCodigoEscolar?.classList.remove("hidden");
     navGroupTeacher?.classList.add("hidden");
     navGroupAdmin?.classList.add("hidden");
     navGroupLogout?.classList.add("hidden");
+  } else if (isTeacherOnly) {
+    navLoginBtn?.parentElement?.classList.add("hidden");
+    navSignupBtn?.parentElement?.classList.add("hidden");
+    navHomeBtn?.parentElement?.classList.add("hidden");
+    navGroupSalasOnline?.classList.add("hidden");
+    navGroupSalasOffline?.classList.add("hidden");
+    navGroupCodigoEscolar?.classList.add("hidden");
+    navGroupTeacher?.classList.remove("hidden");
+    navGroupAdmin?.classList.add("hidden");
+    navGroupLogout?.classList.remove("hidden");
   } else {
     navLoginBtn?.parentElement?.classList.add("hidden");
     navSignupBtn?.parentElement?.classList.add("hidden");
+    navHomeBtn?.parentElement?.classList.remove("hidden");
     navGroupSalasOnline?.classList.remove("hidden");
     navGroupSalasOffline?.classList.remove("hidden");
     navGroupCodigoEscolar?.classList.add("hidden");
@@ -453,8 +526,8 @@ function syncMenuRoleVisibility() {
   if (homeLogoutBtn) homeLogoutBtn.classList.toggle("hidden", !isLogged);
   if (homeTopControlBtn) homeTopControlBtn.classList.toggle("hidden", !canCtrl);
 
-  if (homeOnlineTile) homeOnlineTile.classList.toggle("hidden", !isLogged);
-  if (homeGuestCodeTile) homeGuestCodeTile.classList.toggle("hidden", !allowGuestCode);
+  if (homeOnlineTile) homeOnlineTile.classList.toggle("hidden", !isLogged || isTeacherOnly);
+  if (homeGuestCodeTile) homeGuestCodeTile.classList.toggle("hidden", !allowGuestCode || isTeacherOnly);
   if (homeTeacherCard) homeTeacherCard.classList.toggle("hidden", !canTeacher);
   if (homeAdminCard) homeAdminCard.classList.toggle("hidden", !canCtrl);
   if (extBar) extBar.classList.toggle("hidden", role !== "admin");
@@ -649,7 +722,10 @@ async function navigateToRoute(targetPath, replaceState = false, persistRoute = 
   const salasInfo = extractSalasRouteInfo(route);
 
   if (authLoadedOnce) {
-    if (ctrlSub && !canAccessControlPanel()) {
+    if (isTeacherOnlyUser() && route !== "/portal-do-professor") {
+      toast("Conta de professor: acesso exclusivo ao Portal do Professor para gerenciar suas salas.");
+      route = "/portal-do-professor";
+    } else if (ctrlSub && !canAccessControlPanel()) {
       toast("Acesso restrito ao Painel de Controle.");
       route = "/";
     } else if (route === "/portal-do-professor" && !canAccessTeacherGenerator()) {
@@ -739,6 +815,14 @@ async function submitEntrarPage() {
   await loadSessionAndProfile();
   await loadPlatformState();
   checkPendingOperatorInviteForCurrentUser();
+
+  if (isTeacherOnlyUser()) {
+    toast("Login de professor realizado. Acesso exclusivo ao Portal do Professor.");
+    await navigateToRoute("/portal-do-professor");
+    checkAndDisplayPendingNotifications();
+    return;
+  }
+
   toast("Login realizado com sucesso.");
   await navigateToRoute("/");
   checkAndDisplayPendingNotifications();
@@ -747,17 +831,57 @@ async function submitEntrarPage() {
 async function submitCadastroPage() {
   const fullName = String(document.getElementById("cadastroNomeInput")?.value || "").trim();
   const email = String(document.getElementById("cadastroEmailInput")?.value || "").trim().toLowerCase();
+  const birthDate = String(document.getElementById("cadastroNascimentoInput")?.value || "").trim();
   const password = String(document.getElementById("cadastroSenhaInput")?.value || "");
+  const noticeBox = document.getElementById("cadastroInstitutionalNotice");
 
-  if (!email || password.length < 6) return toast("Informe e-mail e senha (mínimo 6 caracteres).");
-  if (isStudentOrInstitutionalEmail(email)) {
-    return toast("E-mails estudantis ou institucionais não são aceitos no cadastro. Estudantes entram pelo código escolar sem conta.");
+  if (noticeBox) {
+    noticeBox.classList.add("hidden");
+    noticeBox.textContent = "";
   }
+
+  if (!fullName) return toast("Informe seu nome completo.");
+  if (!email || password.length < 6) return toast("Informe e-mail e senha (mínimo 6 caracteres).");
+  if (!birthDate) return toast("Informe sua data de nascimento.");
+
+  const classification = classifyRegistrationEmail(email);
+
+  if (classification.status === "invalid") {
+    return toast(classification.message);
+  }
+
+  if (classification.status === "blocked_institutional") {
+    if (noticeBox) {
+      noticeBox.textContent = `⛔ ${classification.message}`;
+      noticeBox.classList.remove("hidden");
+    }
+    return toast("Domínio institucional não liberado no cadastro automático.");
+  }
+
+  if (classification.status === "blocked_student") {
+    if (noticeBox) {
+      noticeBox.textContent = `⚠️ ${classification.message}`;
+      noticeBox.classList.remove("hidden");
+    }
+    return toast("E-mail estudantil não permitido no cadastro.");
+  }
+
+  const assignedRole = classification.status === "verified_teacher" ? "teacher" : "user";
+  const verifiedTeacher = classification.status === "verified_teacher";
 
   const res = await fetch(`${SUPABASE_URL}/auth/v1/signup`, {
     method: "POST",
     headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password, data: { full_name: fullName || email.split("@")[0], role: "user" } })
+    body: JSON.stringify({
+      email,
+      password,
+      data: {
+        full_name: fullName,
+        birth_date: birthDate,
+        role: assignedRole,
+        verified_teacher: verifiedTeacher
+      }
+    })
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data.access_token) {
@@ -772,8 +896,28 @@ async function submitCadastroPage() {
     user: data.user
   };
   localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(authSession));
+
+  await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(data.user.id)}`, {
+    method: "PATCH",
+    headers: { ...getHeaders(true), "Prefer": "return=minimal" },
+    body: JSON.stringify({
+      full_name: fullName,
+      email,
+      birth_date: birthDate,
+      role: assignedRole,
+      verified_teacher: verifiedTeacher
+    })
+  }).catch(() => {});
+
   await loadSessionAndProfile();
   await loadPlatformState();
+
+  if (verifiedTeacher) {
+    toast("Conta de professor verificada. Acesso restrito ao Portal do Professor.");
+    await navigateToRoute("/portal-do-professor");
+    return;
+  }
+
   toast("Conta criada com sucesso.");
   await navigateToRoute("/");
 }
@@ -1147,6 +1291,19 @@ function runSmartRoleAndMenuAudit() {
         });
       } else {
         addWorkingCheck("Isolamento de Usuário Comum", "Sem acesso a Portal do Professor, Painel de Controle ou Código Escolar.");
+      }
+    }
+    if (role === "teacher") {
+      const hasLobbyLeak = !document.getElementById("navGroupSalasOnline")?.classList.contains("hidden") || !document.getElementById("navGroupSalasOffline")?.classList.contains("hidden");
+      if (hasLobbyLeak) {
+        problems.push({
+          severity: "FALHA / PROFESSOR",
+          area: "Isolamento do Professor",
+          title: "Professor com acesso visível a Salas Online/Offline de jogo",
+          explanation: "Professor deve acessar apenas o Portal do Professor para gerar e administrar salas."
+        });
+      } else {
+        addWorkingCheck("Isolamento do Professor", "Professor restrito ao Portal do Professor para gerenciar suas salas.");
       }
     }
   } else {
@@ -1758,6 +1915,10 @@ function saveActiveMatchContext(extra = {}) {
 function clearSavedMatchContext() { try { localStorage.removeItem(ACTIVE_MATCH_STORAGE_KEY); } catch (e) {} clearPendingMathSession(); }
 
 function startOfflineBotSoloMatch() {
+  if (isTeacherOnlyUser()) {
+    toast("Conta de professor não entra em partidas de jogo.");
+    return navigateToRoute("/portal-do-professor");
+  }
   isOfflineBotMode = true;
   const nick = authSession ? (currentProfile?.full_name || currentProfile?.email || "Jogador") : "Jogador sem conta";
   const cls = "Offline", storyIdx = Math.floor(Math.random() * STORIES.length), story = STORIES[storyIdx];
@@ -1986,12 +2147,18 @@ async function loadSessionAndProfile() {
     }
     authSession = parsed;
 
-    const fallbackRole = String(authSession.user?.user_metadata?.role || "user").toLowerCase();
+    const emailLower = String(authSession.user.email || "").trim().toLowerCase();
+    const domainCheck = classifyRegistrationEmail(emailLower);
+    const fallbackRole = domainCheck.status === "verified_teacher"
+      ? "teacher"
+      : String(authSession.user?.user_metadata?.role || "user").toLowerCase();
+
     currentProfile = {
       id: authSession.user.id,
-      email: authSession.user.email || "",
+      email: emailLower,
       full_name: authSession.user.user_metadata?.full_name || "",
       role: fallbackRole,
+      verified_teacher: domainCheck.status === "verified_teacher",
       subscription_status: "active"
     };
 
@@ -2003,6 +2170,10 @@ async function loadSessionAndProfile() {
       const rows = await res.json().catch(() => []);
       if (Array.isArray(rows) && rows[0]) {
         currentProfile = { ...currentProfile, ...rows[0] };
+        if (domainCheck.status === "verified_teacher") {
+          currentProfile.role = "teacher";
+          currentProfile.verified_teacher = true;
+        }
       }
     }
   } catch (e) {
@@ -2180,6 +2351,10 @@ async function persistRoomPlayerJoined(pin, pKey, nick, cls) {
 }
 
 async function activatePlayerArena(pin, nick, cls, roomRow, skipJoinEvent = false, targetSlugPath = "") {
+  if (isTeacherOnlyUser()) {
+    toast("Conta de professor não entra em partidas de jogo.");
+    return navigateToRoute("/portal-do-professor");
+  }
   const cleanPin = String(pin || "").trim().toUpperCase();
   const pKey = makePlayerKey(nick, cls);
   const entryCheck = canPlayerEnterRoom(roomRow, pKey);
@@ -2235,6 +2410,7 @@ async function openRoomBySlugRoute(pin, slugRoute) {
 
 function syncSalas24hView() {
   if (!authSession) return navigateToRoute("/", true);
+  if (isTeacherOnlyUser()) return navigateToRoute("/portal-do-professor", true);
   const label = currentProfile?.full_name || currentProfile?.email || authSession?.user?.email || "Conta";
   document.getElementById("salas24hLoggedUser").textContent = label;
   const nickInput = document.getElementById("playerNick24h");
@@ -2264,6 +2440,7 @@ function render24hRoomCards() {
 
 function joinRoom24hByCustomPin() {
   if (!authSession) return navigateToRoute("/", true);
+  if (isTeacherOnlyUser()) return navigateToRoute("/portal-do-professor", true);
   const pin = String(document.getElementById("customPinJoin24h")?.value || "").trim().toUpperCase();
   if (!/^[A-Z0-9]{4,10}$/.test(pin)) return toast("Digite um código válido.");
   enterRoom24h(pin, `Sala ${pin}`, 0);
@@ -2271,6 +2448,7 @@ function joinRoom24hByCustomPin() {
 
 async function enterRoom24h(pin, label, storyIdx = 0) {
   if (!authSession) return navigateToRoute("/", true);
+  if (isTeacherOnlyUser()) return navigateToRoute("/portal-do-professor", true);
   const cleanPin = String(pin || "").trim().toUpperCase();
   const nick = String(document.getElementById("playerNick24h")?.value || currentProfile?.full_name || "Jogador").trim();
   const cls = String(document.getElementById("playerClass24h")?.value || "Geral").trim() || "Geral";
@@ -2282,7 +2460,7 @@ async function enterRoom24h(pin, label, storyIdx = 0) {
 }
 
 async function restoreMatchIfSavedAfterReload() {
-  if (!authSession) return;
+  if (!authSession || isTeacherOnlyUser()) return;
   if (extractRoomSlugInfo(window.location.pathname) || parseControlRoutePtBr(window.location.pathname)) return;
   try {
     const raw = localStorage.getItem(ACTIVE_MATCH_STORAGE_KEY);
