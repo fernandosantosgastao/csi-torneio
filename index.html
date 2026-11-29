@@ -59,6 +59,27 @@
       width: 100%;
     }
 
+    .toast-stack-container {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      left: 16px;
+      max-width: 420px;
+      margin-left: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      z-index: 9999;
+      pointer-events: none;
+    }
+
+    .toast-stack-container .toast {
+      position: static;
+      margin: 0;
+      pointer-events: auto;
+      word-break: break-word;
+    }
+
     header {
       position: fixed;
       top: 0;
@@ -1076,6 +1097,7 @@
 
 <div class="confetti-layer hidden" id="confettiLayer"></div>
 <div class="mobile-nav-backdrop" id="mobileNavBackdrop" onclick="toggleMobileNavDrawer(true)"></div>
+<div class="toast-stack-container" id="toastStackContainer" aria-live="polite"></div>
 
 <header>
   <button type="button" class="mobile-menu-toggle" id="btnMobileMenuToggle" onclick="event.stopPropagation(); toggleMobileNavDrawer();" aria-label="Abrir menu">☰</button>
@@ -2002,6 +2024,6 @@
     window.addEventListener("storage", updateDrawerUser);
   })();
 </script>
-<script src="/app.js?v=46"></script>
+<script src="/app.js?v=47"></script>
 </body>
 </html>
