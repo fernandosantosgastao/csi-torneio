@@ -2318,6 +2318,7 @@ function renderSchoolsListView() {
   }
 
   const canDel = isAdminUser() || getEffectiveRole() === "moderator";
+  const isMasterAdmin = isAdminUser();
   tbody.innerHTML = filtered.map(it => {
     const safeSlug = escapeJsSingle(it.slug);
     const addrFull = [it.address, it.city, it.phone].filter(Boolean).join(" • ");
@@ -2337,6 +2338,9 @@ function renderSchoolsListView() {
             ${it.source === "unregistered" ? `<button type="button" class="btn-success btn-xs" onclick="prefillRegisterUnregisteredSchool('${escapeJsSingle(it.rawLabel)}')">➕ Cadastrar</button>` : ""}
             ${it.source === "db" && it.id ? `<button type="button" class="btn-ghost btn-xs" onclick="editAdminSchoolById('${escapeJsSingle(it.id)}')">✏️ Editar</button>` : ""}
             ${it.source === "db" && it.id && canDel ? `<button type="button" class="btn-danger btn-xs" onclick="deleteAdminSchoolById('${escapeJsSingle(it.id)}', '${escapeJsSingle(it.rawLabel)}')">🗑️ Excluir</button>` : ""}
+            ${it.source === "room" && canDel ? `<button type="button" class="btn-danger btn-xs" onclick="adminDeleteSchoolEntry('room', '${escapeJsSingle(it.pin)}', '${escapeJsSingle(it.rawLabel)}')">🗑️ Excluir</button>` : ""}
+            ${it.source === "room" && isMasterAdmin ? `<button type="button" class="btn-danger btn-xs" onclick="adminPermanentDeleteRoom('${escapeJsSingle(it.pin)}')">✕ Definitiva</button>` : ""}
+            ${it.source === "unregistered" && canDel ? `<button type="button" class="btn-danger btn-xs" onclick="adminDeleteSchoolEntry('unregistered', '', '${escapeJsSingle(it.rawLabel)}')">🗑️ Excluir</button>` : ""}
           </div>
         </td>
       </tr>
@@ -2354,6 +2358,53 @@ function prefillRegisterUnregisteredSchool(schoolName) {
   const cieInput = document.getElementById("adminSchoolCieInput");
   cieInput?.scrollIntoView({ behavior: "smooth", block: "center" });
   toast("🏫 Preencha o código CIE e salve para efetivar o cadastro da escola.");
+}
+
+async function adminDeleteSchoolEntry(source, refIdOrPin, label = "este registro") {
+  if (!isAdminUser() && getEffectiveRole() !== "moderator") return toast("Acesso negado.");
+  await ensureFreshAuthSession(false).catch(() => null);
+
+  if (source === "room") {
+    const cleanPin = String(refIdOrPin || "").trim().toUpperCase();
+    if (!cleanPin) return toast("Código inválido.");
+    if (!window.confirm(`Mover a turma/escola "${label}" (${cleanPin}) para a lixeira? Ela sairá de Escolas e de Salas.`)) return;
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}`, {
+      method: "PATCH",
+      headers: { ...getHeaders(true), "Prefer": "return=minimal" },
+      body: JSON.stringify({ deleted_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+    }).catch(() => null);
+    if (!res || !res.ok) return toast("Falha ao enviar registro para a lixeira.");
+    recordAdminAuditAction(`Moveu "${label}" (${cleanPin}) de Escolas para a lixeira`, "", cleanPin, "DELETE_SCHOOL_ROOM");
+    await refreshControlPanel();
+    toast("🗑️ Removida de Escolas/Salas e enviada para a lixeira.");
+    return;
+  }
+
+  if (source === "unregistered") {
+    const cleanName = String(label || "").trim().toLowerCase();
+    if (!cleanName) return toast("Escola inválida.");
+    if (!window.confirm(`Remover a escola não cadastrada "${label}" dos perfis vinculados?`)) return;
+    const matches = (cachedUsersForAdmin || []).filter(u => String(u.school_name || "").trim().toLowerCase() === cleanName);
+    for (const u of matches) {
+      if (!u?.id) continue;
+      const rpcRes = await callSupabaseRpc("admin_update_member_profile", {
+        p_user_id: u.id,
+        p_school_cie: "",
+        p_school_name: "",
+        p_notes: ""
+      });
+      if (!rpcRes || rpcRes.ok === false) {
+        await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(u.id)}`, {
+          method: "PATCH",
+          headers: { ...getHeaders(true), "Prefer": "return=minimal" },
+          body: JSON.stringify({ school_cie: "", school_name: "", notes: "" })
+        }).catch(() => {});
+      }
+    }
+    recordAdminAuditAction(`Removeu escola não cadastrada "${label}"`, "", null, "DELETE_UNREGISTERED_SCHOOL");
+    await refreshControlPanel();
+    toast("🗑️ Escola não cadastrada removida.");
+  }
 }
 
 function openCurrentSchoolTeachersRoute() {
