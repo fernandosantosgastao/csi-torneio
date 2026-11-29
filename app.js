@@ -38,13 +38,6 @@ const ROLE_TITLES = {
   bot_server_test: "Diagnóstico"
 };
 
-const DEFAULT_24H_ROOMS = [
-  { pin: "A24H01", label: "Arena 24h • Alfa", storyIdx: 0 },
-  { pin: "B24H02", label: "Arena 24h • Beta", storyIdx: 1 },
-  { pin: "C24H03", label: "Arena 24h • Gama", storyIdx: 2 },
-  { pin: "D24H04", label: "Arena 24h • Delta", storyIdx: 3 }
-];
-
 const STORIES = [
   {
     title: "O Enigma da Cabana do Mago",
@@ -163,6 +156,7 @@ const POPUP_VIEWS_STORAGE_KEY = "csi_admin_popup_views_v1";
 const NOTIFICATIONS_STORAGE_KEY = "csi_admin_notifications_v1";
 const OPERATOR_INVITES_STORAGE_KEY = "csi_operator_invites_v1";
 const GUEST_SESSION_KEY = "csi_guest_session_v1";
+const ADMIN_PURGED_ROOMS_KEY = "csi_admin_purged_rooms_v1";
 
 let authSession = null;
 let currentProfile = null;
@@ -204,6 +198,36 @@ const closedRoomsReportList = [];
 let lastMeasuredLatencyMs = 0;
 let lastHealthLevel = "online";
 let lastHealthSummary = "Sistema operacional e conectado.";
+
+/* ============================================================================
+   REGISTRO DE EXCLUSÕES DO ADMIN (PARA NÃO REAPARECEREM)
+   ============================================================================ */
+function getAdminPurgedRooms() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(ADMIN_PURGED_ROOMS_KEY) || "[]");
+    return Array.isArray(arr) ? arr.map(p => String(p).toUpperCase()) : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function markRoomPurgedByAdmin(pin) {
+  const clean = String(pin || "").trim().toUpperCase();
+  if (!clean) return;
+  const list = new Set(getAdminPurgedRooms());
+  list.add(clean);
+  try { localStorage.setItem(ADMIN_PURGED_ROOMS_KEY, JSON.stringify(Array.from(list))); } catch (e) {}
+}
+
+function clearRoomPurgedMark(pin) {
+  const clean = String(pin || "").trim().toUpperCase();
+  const list = getAdminPurgedRooms().filter(p => p !== clean);
+  try { localStorage.setItem(ADMIN_PURGED_ROOMS_KEY, JSON.stringify(list)); } catch (e) {}
+}
+
+function clearAllPurgedMarks() {
+  try { localStorage.removeItem(ADMIN_PURGED_ROOMS_KEY); } catch (e) {}
+}
 
 /* ============================================================================
    CARGOS, PODERES, CONVITE DE OPERADOR E LIMPEZA DE SEM-CONTA
@@ -255,6 +279,24 @@ function getActionActorLabel() {
   if (r === "bot_server_test") return "Diagnóstico";
   if (r === "teacher") return "Professor";
   return "Usuário";
+}
+
+async function persistAuditLogToSupabase(actionType, targetPin = null, details = {}) {
+  if (!authSession?.access_token) return;
+  try {
+    await fetch(`${SUPABASE_URL}/rest/v1/admin_audit_logs`, {
+      method: "POST",
+      headers: { ...getHeaders(true), "Prefer": "return=minimal" },
+      body: JSON.stringify({
+        actor_id: authSession.user?.id || null,
+        actor_email: currentProfile?.email || authSession.user?.email || "",
+        actor_label: getActionActorLabel(),
+        action_type: actionType,
+        target_pin: targetPin || null,
+        details: details || {}
+      })
+    }).catch(() => {});
+  } catch (e) {}
 }
 
 function isStudentOrInstitutionalEmail(emailStr) {
@@ -326,9 +368,7 @@ async function purgeGuestDataCompletely(noticeMsg = "") {
 }
 
 window.addEventListener("pagehide", () => {
-  if (!authSession) {
-    purgeGuestDataCompletely("");
-  }
+  if (!authSession) purgeGuestDataCompletely("");
 });
 
 function loadOperatorInvites() {
@@ -354,16 +394,12 @@ function checkPendingOperatorInviteForCurrentUser() {
   const inv = operatorInvites.find(item => item.email === myEmail && item.status === "pending");
   if (!inv) return;
 
-  const accepted = window.confirm(
-    "Você recebeu um convite para atuar como Operador.\n\nDeseja aceitar o convite agora?"
-  );
+  const accepted = window.confirm("Você recebeu um convite para atuar como Operador.\n\nDeseja aceitar o convite agora?");
   if (accepted) {
     inv.status = "accepted";
     inv.acceptedAt = new Date().toISOString();
     saveOperatorInvites();
-    if (currentProfile && currentProfile.role !== "admin") {
-      currentProfile.role = "operator";
-    }
+    if (currentProfile && currentProfile.role !== "admin") currentProfile.role = "operator";
     syncMenuRoleVisibility();
     toast("✅ Convite aceito.");
   }
@@ -377,9 +413,7 @@ window.handleNavGroupClick = function(route, submenuId) {
     const sub = document.getElementById(submenuId);
     if (sub) {
       const wasOpen = sub.classList.contains("open");
-      document.querySelectorAll(".mobile-submenu-list").forEach(el => {
-        el.classList.remove("open");
-      });
+      document.querySelectorAll(".mobile-submenu-list").forEach(el => el.classList.remove("open"));
       if (!wasOpen) {
         sub.classList.add("open");
         return;
@@ -418,9 +452,7 @@ function syncMenuRoleVisibility() {
   }
 
   const entrarBtnEscolar = document.getElementById("entrarBtnEscolar");
-  if (entrarBtnEscolar) {
-    entrarBtnEscolar.classList.toggle("hidden", isLogged);
-  }
+  if (entrarBtnEscolar) entrarBtnEscolar.classList.toggle("hidden", isLogged);
 }
 
 /* ============================================================================
@@ -431,46 +463,18 @@ function parseControlRoutePtBr(pathname) {
   if (!clean.startsWith("/painel-de-controle")) return null;
 
   const userMatch = clean.match(/^\/painel-de-controle\/escolas\/([^/]+)\/([^/]+)$/i);
-  if (userMatch) {
-    return {
-      subKey: "school_user",
-      route: clean,
-      schoolSlug: decodeURIComponent(userMatch[1]),
-      userSlug: decodeURIComponent(userMatch[2])
-    };
-  }
+  if (userMatch) return { subKey: "school_user", route: clean, schoolSlug: decodeURIComponent(userMatch[1]), userSlug: decodeURIComponent(userMatch[2]) };
 
   const schoolMatch = clean.match(/^\/painel-de-controle\/escolas\/([^/]+)$/i);
-  if (schoolMatch) {
-    return {
-      subKey: "school_detail",
-      route: clean,
-      schoolSlug: decodeURIComponent(schoolMatch[1]),
-      userSlug: ""
-    };
-  }
+  if (schoolMatch) return { subKey: "school_detail", route: clean, schoolSlug: decodeURIComponent(schoolMatch[1]), userSlug: "" };
 
-  if (clean === "/painel-de-controle/escolas") {
-    return { subKey: "schools", route: clean, schoolSlug: "", userSlug: "" };
-  }
-  if (clean === "/painel-de-controle/salas-e-atribuicoes" || clean === "/painel-de-controle/salas-e-atribuições") {
-    return { subKey: "rooms_assign", route: "/painel-de-controle/salas-e-atribuicoes", schoolSlug: "", userSlug: "" };
-  }
-  if (clean === "/painel-de-controle/cargos-e-convites") {
-    return { subKey: "roles_invites", route: clean, schoolSlug: "", userSlug: "" };
-  }
-  if (clean === "/painel-de-controle/servidores-e-testes") {
-    return { subKey: "servers_tests", route: clean, schoolSlug: "", userSlug: "" };
-  }
-  if (clean === "/painel-de-controle/mensagens") {
-    return { subKey: "messages", route: clean, schoolSlug: "", userSlug: "" };
-  }
-  if (clean === "/painel-de-controle/historico" || clean === "/painel-de-controle/histórico") {
-    return { subKey: "history", route: "/painel-de-controle/historico", schoolSlug: "", userSlug: "" };
-  }
-  if (clean === "/painel-de-controle/lixeira") {
-    return { subKey: "trash", route: clean, schoolSlug: "", userSlug: "" };
-  }
+  if (clean === "/painel-de-controle/escolas") return { subKey: "schools", route: clean, schoolSlug: "", userSlug: "" };
+  if (clean === "/painel-de-controle/salas-e-atribuicoes" || clean === "/painel-de-controle/salas-e-atribuições") return { subKey: "rooms_assign", route: "/painel-de-controle/salas-e-atribuicoes", schoolSlug: "", userSlug: "" };
+  if (clean === "/painel-de-controle/cargos-e-convites") return { subKey: "roles_invites", route: clean, schoolSlug: "", userSlug: "" };
+  if (clean === "/painel-de-controle/servidores-e-testes") return { subKey: "servers_tests", route: clean, schoolSlug: "", userSlug: "" };
+  if (clean === "/painel-de-controle/mensagens") return { subKey: "messages", route: clean, schoolSlug: "", userSlug: "" };
+  if (clean === "/painel-de-controle/historico" || clean === "/painel-de-controle/histórico") return { subKey: "history", route: "/painel-de-controle/historico", schoolSlug: "", userSlug: "" };
+  if (clean === "/painel-de-controle/lixeira") return { subKey: "trash", route: clean, schoolSlug: "", userSlug: "" };
 
   return { subKey: "overview", route: "/painel-de-controle", schoolSlug: "", userSlug: "" };
 }
@@ -482,14 +486,12 @@ function extractSalasRouteInfo(pathname) {
   if (clean === "/salas/salas-escolares") return { kind: "escolares", route: clean, pin: "" };
 
   const escolarRoomMatch = clean.match(/^\/salas\/salas-escolares\/([a-z0-9_-]+)$/i);
-  if (escolarRoomMatch) {
-    return { kind: "room_arena", route: clean, pin: escolarRoomMatch[1].toUpperCase() };
-  }
+  if (escolarRoomMatch) return { kind: "room_arena", route: clean, pin: escolarRoomMatch[1].toUpperCase() };
 
   const arena24hMatch = clean.match(/^\/salas\/online-24h\/([a-z0-9-]+)$/i);
   if (arena24hMatch) {
     const slug = arena24hMatch[1];
-    const mPin = slug.match(/^([a-z0-9]{4,8})(?:-|$)/i);
+    const mPin = slug.match(/^([a-z0-9]{4,10})(?:-|$)/i);
     return { kind: "room_arena", route: clean, pin: mPin ? mPin[1].toUpperCase() : "" };
   }
 
@@ -509,17 +511,11 @@ function normalizePath(pathname) {
 
 function readInitialRoute() {
   const rawPath = String(window.location.pathname || "/").replace(/\/+$/, "") || "/";
-  if (parseControlRoutePtBr(rawPath) || extractSalasRouteInfo(rawPath)) {
-    return rawPath;
-  }
-  if (rawPath !== "/" && rawPath !== "/index.html") {
-    return normalizePath(rawPath);
-  }
+  if (parseControlRoutePtBr(rawPath) || extractSalasRouteInfo(rawPath)) return rawPath;
+  if (rawPath !== "/" && rawPath !== "/index.html") return normalizePath(rawPath);
   try {
     const saved = normalizePath(localStorage.getItem(LAST_ROUTE_KEY) || "/entrar");
-    if (saved && saved !== "/") {
-      return saved;
-    }
+    if (saved && saved !== "/") return saved;
   } catch (e) {}
   return "/entrar";
 }
@@ -553,27 +549,20 @@ function setControlSubpageVisibility(subKey) {
   document.getElementById("subTabHistory")?.classList.toggle("active", subKey === "history");
   document.getElementById("subTabTrash")?.classList.toggle("active", subKey === "trash");
 
-  if (subKey === "overview") {
-    document.getElementById("adminPageOverview")?.classList.remove("hidden");
-  } else if (subKey === "rooms_assign") {
-    document.getElementById("adminPageRoomsAssign")?.classList.remove("hidden");
-  } else if (subKey === "schools" || subKey === "school_detail" || subKey === "school_user") {
+  if (subKey === "overview") document.getElementById("adminPageOverview")?.classList.remove("hidden");
+  else if (subKey === "rooms_assign") document.getElementById("adminPageRoomsAssign")?.classList.remove("hidden");
+  else if (subKey === "schools" || subKey === "school_detail" || subKey === "school_user") {
     document.getElementById("adminPageSchools")?.classList.remove("hidden");
     document.getElementById("adminSchoolsSearchResultsCard")?.classList.toggle("hidden", subKey !== "schools");
     document.getElementById("adminSchoolDetailCard")?.classList.toggle("hidden", subKey !== "school_detail");
     document.getElementById("adminSchoolUserDetailCard")?.classList.toggle("hidden", subKey !== "school_user");
-  } else if (subKey === "roles_invites") {
-    document.getElementById("adminPageRolesInvites")?.classList.remove("hidden");
-  } else if (subKey === "servers_tests") {
-    document.getElementById("adminPageServersTests")?.classList.remove("hidden");
-  } else if (subKey === "messages") {
-    document.getElementById("adminPageMessages")?.classList.remove("hidden");
-  } else if (subKey === "history") {
+  } else if (subKey === "roles_invites") document.getElementById("adminPageRolesInvites")?.classList.remove("hidden");
+  else if (subKey === "servers_tests") document.getElementById("adminPageServersTests")?.classList.remove("hidden");
+  else if (subKey === "messages") document.getElementById("adminPageMessages")?.classList.remove("hidden");
+  else if (subKey === "history") {
     document.getElementById("adminPageHistory")?.classList.remove("hidden");
     renderAdminHistoryView();
-  } else if (subKey === "trash") {
-    document.getElementById("adminPageTrash")?.classList.remove("hidden");
-  }
+  } else if (subKey === "trash") document.getElementById("adminPageTrash")?.classList.remove("hidden");
 }
 
 function showRouteSection(route) {
@@ -584,9 +573,7 @@ function showRouteSection(route) {
 
   document.body.classList.toggle("auth-standalone-active", standaloneAuth);
   document.querySelectorAll(".route-view").forEach(sec => sec.classList.add("hidden"));
-  if (!salasInfo?.pin && !isOfflineBotMode) {
-    document.getElementById("activeArenaSection")?.classList.add("hidden");
-  }
+  if (!salasInfo?.pin && !isOfflineBotMode) document.getElementById("activeArenaSection")?.classList.add("hidden");
 
   document.getElementById("navLoginBtn")?.classList.toggle("active", route === "/entrar");
   document.getElementById("navHomeBtn")?.classList.toggle("active", route === "/");
@@ -594,24 +581,17 @@ function showRouteSection(route) {
   document.getElementById("navCreateClassBtn")?.classList.toggle("active", route === "/portal-do-professor");
   document.getElementById("navControlPanelBtn")?.classList.toggle("active", !!ctrlSub);
 
-  if (route === "/entrar") {
-    document.getElementById("routeEntrar")?.classList.remove("hidden");
-  } else if (route === "/cadastro") {
-    document.getElementById("routeCadastro")?.classList.remove("hidden");
-  } else if (route === "/") {
-    document.getElementById("routeHome")?.classList.remove("hidden");
-  } else if (salasInfo?.kind === "online_24h") {
-    document.getElementById("routeSalasOnline24h")?.classList.remove("hidden");
-  } else if (salasInfo?.kind === "offline") {
-    document.getElementById("routeSalasOffline")?.classList.remove("hidden");
-  } else if (salasInfo?.kind === "escolares") {
+  if (route === "/entrar") document.getElementById("routeEntrar")?.classList.remove("hidden");
+  else if (route === "/cadastro") document.getElementById("routeCadastro")?.classList.remove("hidden");
+  else if (route === "/") document.getElementById("routeHome")?.classList.remove("hidden");
+  else if (salasInfo?.kind === "online_24h") document.getElementById("routeSalasOnline24h")?.classList.remove("hidden");
+  else if (salasInfo?.kind === "offline") document.getElementById("routeSalasOffline")?.classList.remove("hidden");
+  else if (salasInfo?.kind === "escolares") {
     document.getElementById("routeSalasEscolares")?.classList.remove("hidden");
     syncEscolarRouteView();
-  } else if (salasInfo?.kind === "room_arena") {
-    document.getElementById("activeArenaSection")?.classList.remove("hidden");
-  } else if (route === "/portal-do-professor") {
-    document.getElementById("routePortalProfessor")?.classList.remove("hidden");
-  } else if (ctrlSub) {
+  } else if (salasInfo?.kind === "room_arena") document.getElementById("activeArenaSection")?.classList.remove("hidden");
+  else if (route === "/portal-do-professor") document.getElementById("routePortalProfessor")?.classList.remove("hidden");
+  else if (ctrlSub) {
     document.getElementById("routeControlPanel")?.classList.remove("hidden");
     const friendly = formatSubRouteFriendlyName(ctrlSub.subKey);
     document.getElementById("adminBreadcrumbBar").textContent = `Painel de Controle • ${friendly}`;
@@ -621,30 +601,21 @@ function showRouteSection(route) {
 }
 
 function pushBackSentinel(route) {
-  try {
-    window.history.replaceState({ route, sentinel: false }, "", route);
-    window.history.pushState({ route, sentinel: true }, "", route);
-  } catch (e) {}
+  try { window.history.replaceState({ route, sentinel: false }, "", route); window.history.pushState({ route, sentinel: true }, "", route); } catch (e) {}
 }
 
 function recordRouteHistory(route, replaceState = false) {
   if (handlingPopState) return;
   try {
-    if (replaceState) {
-      pushBackSentinel(route);
-    } else if (window.location.pathname !== route || !window.history.state?.sentinel) {
-      window.history.pushState({ route, sentinel: true }, "", route);
-    }
+    if (replaceState) pushBackSentinel(route);
+    else if (window.location.pathname !== route || !window.history.state?.sentinel) window.history.pushState({ route, sentinel: true }, "", route);
   } catch (e) {}
 }
 
 async function navigateToRoute(targetPath, replaceState = false, persistRoute = true) {
   closeMatchFocusMode();
   isOfflineBotMode = false;
-  if (offlineBotInterval) {
-    clearInterval(offlineBotInterval);
-    offlineBotInterval = null;
-  }
+  if (offlineBotInterval) { clearInterval(offlineBotInterval); offlineBotInterval = null; }
 
   const route = normalizePath(targetPath);
   const ctrlSub = parseControlRoutePtBr(route);
@@ -654,21 +625,16 @@ async function navigateToRoute(targetPath, replaceState = false, persistRoute = 
     toast("Acesso restrito a contas autorizadas.");
     return navigateToRoute("/", replaceState, persistRoute);
   }
-
   if (authLoadedOnce && route === "/portal-do-professor" && isAdminUser()) {
     toast("Use o Painel de Controle para gerenciar o site e as salas.");
     return navigateToRoute("/painel-de-controle", replaceState, persistRoute);
   }
-
   if (authLoadedOnce && route === "/portal-do-professor" && !authSession) {
     toast("Acesse sua conta de professor para abrir suas turmas.");
   }
 
   const prevRoute = routeStack[routeStack.length - 1];
-  if (!handlingPopState && prevRoute !== route) {
-    routeStack.push(route);
-  }
-
+  if (!handlingPopState && prevRoute !== route) routeStack.push(route);
   if (persistRoute) {
     try { localStorage.setItem(LAST_ROUTE_KEY, route); } catch (e) {}
   }
@@ -677,32 +643,22 @@ async function navigateToRoute(targetPath, replaceState = false, persistRoute = 
   showRouteSection(route);
   updateOnlineCounterUi();
 
-  if (salasInfo?.kind === "room_arena" && salasInfo.pin) {
-    await openRoomBySlugRoute(salasInfo.pin, route);
-  } else if (salasInfo?.kind === "online_24h") {
-    syncSalas24hView();
-  } else if (route === "/") {
-    await loadGlobalRankingTable();
-  } else if (route === "/portal-do-professor") {
+  if (salasInfo?.kind === "room_arena" && salasInfo.pin) await openRoomBySlugRoute(salasInfo.pin, route);
+  else if (salasInfo?.kind === "online_24h") syncSalas24hView();
+  else if (route === "/") await loadGlobalRankingTable();
+  else if (route === "/portal-do-professor") {
     syncTeacherGeneratorView();
-    if (authSession && canAccessTeacherGenerator()) {
-      await loadTeacherOwnRooms();
-    }
+    if (authSession && canAccessTeacherGenerator()) await loadTeacherOwnRooms();
   } else if (ctrlSub && canAccessControlPanel()) {
     await refreshControlPanel();
     setControlSubpageVisibility(ctrlSub.subKey);
-    if (ctrlSub.subKey === "school_detail") {
-      openSchoolDetailRoute(ctrlSub.schoolSlug);
-    } else if (ctrlSub.subKey === "school_user") {
-      openSchoolUserDetailRoute(ctrlSub.schoolSlug, ctrlSub.userSlug);
-    }
+    if (ctrlSub.subKey === "school_detail") openSchoolDetailRoute(ctrlSub.schoolSlug);
+    else if (ctrlSub.subKey === "school_user") openSchoolUserDetailRoute(ctrlSub.schoolSlug, ctrlSub.userSlug);
   }
 }
 
 async function navigateAdminSubRoute(targetSubPath) {
-  if (!canAccessControlPanel()) {
-    return toast("Acesso restrito.");
-  }
+  if (!canAccessControlPanel()) return toast("Acesso restrito.");
   const parsed = parseControlRoutePtBr(targetSubPath);
   const routeToUse = parsed ? parsed.route : "/painel-de-controle";
   if (window.location.pathname !== routeToUse) {
@@ -712,11 +668,8 @@ async function navigateAdminSubRoute(targetSubPath) {
   showRouteSection(routeToUse);
   await refreshControlPanel();
   setControlSubpageVisibility(parsed?.subKey || "overview");
-  if (parsed?.subKey === "school_detail") {
-    openSchoolDetailRoute(parsed.schoolSlug);
-  } else if (parsed?.subKey === "school_user") {
-    openSchoolUserDetailRoute(parsed.schoolSlug, parsed.userSlug);
-  }
+  if (parsed?.subKey === "school_detail") openSchoolDetailRoute(parsed.schoolSlug);
+  else if (parsed?.subKey === "school_user") openSchoolUserDetailRoute(parsed.schoolSlug, parsed.userSlug);
 }
 
 /* ============================================================================
@@ -738,11 +691,7 @@ async function submitEntrarPage() {
     return toast(data.msg || data.error_description || "E-mail ou senha incorretos.");
   }
 
-  authSession = {
-    access_token: data.access_token,
-    refresh_token: data.refresh_token || "",
-    user: data.user
-  };
+  authSession = { access_token: data.access_token, refresh_token: data.refresh_token || "", user: data.user };
   localStorage.setItem("csi_teacher_auth", JSON.stringify(authSession));
   await loadSessionAndProfile();
   await loadPlatformState();
@@ -765,11 +714,7 @@ async function submitCadastroPage() {
   const res = await fetch(`${SUPABASE_URL}/auth/v1/signup`, {
     method: "POST",
     headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      email,
-      password,
-      data: { full_name: fullName || email.split("@")[0], role: "user" }
-    })
+    body: JSON.stringify({ email, password, data: { full_name: fullName || email.split("@")[0], role: "user" } })
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data.access_token) {
@@ -777,11 +722,7 @@ async function submitCadastroPage() {
     return toast(data.msg || data.error_description || "Não foi possível criar a conta.");
   }
 
-  authSession = {
-    access_token: data.access_token,
-    refresh_token: data.refresh_token || "",
-    user: data.user
-  };
+  authSession = { access_token: data.access_token, refresh_token: data.refresh_token || "", user: data.user };
   localStorage.setItem("csi_teacher_auth", JSON.stringify(authSession));
   await loadSessionAndProfile();
   await loadPlatformState();
@@ -802,9 +743,7 @@ function syncEscolarRouteView() {
 }
 
 async function submitEscolarCodePage() {
-  if (authSession) {
-    return toast("Saia da sua conta para entrar como estudante sem conta.");
-  }
+  if (authSession) return toast("Saia da sua conta para entrar como estudante sem conta.");
   const nick = String(document.getElementById("escolarNomeInput")?.value || "").trim();
   const cls = String(document.getElementById("escolarTurmaInput")?.value || "Geral").trim() || "Geral";
   const pin = String(document.getElementById("escolarCodigoInput")?.value || "").trim().toUpperCase();
@@ -812,15 +751,12 @@ async function submitEscolarCodePage() {
   if (!/^[A-Z0-9]{4,10}$/.test(pin)) return toast("Digite o código da sala escolar.");
 
   const roomRow = await fetchLatestRoomSnapshot(pin).catch(() => null);
-  if (!roomRow || !roomRow.state?.grid) {
-    return toast(`Sala ${pin} não encontrada.`);
-  }
+  if (!roomRow || !roomRow.state?.grid) return toast(`Sala ${pin} não encontrada.`);
   const pKey = makePlayerKey(nick, cls);
   const check = canPlayerEnterRoom(roomRow, pKey);
   if (!check.allowed) return toast(check.msg);
 
-  const routePath = `/salas/salas-escolares/${pin.toLowerCase()}`;
-  await activatePlayerArena(pin, nick, cls, roomRow, false, routePath);
+  await activatePlayerArena(pin, nick, cls, roomRow, false, `/salas/salas-escolares/${pin.toLowerCase()}`);
   toast(`Entrou na sala ${pin}.`);
 }
 
@@ -863,9 +799,7 @@ function renderSchoolsListView() {
         <td><strong style="color:var(--gold);">${r.pin}</strong></td>
         <td>${r.ownerName || "Professor"}</td>
         <td>${r.playersCount} / ${r.maxStudents || 40}</td>
-        <td>
-          <button type="button" class="btn-primary btn-xs" onclick="navigateAdminSubRoute('/painel-de-controle/escolas/${schoolSlug}')">Abrir</button>
-        </td>
+        <td><button type="button" class="btn-primary btn-xs" onclick="navigateAdminSubRoute('/painel-de-controle/escolas/${schoolSlug}')">Abrir</button></td>
       </tr>
     `;
   }).join("");
@@ -890,9 +824,7 @@ function openSchoolDetailRoute(schoolSlug) {
         <td><strong>${u.full_name || "Usuário"}</strong><div style="font-size:0.75rem; color:var(--text-muted);">${u.email || ""}</div></td>
         <td>${ROLE_TITLES[u.role] || u.role || "Usuário"}</td>
         <td><span class="status-pill-active">Ativo</span></td>
-        <td>
-          <button type="button" class="btn-gold btn-xs" onclick="navigateAdminSubRoute('/painel-de-controle/escolas/${targetSlug}/${uSlug}')">Ver</button>
-        </td>
+        <td><button type="button" class="btn-gold btn-xs" onclick="navigateAdminSubRoute('/painel-de-controle/escolas/${targetSlug}/${uSlug}')">Ver</button></td>
       </tr>
     `;
   }).join("");
@@ -909,103 +841,65 @@ function openSchoolUserDetailRoute(schoolSlug, userSlug) {
     `Nome/E-mail: ${matchedUser?.email || userSlug} • Perfil: ${ROLE_TITLES[matchedUser?.role] || matchedUser?.role || "Usuário"}`;
 
   const backBtn = document.getElementById("btnBackToSchoolFromUser");
-  if (backBtn) {
-    backBtn.onclick = () => navigateAdminSubRoute(`/painel-de-controle/escolas/${sSlug}`);
-  }
+  if (backBtn) backBtn.onclick = () => navigateAdminSubRoute(`/painel-de-controle/escolas/${sSlug}`);
 }
 
 /* ============================================================================
    FUNÇÕES BASE, SUPABASE, JOGO E PAINEL DE CONTROLE
    ============================================================================ */
 function addUniqueFinding(targetList, finding) {
-  const exists = targetList.some(item => item.area === finding.area && item.title === finding.title);
-  if (!exists) targetList.push(finding);
+  if (!targetList.some(item => item.area === finding.area && item.title === finding.title)) targetList.push(finding);
 }
 
 function recordSystemIssue(category, summary, detail = "", severity = "error") {
-  const entry = {
-    time: new Date().toLocaleTimeString("pt-BR"),
-    actor: getActionActorLabel(),
-    category,
-    severity,
-    summary,
-    detail: detail ? String(detail).slice(0, 700) : ""
-  };
+  const entry = { time: new Date().toLocaleTimeString("pt-BR"), actor: getActionActorLabel(), category, severity, summary, detail: detail ? String(detail).slice(0, 700) : "" };
   const last = systemIssuesLog[0];
   if (!last || last.summary !== entry.summary || last.detail !== entry.detail) {
     systemIssuesLog.unshift(entry);
     if (systemIssuesLog.length > 80) systemIssuesLog.length = 80;
   }
-  if (severity === "error") {
-    updateSystemHealthIndicator("error", `🔴 ${summary}`);
-  }
+  if (severity === "error") updateSystemHealthIndicator("error", `🔴 ${summary}`);
   renderDiagnosticsBox();
   renderAdminHistoryView();
 }
 
-function recordAdminAuditAction(actionSummary, detail = "") {
-  const role = getEffectiveRole();
-  const actorTag = role === "admin" ? "Administrador" : getActionActorLabel();
-  systemIssuesLog.unshift({
-    time: new Date().toLocaleTimeString("pt-BR"),
-    actor: actorTag,
-    category: "Registro",
-    severity: "info",
-    summary: actionSummary,
-    detail: detail ? String(detail).slice(0, 500) : ""
-  });
+function recordAdminAuditAction(actionSummary, detail = "", targetPin = null, actionType = "ADMIN_ACTION") {
+  const actorTag = getEffectiveRole() === "admin" ? "Administrador" : getActionActorLabel();
+  systemIssuesLog.unshift({ time: new Date().toLocaleTimeString("pt-BR"), actor: actorTag, category: "Registro", severity: "info", summary: actionSummary, detail: detail ? String(detail).slice(0, 500) : "" });
   if (systemIssuesLog.length > 80) systemIssuesLog.length = 80;
   renderAdminHistoryView();
+  if (isAdminUser()) {
+    persistAuditLogToSupabase(actionType, targetPin, { summary: actionSummary, detail });
+  }
 }
 
 function updateSystemHealthIndicator(level, customLabel = "") {
   lastHealthLevel = level;
   const pill = document.getElementById("systemHealthPill");
   if (!pill) return;
-
   pill.classList.remove("status-slow", "status-error");
   const isStaff = canAccessControlPanel();
 
   if (!navigator.onLine) {
-    lastHealthLevel = "error";
-    lastHealthSummary = "Sem conexão com a internet.";
-    pill.classList.add("status-error");
-    pill.textContent = "🔴 SEM REDE";
-    renderDiagnosticsBox();
-    return;
+    lastHealthLevel = "error"; lastHealthSummary = "Sem conexão com a internet.";
+    pill.classList.add("status-error"); pill.textContent = "🔴 SEM REDE";
+    renderDiagnosticsBox(); return;
   }
-
   if (lastMeasuredLatencyMs >= VERY_SLOW_LATENCY_THRESHOLD_MS) {
-    lastHealthLevel = "error";
-    lastHealthSummary = `Conexão lenta (${lastMeasuredLatencyMs} ms).`;
-    pill.classList.add("status-error");
-    pill.textContent = "🔴 LENTA";
-    renderDiagnosticsBox();
-    return;
+    lastHealthLevel = "error"; lastHealthSummary = `Conexão lenta (${lastMeasuredLatencyMs} ms).`;
+    pill.classList.add("status-error"); pill.textContent = "🔴 LENTA";
+    renderDiagnosticsBox(); return;
   }
-
   if (level === "error") {
-    if (isStaff) {
-      lastHealthSummary = customLabel || "Falha detectada.";
-      pill.classList.add("status-error");
-      pill.textContent = "🔴 PROBLEMA";
-    } else {
-      lastHealthLevel = "slow";
-      lastHealthSummary = "Instabilidade de conexão.";
-      pill.classList.add("status-slow");
-      pill.textContent = "🟡 LENTO";
-    }
+    if (isStaff) { lastHealthSummary = customLabel || "Falha detectada."; pill.classList.add("status-error"); pill.textContent = "🔴 PROBLEMA"; }
+    else { lastHealthLevel = "slow"; lastHealthSummary = "Instabilidade de conexão."; pill.classList.add("status-slow"); pill.textContent = "🟡 LENTO"; }
   } else if (level === "slow" || lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS) {
-    lastHealthLevel = "slow";
-    lastHealthSummary = customLabel || `Conexão lenta (${lastMeasuredLatencyMs} ms).`;
-    pill.classList.add("status-slow");
-    pill.textContent = "🟡 LENTO";
+    lastHealthLevel = "slow"; lastHealthSummary = customLabel || `Conexão lenta (${lastMeasuredLatencyMs} ms).`;
+    pill.classList.add("status-slow"); pill.textContent = "🟡 LENTO";
   } else {
-    lastHealthLevel = "online";
-    lastHealthSummary = customLabel || `Online (${lastMeasuredLatencyMs || 120} ms).`;
+    lastHealthLevel = "online"; lastHealthSummary = customLabel || `Online (${lastMeasuredLatencyMs || 120} ms).`;
     pill.textContent = "🟢 ONLINE";
   }
-
   renderDiagnosticsBox();
 }
 
@@ -1020,17 +914,11 @@ function syncClosedRoomsAlertLight() {
 
 function openClosedRoomsAlertModal() {
   const bodyEl = document.getElementById("closedRoomsAlertBody");
-  if (bodyEl) {
-    bodyEl.textContent = closedRoomsReportList.length
-      ? closedRoomsReportList.join("\n• ")
-      : "Nenhuma sala fechada no momento.";
-  }
+  if (bodyEl) bodyEl.textContent = closedRoomsReportList.length ? closedRoomsReportList.join("\n• ") : "Nenhuma sala fechada no momento.";
   document.getElementById("closedRoomsAlertModal")?.classList.remove("hidden");
 }
 
-function closeClosedRoomsAlertModal() {
-  document.getElementById("closedRoomsAlertModal")?.classList.add("hidden");
-}
+function closeClosedRoomsAlertModal() { document.getElementById("closedRoomsAlertModal")?.classList.add("hidden"); }
 
 function openBeautifulPopup(title, body, badge = "✨ AVISO") {
   document.getElementById("beautifulPopupBadge").textContent = badge;
@@ -1039,23 +927,16 @@ function openBeautifulPopup(title, body, badge = "✨ AVISO") {
   document.getElementById("beautifulPopupModal")?.classList.remove("hidden");
 }
 
-function closeBeautifulPopupModal() {
-  document.getElementById("beautifulPopupModal")?.classList.add("hidden");
-}
+function closeBeautifulPopupModal() { document.getElementById("beautifulPopupModal")?.classList.add("hidden"); }
 
 function getRoomPopupsMap() {
-  try {
-    return JSON.parse(localStorage.getItem(ROOM_POPUPS_STORAGE_KEY) || "{}");
-  } catch (e) {
-    return {};
-  }
+  try { return JSON.parse(localStorage.getItem(ROOM_POPUPS_STORAGE_KEY) || "{}"); } catch (e) { return {}; }
 }
 
 function saveAdminRoomPopupMessage() {
   const pin = String(document.getElementById("adminRoomPopupPin")?.value || "").trim().toUpperCase();
   const freq = String(document.getElementById("adminRoomPopupFreq")?.value || "always");
   const message = String(document.getElementById("adminRoomPopupText")?.value || "").trim();
-
   if (!pin) return toast("Informe o código da sala.");
   if (!message) return toast("Escreva a mensagem.");
 
@@ -1069,15 +950,14 @@ function saveAdminRoomPopupMessage() {
     localStorage.setItem(POPUP_VIEWS_STORAGE_KEY, JSON.stringify(viewsMap));
   } catch (e) {}
 
-  recordAdminAuditAction(`Salvou aviso para a sala ${pin}`, message);
+  recordAdminAuditAction(`Salvou aviso para a sala ${pin}`, message, pin, "SAVE_ROOM_POPUP");
   toast(`✨ Aviso salvo para a sala ${pin}.`);
 }
 
 function maybeShowTeacherRoomPopup(pin, roomLabel = "") {
   if (!pin || !authSession) return;
   const cleanPin = String(pin).trim().toUpperCase();
-  const map = getRoomPopupsMap();
-  const cfg = map[cleanPin];
+  const cfg = getRoomPopupsMap()[cleanPin];
   if (!cfg || !cfg.message) return;
 
   if (cfg.freq !== "always") {
@@ -1090,11 +970,7 @@ function maybeShowTeacherRoomPopup(pin, roomLabel = "") {
     localStorage.setItem(POPUP_VIEWS_STORAGE_KEY, JSON.stringify(viewsMap));
   }
 
-  openBeautifulPopup(
-    `Aviso da Sala ${cleanPin}${roomLabel ? ` • ${roomLabel}` : ""}`,
-    cfg.message,
-    "💬 MENSAGEM"
-  );
+  openBeautifulPopup(`Aviso da Sala ${cleanPin}${roomLabel ? ` • ${roomLabel}` : ""}`, cfg.message, "💬 MENSAGEM");
 }
 
 function openQuickMessageForCurrentInspectedRoom() {
@@ -1106,32 +982,22 @@ function openQuickMessageForCurrentInspectedRoom() {
 
 function toggleAdminNotifyTargetInput() {
   const type = String(document.getElementById("adminNotifyTargetType")?.value || "all_teachers");
-  const wrap = document.getElementById("adminNotifySpecificWrap");
-  if (wrap) wrap.classList.toggle("hidden", type !== "specific_email");
+  document.getElementById("adminNotifySpecificWrap")?.classList.toggle("hidden", type !== "specific_email");
 }
 
 function sendAdminBroadcastNotification() {
   const targetType = String(document.getElementById("adminNotifyTargetType")?.value || "all_teachers");
   const specificValue = String(document.getElementById("adminNotifySpecificValue")?.value || "").trim().toLowerCase();
   const text = String(document.getElementById("adminNotifyMessageText")?.value || "").trim();
-
   if (!text) return toast("Digite a mensagem.");
-  if (targetType === "specific_email" && !specificValue) {
-    return toast("Informe o e-mail.");
-  }
+  if (targetType === "specific_email" && !specificValue) return toast("Informe o e-mail.");
 
   let list = [];
   try { list = JSON.parse(localStorage.getItem(NOTIFICATIONS_STORAGE_KEY) || "[]"); } catch (e) {}
-  list.unshift({
-    id: `notif_${Date.now()}`,
-    targetType,
-    specificValue,
-    text,
-    createdAt: new Date().toLocaleTimeString("pt-BR")
-  });
+  list.unshift({ id: `notif_${Date.now()}`, targetType, specificValue, text, createdAt: new Date().toLocaleTimeString("pt-BR") });
   localStorage.setItem(NOTIFICATIONS_STORAGE_KEY, JSON.stringify(list.slice(0, 30)));
 
-  recordAdminAuditAction(`Enviou notificação (${targetType})`, text);
+  recordAdminAuditAction(`Enviou notificação (${targetType})`, text, null, "SEND_NOTIFICATION");
   toast("📨 Notificação enviada.");
   checkAndDisplayPendingNotifications();
 }
@@ -1160,14 +1026,11 @@ function checkAndDisplayPendingNotifications() {
 
 function computeOnlineBreakdown() {
   const inArena = isStudentInActiveArena();
-  const playersInActiveRoom = activeRoomState?.players
-    ? Object.values(activeRoomState.players).filter(p => !p.removedFromRoom).length
-    : 0;
+  const playersInActiveRoom = activeRoomState?.players ? Object.values(activeRoomState.players).filter(p => !p.removedFromRoom).length : 0;
   const playingCount = inArena ? Math.max(1, playersInActiveRoom) : playersInActiveRoom;
   const lobbyCount = !inArena ? 1 : 0;
   const supportCount = 0;
-  const totalOnline = Math.max(1, playingCount + lobbyCount + supportCount);
-  return { totalOnline, lobbyCount, playingCount, supportCount };
+  return { totalOnline: Math.max(1, playingCount + lobbyCount + supportCount), lobbyCount, playingCount, supportCount };
 }
 
 function updateOnlineCounterUi() {
@@ -1190,9 +1053,7 @@ function openOnlineBreakdownModal() {
   document.getElementById("onlineBreakdownModal")?.classList.remove("hidden");
 }
 
-function closeOnlineBreakdownModal() {
-  document.getElementById("onlineBreakdownModal")?.classList.add("hidden");
-}
+function closeOnlineBreakdownModal() { document.getElementById("onlineBreakdownModal")?.classList.add("hidden"); }
 
 function renderAdminHistoryView() {
   const box = document.getElementById("adminHistoryBox");
@@ -1215,12 +1076,7 @@ function testFocusModeRuntimeCheck() {
   const fClock = document.getElementById("focusMathClock");
 
   if (!btnFocus || !overlay || !fGrid || !fChips || !fClock) {
-    problems.push({
-      severity: "FALHA",
-      area: "Modo Foco",
-      title: "Elementos do Modo Foco não encontrados",
-      explanation: "Verifique os componentes do Modo Foco na tela."
-    });
+    problems.push({ severity: "FALHA", area: "Modo Foco", title: "Elementos do Modo Foco não encontrados", explanation: "Verifique os componentes do Modo Foco." });
     return problems;
   }
 
@@ -1229,21 +1085,11 @@ function testFocusModeRuntimeCheck() {
       const wasHidden = overlay.classList.contains("hidden");
       btnFocus.click();
       if (fGrid.children.length !== GRID_SIZE * GRID_SIZE) {
-        problems.push({
-          severity: "FALHA",
-          area: "Grade",
-          title: `Grade exibiu ${fGrid.children.length} células em vez de ${GRID_SIZE * GRID_SIZE}`,
-          explanation: "Quantidade de células diferente do esperado."
-        });
+        problems.push({ severity: "FALHA", area: "Grade", title: `Grade exibiu ${fGrid.children.length} células em vez de ${GRID_SIZE * GRID_SIZE}`, explanation: "Quantidade diferente do esperado." });
       }
       if (wasHidden) closeMatchFocusMode();
     } catch (err) {
-      problems.push({
-        severity: "FALHA",
-        area: "Modo Foco",
-        title: err?.message || "Erro no Modo Foco",
-        explanation: "Falha ao abrir o Modo Foco."
-      });
+      problems.push({ severity: "FALHA", area: "Modo Foco", title: err?.message || "Erro no Modo Foco", explanation: "Falha ao abrir o Modo Foco." });
     }
   }
   return problems;
@@ -1255,40 +1101,18 @@ async function runFocusedBotSuite(suiteKey = "full") {
   if (suiteKey === "routes_menus") {
     const requiredIds = ["btnMobileMenuToggle", "mainNavPills", "navLoginBtn", "navHomeBtn", "navSalas24hBtn", "navCreateClassBtn", "navControlPanelBtn"];
     const missing = requiredIds.filter(id => !document.getElementById(id));
-    if (missing.length) {
-      addUniqueFinding(auditFindings, {
-        severity: "FALHA",
-        area: "Menus",
-        title: `Itens de menu ausentes: ${missing.join(", ")}`,
-        explanation: "Alguns botões do menu não foram encontrados."
-      });
-    }
-    renderDiagnosticsBox();
-    toast("🧭 Verificação de menus concluída.");
-    return;
+    if (missing.length) addUniqueFinding(auditFindings, { severity: "FALHA", area: "Menus", title: `Itens ausentes: ${missing.join(", ")}`, explanation: "Botões não encontrados." });
+    renderDiagnosticsBox(); toast("🧭 Verificação de menus concluída."); return;
   }
-
   if (suiteKey === "rooms_realtime") {
-    await runFullSiteAuditBot();
-    renderDiagnosticsBox();
-    toast("📡 Verificação de salas concluída.");
-    return;
+    await runFullSiteAuditBot(); renderDiagnosticsBox(); toast("📡 Verificação de salas concluída."); return;
   }
-
   if (suiteKey === "roles_security") {
     if (isAdminUser() && canAccessTeacherGenerator()) {
-      addUniqueFinding(auditFindings, {
-        severity: "AVISO",
-        area: "Perfis",
-        title: "Acesso de professor ativo para conta administrativa",
-        explanation: "Perfis devem permanecer separados."
-      });
+      addUniqueFinding(auditFindings, { severity: "AVISO", area: "Perfis", title: "Acesso de professor ativo para conta administrativa", explanation: "Perfis devem ficar separados." });
     }
-    renderDiagnosticsBox();
-    toast("🛡️ Verificação de acessos concluída.");
-    return;
+    renderDiagnosticsBox(); toast("🛡️ Verificação de acessos concluída."); return;
   }
-
   await runSystemHealthCheck(true);
 }
 
@@ -1304,56 +1128,29 @@ async function runFullSiteAuditBot() {
     "recompositionChoiceModal", "eliminatedPlayerModal", "toastStackContainer"
   ];
   const missingDom = requiredDomIds.filter(id => !document.getElementById(id));
-  if (missingDom.length) {
-    addUniqueFinding(findings, {
-      severity: "FALHA",
-      area: "Interface",
-      title: `Componentes ausentes: ${missingDom.join(", ")}`,
-      explanation: "Elementos da interface não foram localizados."
-    });
-  }
+  if (missingDom.length) addUniqueFinding(findings, { severity: "FALHA", area: "Interface", title: `Componentes ausentes: ${missingDom.join(", ")}`, explanation: "Elementos não localizados." });
 
   testFocusModeRuntimeCheck().forEach(f => addUniqueFinding(findings, f));
 
   const t0 = performance.now();
   try {
-    const cfgRes = await fetch(`${SUPABASE_URL}/rest/v1/platform_config?id=eq.global&select=bot_test_enabled`, {
-      cache: "no-store",
-      headers: { "apikey": SUPABASE_KEY }
-    });
+    const cfgRes = await fetch(`${SUPABASE_URL}/rest/v1/platform_config?id=eq.global&select=bot_test_enabled`, { cache: "no-store", headers: { "apikey": SUPABASE_KEY } });
     lastMeasuredLatencyMs = Math.round(performance.now() - t0);
-    if (!cfgRes.ok) {
-      addUniqueFinding(findings, {
-        severity: "FALHA",
-        area: "Conexão",
-        title: `Resposta ${cfgRes.status} ao consultar configuração`,
-        explanation: "Falha ao verificar status do serviço."
-      });
-    }
+    if (!cfgRes.ok) addUniqueFinding(findings, { severity: "FALHA", area: "Conexão", title: `Resposta ${cfgRes.status}`, explanation: "Falha ao verificar status." });
   } catch (err) {
     lastMeasuredLatencyMs = Math.round(performance.now() - t0);
-    addUniqueFinding(findings, {
-      severity: "FALHA",
-      area: "Rede",
-      title: `Falha de conexão: ${err?.message || "sem rede"}`,
-      explanation: "Verifique a internet."
-    });
+    addUniqueFinding(findings, { severity: "FALHA", area: "Rede", title: `Falha de conexão: ${err?.message || "sem rede"}`, explanation: "Verifique a internet." });
     return findings;
   }
 
   try {
-    const roomsRes = await fetch(`${SUPABASE_URL}/rest/v1/salas?select=pin,owner_id,state,deleted_at,admin_locked,admin_deleted&limit=50`, {
-      cache: "no-store",
-      headers: getHeaders(false)
-    });
+    const roomsRes = await fetch(`${SUPABASE_URL}/rest/v1/salas?select=pin,owner_id,state,deleted_at,admin_locked,admin_deleted&limit=50`, { cache: "no-store", headers: getHeaders(false) });
     if (roomsRes.ok) {
       const rRows = await roomsRes.json().catch(() => []);
       if (Array.isArray(rRows)) {
         rRows.forEach(r => {
           const st = r.state || {};
-          if (st.closed || st.ended || st.entriesLocked) {
-            closedRoomsReportList.push(`Sala ${r.pin} (${st.roomLabel || "Sem nome"})`);
-          }
+          if (st.closed || st.ended || st.entriesLocked) closedRoomsReportList.push(`Sala ${r.pin} (${st.roomLabel || "Sem nome"})`);
         });
       }
     }
@@ -1366,7 +1163,6 @@ async function runFullSiteAuditBot() {
 function buildDiagnosticsText() {
   const isStaff = canAccessControlPanel();
   const combined = isStaff ? [...auditFindings] : [];
-
   const lines = [
     "=== RELATÓRIO DE DIAGNÓSTICO — CSI TORNEIO ===",
     `Data/Hora: ${new Date().toLocaleString("pt-BR")}`,
@@ -1377,37 +1173,21 @@ function buildDiagnosticsText() {
     `Conta: ${authSession?.user?.email || "Sem conta"} • Perfil: ${getActionActorLabel()}`,
     ""
   ];
-
   lines.push(`--- RESULTADOS (${combined.length}) ---`);
-  if (!combined.length) {
-    lines.push("Nenhum problema encontrado na verificação atual.");
-  } else {
-    combined.forEach((f, idx) => {
-      lines.push(`${idx + 1}. [${f.severity}] (${f.area}) ${f.title}`);
-      lines.push(`   Detalhe: ${f.explanation}`);
-    });
-  }
+  if (!combined.length) lines.push("Nenhum problema encontrado na verificação atual.");
+  else combined.forEach((f, idx) => { lines.push(`${idx + 1}. [${f.severity}] (${f.area}) ${f.title}`); lines.push(`   Detalhe: ${f.explanation}`); });
 
   if (isStaff) {
-    lines.push("");
-    lines.push(`--- REGISTROS DA SESSÃO (${systemIssuesLog.length}) ---`);
-    if (!systemIssuesLog.length) {
-      lines.push("Nenhum registro na sessão.");
-    } else {
-      systemIssuesLog.forEach((iss, i) => {
-        lines.push(`[${i + 1}] ${iss.time} | ${iss.actor || getActionActorLabel()} | ${iss.summary}`);
-        if (iss.detail) lines.push(`    ${iss.detail}`);
-      });
-    }
+    lines.push("", `--- REGISTROS DA SESSÃO (${systemIssuesLog.length}) ---`);
+    if (!systemIssuesLog.length) lines.push("Nenhum registro na sessão.");
+    else systemIssuesLog.forEach((iss, i) => { lines.push(`[${i + 1}] ${iss.time} | ${iss.actor || getActionActorLabel()} | ${iss.summary}`); if (iss.detail) lines.push(`    ${iss.detail}`); });
   }
-
   return lines.join("\n");
 }
 
 function renderDiagnosticsBox() {
   const box = document.getElementById("adminDiagnosticsBox");
-  if (!box) return;
-  box.textContent = buildDiagnosticsText();
+  if (box) box.textContent = buildDiagnosticsText();
 }
 
 async function runSystemHealthCheck(showFeedbackToast = false) {
@@ -1427,37 +1207,20 @@ async function runSystemHealthCheck(showFeedbackToast = false) {
 async function copyDiagnosticsReport() {
   const txt = buildDiagnosticsText();
   try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(txt);
-      toast("📋 Relatório copiado.");
-      return;
-    }
+    if (navigator.clipboard?.writeText) { await navigator.clipboard.writeText(txt); return toast("📋 Relatório copiado."); }
   } catch (e) {}
   const ta = document.createElement("textarea");
-  ta.value = txt;
-  document.body.appendChild(ta);
-  ta.select();
-  document.execCommand("copy");
-  ta.remove();
+  ta.value = txt; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
   toast("📋 Relatório copiado.");
 }
 
 function clearDiagnosticsHistory() {
-  systemIssuesLog.length = 0;
-  auditFindings.length = 0;
-  renderDiagnosticsBox();
-  renderAdminHistoryView();
-  toast("Histórico limpo.");
+  systemIssuesLog.length = 0; auditFindings.length = 0;
+  renderDiagnosticsBox(); renderAdminHistoryView(); toast("Histórico limpo.");
 }
 
-window.addEventListener("error", (event) => {
-  recordSystemIssue("Erro", event?.message || "Erro inesperado", `${event?.filename || ""}:${event?.lineno || ""}`, "error");
-});
-
-window.addEventListener("unhandledrejection", (event) => {
-  recordSystemIssue("Erro", event?.reason?.message || String(event?.reason || "Falha de operação"), "", "error");
-});
-
+window.addEventListener("error", (event) => recordSystemIssue("Erro", event?.message || "Erro inesperado", `${event?.filename || ""}:${event?.lineno || ""}`, "error"));
+window.addEventListener("unhandledrejection", (event) => recordSystemIssue("Erro", event?.reason?.message || String(event?.reason || "Falha de operação"), "", "error"));
 window.addEventListener("online", () => runSystemHealthCheck(false));
 window.addEventListener("offline", () => updateSystemHealthIndicator("error", "Sem conexão com a internet."));
 
@@ -1465,8 +1228,7 @@ function syncFullscreenButtonLabel() {
   const btn = document.getElementById("btnFullscreenToggle");
   if (!btn) return;
   const nativeActive = !!(document.fullscreenElement || document.webkitFullscreenElement);
-  const active = nativeActive || pseudoFullscreenActive;
-  btn.textContent = active ? "🗗 Sair tela cheia" : "⛶ Tela cheia";
+  btn.textContent = (nativeActive || pseudoFullscreenActive) ? "🗗 Sair tela cheia" : "⛶ Tela cheia";
 }
 
 async function toggleFullscreenMode() {
@@ -1478,21 +1240,12 @@ async function toggleFullscreenMode() {
     } catch (e) {}
     pseudoFullscreenActive = false;
     document.body.classList.remove("pseudo-fullscreen-active");
-    syncFullscreenButtonLabel();
-    return;
+    syncFullscreenButtonLabel(); return;
   }
   const root = document.documentElement;
   try {
-    if (root.requestFullscreen) {
-      await root.requestFullscreen();
-      syncFullscreenButtonLabel();
-      return;
-    }
-    if (root.webkitRequestFullscreen) {
-      await root.webkitRequestFullscreen();
-      syncFullscreenButtonLabel();
-      return;
-    }
+    if (root.requestFullscreen) { await root.requestFullscreen(); syncFullscreenButtonLabel(); return; }
+    if (root.webkitRequestFullscreen) { await root.webkitRequestFullscreen(); syncFullscreenButtonLabel(); return; }
   } catch (e) {}
   pseudoFullscreenActive = true;
   document.body.classList.add("pseudo-fullscreen-active");
@@ -1527,39 +1280,19 @@ function openMatchFocusMode() {
       pl.coords.forEach(coord => { foundCoords[coord] = col; });
     }
   });
-  for (let r = 0; r < GRID_SIZE; r++) {
-    for (let c = 0; c < GRID_SIZE; c++) {
-      const cell = document.createElement("div");
-      cell.className = "cell";
-      cell.dataset.r = r;
-      cell.dataset.c = c;
-      cell.textContent = activeRoomState.grid[r][c];
-      const key = `${r},${c}`;
-      if (foundCoords[key]) {
-        cell.classList.add("found");
-        cell.style.background = foundCoords[key];
-      }
-      focusGrid.appendChild(cell);
-    }
+  for (let r = 0; r < GRID_SIZE; r++) for (let c = 0; c < GRID_SIZE; c++) {
+    const cell = document.createElement("div");
+    cell.className = "cell"; cell.dataset.r = r; cell.dataset.c = c; cell.textContent = activeRoomState.grid[r][c];
+    const key = `${r},${c}`;
+    if (foundCoords[key]) { cell.classList.add("found"); cell.style.background = foundCoords[key]; }
+    focusGrid.appendChild(cell);
   }
   overlay?.classList.remove("hidden");
 }
 
-function closeMatchFocusMode() {
-  document.getElementById("matchFocusModeOverlay")?.classList.add("hidden");
-}
+function closeMatchFocusMode() { document.getElementById("matchFocusModeOverlay")?.classList.add("hidden"); }
 
-let mathSessionState = {
-  active: false,
-  mode: null,
-  remainingCount: 0,
-  totalCount: 0,
-  attemptsLeft: MAX_MATH_ATTEMPTS_PER_QUESTION,
-  task: null,
-  subtitle: "",
-  lastStageObserved: null
-};
-
+let mathSessionState = { active: false, mode: null, remainingCount: 0, totalCount: 0, attemptsLeft: MAX_MATH_ATTEMPTS_PER_QUESTION, task: null, subtitle: "", lastStageObserved: null };
 let activeQuizItem = null;
 let quizWrongSet = new Set();
 let quizTries = 0;
@@ -1571,18 +1304,12 @@ function toast(msg) {
   let stack = document.getElementById("toastStackContainer");
   if (!stack) {
     stack = document.createElement("div");
-    stack.id = "toastStackContainer";
-    stack.className = "toast-stack-container";
-    stack.setAttribute("aria-live", "polite");
+    stack.id = "toastStackContainer"; stack.className = "toast-stack-container"; stack.setAttribute("aria-live", "polite");
     document.body.appendChild(stack);
   }
-  const maxVisible = 3;
-  while (stack.children.length >= maxVisible) {
-    stack.firstElementChild.remove();
-  }
+  while (stack.children.length >= 3) stack.firstElementChild.remove();
   const el = document.createElement("div");
-  el.className = "toast";
-  el.textContent = msg;
+  el.className = "toast"; el.textContent = msg;
   stack.appendChild(el);
   setTimeout(() => el.remove(), 3800);
 }
@@ -1590,36 +1317,21 @@ function toast(msg) {
 function savePendingMathSession() {
   if (isOfflineBotMode || !authSession) return;
   try {
-    if (!activeRoomPin || !activePlayerNick || !mathSessionState.active || !mathSessionState.task) {
-      localStorage.removeItem(PENDING_MATH_STORAGE_KEY);
-      return;
-    }
-    const pk = makePlayerKey(activePlayerNick, activePlayerClass);
+    if (!activeRoomPin || !activePlayerNick || !mathSessionState.active || !mathSessionState.task) { localStorage.removeItem(PENDING_MATH_STORAGE_KEY); return; }
     localStorage.setItem(PENDING_MATH_STORAGE_KEY, JSON.stringify({
-      pin: activeRoomPin,
-      playerKey: pk,
-      stage: Number(activeRoomState?.stage || 1),
-      mode: mathSessionState.mode,
-      remainingCount: Number(mathSessionState.remainingCount || 1),
-      totalCount: Number(mathSessionState.totalCount || 1),
-      attemptsLeft: Number(mathSessionState.attemptsLeft ?? MAX_MATH_ATTEMPTS_PER_QUESTION),
-      task: mathSessionState.task,
-      subtitle: mathSessionState.subtitle || ""
+      pin: activeRoomPin, playerKey: makePlayerKey(activePlayerNick, activePlayerClass), stage: Number(activeRoomState?.stage || 1),
+      mode: mathSessionState.mode, remainingCount: Number(mathSessionState.remainingCount || 1), totalCount: Number(mathSessionState.totalCount || 1),
+      attemptsLeft: Number(mathSessionState.attemptsLeft ?? MAX_MATH_ATTEMPTS_PER_QUESTION), task: mathSessionState.task, subtitle: mathSessionState.subtitle || ""
     }));
   } catch (e) {}
 }
 
-function clearPendingMathSession() {
-  try { localStorage.removeItem(PENDING_MATH_STORAGE_KEY); } catch (e) {}
-}
+function clearPendingMathSession() { try { localStorage.removeItem(PENDING_MATH_STORAGE_KEY); } catch (e) {} }
 
 function restorePendingMathSessionIfAny() {
   if (isOfflineBotMode || !authSession || !activeRoomPin || !activePlayerNick) return false;
   const me = getCurrentPlayerRecord();
-  if (!me || me.eliminatedPermanent || me.removedFromRoom) {
-    clearPendingMathSession();
-    return false;
-  }
+  if (!me || me.eliminatedPermanent || me.removedFromRoom) { clearPendingMathSession(); return false; }
   try {
     const raw = localStorage.getItem(PENDING_MATH_STORAGE_KEY);
     if (!raw) return false;
@@ -1628,40 +1340,24 @@ function restorePendingMathSessionIfAny() {
     if (!saved || saved.pin !== activeRoomPin || (saved.playerKey && saved.playerKey !== myKey)) return false;
     if (!saved.task || !saved.task.question || !saved.task.correct) return false;
     mathSessionState = {
-      active: true,
-      mode: saved.mode || "timer",
-      remainingCount: Math.max(1, Number(saved.remainingCount || 1)),
-      totalCount: Math.max(1, Number(saved.totalCount || 1)),
-      attemptsLeft: Math.max(1, Number(saved.attemptsLeft ?? MAX_MATH_ATTEMPTS_PER_QUESTION)),
-      task: saved.task,
-      subtitle: saved.subtitle || "",
-      lastStageObserved: Number(activeRoomState?.stage || 1)
+      active: true, mode: saved.mode || "timer", remainingCount: Math.max(1, Number(saved.remainingCount || 1)),
+      totalCount: Math.max(1, Number(saved.totalCount || 1)), attemptsLeft: Math.max(1, Number(saved.attemptsLeft ?? MAX_MATH_ATTEMPTS_PER_QUESTION)),
+      task: saved.task, subtitle: saved.subtitle || "", lastStageObserved: Number(activeRoomState?.stage || 1)
     };
-    renderMathSessionModal();
-    return true;
-  } catch (e) {
-    return false;
-  }
+    renderMathSessionModal(); return true;
+  } catch (e) { return false; }
 }
 
 function slugifyRoomPath(pin, label = "") {
   const cleanPin = String(pin || "").trim().toLowerCase().replace(/[^a-z0-9]/g, "");
-  const cleanLabel = String(label || "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "");
+  const cleanLabel = String(label || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   if (cleanLabel && cleanLabel.startsWith(cleanPin)) return `/salas/online-24h/${cleanLabel}`;
   return cleanLabel ? `/salas/online-24h/${cleanPin}-${cleanLabel}` : `/salas/online-24h/${cleanPin}`;
 }
 
 function extractRoomSlugInfo(pathname) {
   const info = extractSalasRouteInfo(pathname);
-  if (info?.kind === "room_arena" && info.pin) {
-    return { slug: info.route, pin: info.pin };
-  }
-  return null;
+  return (info?.kind === "room_arena" && info.pin) ? { slug: info.route, pin: info.pin } : null;
 }
 
 function generateSixDigitRoomCode() {
@@ -1673,136 +1369,54 @@ async function generateUniqueSixDigitRoomPin() {
   for (let attempt = 0; attempt < 15; attempt++) {
     const candidate = generateSixDigitRoomCode();
     try {
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(candidate)}&select=pin&limit=1`, {
-        cache: "no-store",
-        headers: { "apikey": SUPABASE_KEY }
-      });
-      if (res.ok) {
-        const rows = await res.json().catch(() => []);
-        if (!Array.isArray(rows) || rows.length === 0) return candidate;
-      } else {
-        return candidate;
-      }
-    } catch (e) {
-      return candidate;
-    }
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(candidate)}&select=pin&limit=1`, { cache: "no-store", headers: { "apikey": SUPABASE_KEY } });
+      if (res.ok) { const rows = await res.json().catch(() => []); if (!Array.isArray(rows) || rows.length === 0) return candidate; }
+      else return candidate;
+    } catch (e) { return candidate; }
   }
   return generateSixDigitRoomCode();
 }
 
 function toggleMobileNavDrawer(forceClose = false) {
-  const nav = document.getElementById("mainNavPills");
-  const backdrop = document.getElementById("mobileNavBackdrop");
+  const nav = document.getElementById("mainNavPills"), backdrop = document.getElementById("mobileNavBackdrop");
   if (!nav) return;
-  if (forceClose) {
-    nav.classList.remove("mobile-open");
-    backdrop?.classList.remove("open");
-  } else {
-    const open = nav.classList.toggle("mobile-open");
-    backdrop?.classList.toggle("open", open);
-  }
+  if (forceClose) { nav.classList.remove("mobile-open"); backdrop?.classList.remove("open"); }
+  else { const open = nav.classList.toggle("mobile-open"); backdrop?.classList.toggle("open", open); }
 }
 
 function saveActiveMatchContext(extra = {}) {
-  if (isOfflineBotMode || !authSession) {
-    localStorage.removeItem(ACTIVE_MATCH_STORAGE_KEY);
-    return;
-  }
+  if (isOfflineBotMode || !authSession) { localStorage.removeItem(ACTIVE_MATCH_STORAGE_KEY); return; }
   try {
-    if (!activeRoomPin || !activePlayerNick) {
-      localStorage.removeItem(ACTIVE_MATCH_STORAGE_KEY);
-      return;
-    }
+    if (!activeRoomPin || !activePlayerNick) { localStorage.removeItem(ACTIVE_MATCH_STORAGE_KEY); return; }
     const existing = JSON.parse(localStorage.getItem(ACTIVE_MATCH_STORAGE_KEY) || "{}");
-    localStorage.setItem(ACTIVE_MATCH_STORAGE_KEY, JSON.stringify({
-      ...existing,
-      pin: activeRoomPin,
-      nick: activePlayerNick,
-      cls: activePlayerClass || "Geral",
-      ...extra
-    }));
+    localStorage.setItem(ACTIVE_MATCH_STORAGE_KEY, JSON.stringify({ ...existing, pin: activeRoomPin, nick: activePlayerNick, cls: activePlayerClass || "Geral", ...extra }));
   } catch (e) {}
 }
 
-function clearSavedMatchContext() {
-  try { localStorage.removeItem(ACTIVE_MATCH_STORAGE_KEY); } catch (e) {}
-  clearPendingMathSession();
-}
+function clearSavedMatchContext() { try { localStorage.removeItem(ACTIVE_MATCH_STORAGE_KEY); } catch (e) {} clearPendingMathSession(); }
 
 function startOfflineBotSoloMatch() {
   isOfflineBotMode = true;
   const nick = authSession ? (currentProfile?.full_name || currentProfile?.email || "Jogador") : "Jogador sem conta";
-  const cls = "Offline";
-  const storyIdx = Math.floor(Math.random() * STORIES.length);
-  const story = STORIES[storyIdx];
+  const cls = "Offline", storyIdx = Math.floor(Math.random() * STORIES.length), story = STORIES[storyIdx];
   const built = buildWordSearchMatrix(`offline_bot_${Date.now()}`, story.words);
 
   const localRoomState = {
-    pin: "SOLO01",
-    roomLabel: "Modo Offline",
-    isOfflineSolo: true,
-    started: true,
-    ended: false,
-    closed: false,
-    entriesLocked: false,
-    autoRecompCount: AUTO_RECOMP_DEFAULT_COUNT,
-    mathCycleStartMs: Date.now(),
-    stage: 1,
-    storyIdx,
-    grid: built.grid,
-    wordPlacements: built.placements,
-    claimedWords: {},
+    pin: "SOLO01", roomLabel: "Modo Offline", isOfflineSolo: true, started: true, ended: false, closed: false, entriesLocked: false,
+    autoRecompCount: AUTO_RECOMP_DEFAULT_COUNT, mathCycleStartMs: Date.now(), stage: 1, storyIdx,
+    grid: built.grid, wordPlacements: built.placements, claimedWords: {},
     players: {
-      p_solo_player: {
-        key: "p_solo_player",
-        name: nick,
-        cls,
-        stageScore: 0,
-        score: 0,
-        words: [],
-        mathSolved: 0,
-        eliminated: false,
-        eliminatedPermanent: false,
-        removedFromRoom: false,
-        penaltyUntilMs: 0
-      },
-      p_bot_lulu: {
-        key: "p_bot_lulu",
-        name: "Bot Lulu",
-        cls: "Bot",
-        stageScore: 0,
-        score: 0,
-        words: [],
-        mathSolved: 0,
-        eliminated: false,
-        eliminatedPermanent: false,
-        removedFromRoom: false,
-        penaltyUntilMs: 0
-      }
+      p_solo_player: { key: "p_solo_player", name: nick, cls, stageScore: 0, score: 0, words: [], mathSolved: 0, eliminated: false, eliminatedPermanent: false, removedFromRoom: false, penaltyUntilMs: 0 },
+      p_bot_lulu: { key: "p_bot_lulu", name: "Bot Lulu", cls: "Bot", stageScore: 0, score: 0, words: [], mathSolved: 0, eliminated: false, eliminatedPermanent: false, removedFromRoom: false, penaltyUntilMs: 0 }
     }
   };
 
-  activeRoomPin = "SOLO01";
-  activeRoomState = localRoomState;
-  activeRoomMeta = { pin: "SOLO01", state: localRoomState };
-  activePlayerNick = nick;
-  activePlayerClass = cls;
-  lastTriggeredRoomMathCycle = 0;
+  activeRoomPin = "SOLO01"; activeRoomState = localRoomState; activeRoomMeta = { pin: "SOLO01", state: localRoomState };
+  activePlayerNick = nick; activePlayerClass = cls; lastTriggeredRoomMathCycle = 0;
 
-  if (!authSession) {
-    markGuestSessionActive(nick, cls, "SOLO01");
-  }
+  if (!authSession) markGuestSessionActive(nick, cls, "SOLO01");
 
-  mathSessionState = {
-    active: false,
-    mode: null,
-    remainingCount: 0,
-    totalCount: 0,
-    attemptsLeft: MAX_MATH_ATTEMPTS_PER_QUESTION,
-    task: null,
-    subtitle: "",
-    lastStageObserved: 1
-  };
+  mathSessionState = { active: false, mode: null, remainingCount: 0, totalCount: 0, attemptsLeft: MAX_MATH_ATTEMPTS_PER_QUESTION, task: null, subtitle: "", lastStageObserved: 1 };
   document.getElementById("twoMinMathModal")?.classList.add("hidden");
 
   document.body.classList.remove("auth-standalone-active");
@@ -1812,9 +1426,7 @@ function startOfflineBotSoloMatch() {
   document.getElementById("arenaPlayerTitle").textContent = `${nick} • Bot Lulu`;
   document.getElementById("arenaRoomSub").textContent = authSession ? "(Conta conectada)" : "(Sem conta)";
 
-  updateOnlineCounterUi();
-  renderArenaBoard(true);
-  startTwoMinMathLoop();
+  updateOnlineCounterUi(); renderArenaBoard(true); startTwoMinMathLoop();
 
   if (offlineBotInterval) clearInterval(offlineBotInterval);
   offlineBotInterval = setInterval(() => {
@@ -1826,14 +1438,8 @@ function startOfflineBotSoloMatch() {
     const pick = pending[Math.floor(Math.random() * pending.length)];
     claimed[pick.word] = { by: "Bot Lulu", points: 100 };
     const botPlayer = activeRoomState.players?.p_bot_lulu;
-    if (botPlayer) {
-      botPlayer.score = Number(botPlayer.score || 0) + 100;
-      botPlayer.stageScore = Number(botPlayer.stageScore || 0) + 100;
-      if (!Array.isArray(botPlayer.words)) botPlayer.words = [];
-      botPlayer.words.push(pick.word);
-    }
-    checkAll16WordsCompletedAutoAdvance();
-    renderArenaBoard(false);
+    if (botPlayer) { botPlayer.score = Number(botPlayer.score || 0) + 100; botPlayer.stageScore = Number(botPlayer.stageScore || 0) + 100; (botPlayer.words = botPlayer.words || []).push(pick.word); }
+    checkAll16WordsCompletedAutoAdvance(); renderArenaBoard(false);
   }, 14000);
 }
 
@@ -1851,61 +1457,40 @@ function isMasterBlockedRoom(meta = activeRoomMeta, state = activeRoomState) {
 function canTeacherManageRoom(row) {
   if (!authSession || !row) return false;
   if (isAdminUser()) return true;
-  const myId = authSession.user?.id;
-  const myEmail = String(currentProfile?.email || authSession.user?.email || "").trim().toLowerCase();
+  const myId = authSession.user?.id, myEmail = String(currentProfile?.email || authSession.user?.email || "").trim().toLowerCase();
   const isOwner = !!(myId && row.owner_id === myId) || !!(myEmail && row.state?.assignedOwnerEmail === myEmail);
-  if (!isOwner) return false;
-  if (row.admin_deleted || row.admin_locked || row.state?.adminDeleted || row.state?.adminLocked) return false;
-  return true;
+  return !!(isOwner && !(row.admin_deleted || row.admin_locked || row.state?.adminDeleted || row.state?.adminLocked));
 }
 
 function isWithin30Days(deletedAtIso) {
   if (!deletedAtIso) return false;
   const ts = Date.parse(deletedAtIso);
-  if (Number.isNaN(ts)) return false;
-  return (Date.now() - ts) <= RESTORE_WINDOW_MS;
+  return !Number.isNaN(ts) && (Date.now() - ts) <= RESTORE_WINDOW_MS;
 }
 
 function getCurrentPlayerRecord() {
   if (!activeRoomState || !activePlayerNick) return null;
-  const pk = makePlayerKey(activePlayerNick, activePlayerClass);
-  return activeRoomState.players?.[pk] || null;
+  return activeRoomState.players?.[makePlayerKey(activePlayerNick, activePlayerClass)] || null;
 }
 
 function isCurrentPlayerEliminated() {
   const me = getCurrentPlayerRecord();
   if (!me) return false;
-  if (me.removedFromRoom) return true;
-  if (me.eliminatedPermanent) return true;
+  if (me.removedFromRoom || me.eliminatedPermanent) return true;
   if (!me.eliminated) return false;
-  if (me.penaltyUntilMs && Date.now() >= me.penaltyUntilMs) {
-    me.eliminated = false;
-    me.penaltyUntilMs = 0;
-    closeRecompositionChoiceModal();
-    return false;
-  }
+  if (me.penaltyUntilMs && Date.now() >= me.penaltyUntilMs) { me.eliminated = false; me.penaltyUntilMs = 0; closeRecompositionChoiceModal(); return false; }
   return true;
 }
 
 function kickStudentToCodeLobby(reasonMsg = "A sala está encerrada no momento.") {
-  closeMatchFocusMode();
-  closeRecompositionChoiceModal();
-  closeEliminatedPlayerModal();
+  closeMatchFocusMode(); closeRecompositionChoiceModal(); closeEliminatedPlayerModal();
   if (twoMinTimerInterval) clearInterval(twoMinTimerInterval);
   if (liveSyncFallbackInterval) { clearInterval(liveSyncFallbackInterval); liveSyncFallbackInterval = null; }
   if (offlineBotInterval) { clearInterval(offlineBotInterval); offlineBotInterval = null; }
-  isOfflineBotMode = false;
-  mathSessionState.active = false;
-  mathSessionState.task = null;
-  clearPendingMathSession();
-  document.getElementById("twoMinMathModal")?.classList.add("hidden");
-  closeGrammarQuizModal();
+  isOfflineBotMode = false; mathSessionState.active = false; mathSessionState.task = null; clearPendingMathSession();
+  document.getElementById("twoMinMathModal")?.classList.add("hidden"); closeGrammarQuizModal();
 
-  activeRoomPin = "";
-  activeRoomState = null;
-  activeRoomMeta = null;
-  activePlayerNick = "";
-  activePlayerClass = "Geral";
+  activeRoomPin = ""; activeRoomState = null; activeRoomMeta = null; activePlayerNick = ""; activePlayerClass = "Geral";
   clearSavedMatchContext();
 
   document.getElementById("activeArenaSection")?.classList.add("hidden");
@@ -1914,109 +1499,60 @@ function kickStudentToCodeLobby(reasonMsg = "A sala está encerrada no momento."
   const nextRoute = authSession ? "/" : "/salas/salas-escolares";
   routeStack = [nextRoute];
   try { localStorage.setItem(LAST_ROUTE_KEY, nextRoute); } catch (e) {}
-  recordRouteHistory(nextRoute, true);
-  showRouteSection(nextRoute);
-  updateOnlineCounterUi();
-  toast(reasonMsg);
+  recordRouteHistory(nextRoute, true); showRouteSection(nextRoute); updateOnlineCounterUi(); toast(reasonMsg);
 }
 
 function syncEliminationPenaltyUi() {
-  const banner = document.getElementById("arenaElimPenaltyBanner");
-  const playable = document.getElementById("arenaPlayableContent");
-  const waitingCard = document.getElementById("arenaWaitingStartCard");
-  const clockEl = document.getElementById("arenaElimClock");
-  const descEl = document.getElementById("arenaElimPenaltyDesc");
-
+  const banner = document.getElementById("arenaElimPenaltyBanner"), playable = document.getElementById("arenaPlayableContent"), waitingCard = document.getElementById("arenaWaitingStartCard"), clockEl = document.getElementById("arenaElimClock"), descEl = document.getElementById("arenaElimPenaltyDesc");
   const notStartedYet = !!(activeRoomState && !isOfflineBotMode && activeRoomState.started === false && !activeRoomState.ended);
-  if (notStartedYet) {
-    waitingCard?.classList.remove("hidden");
-    playable?.classList.add("hidden");
-    banner?.classList.add("hidden");
-    renderWaitingParticipantsList();
-    return;
-  } else {
-    waitingCard?.classList.add("hidden");
-    playable?.classList.remove("hidden");
-  }
+  if (notStartedYet) { waitingCard?.classList.remove("hidden"); playable?.classList.add("hidden"); banner?.classList.add("hidden"); renderWaitingParticipantsList(); return; }
+  else { waitingCard?.classList.add("hidden"); playable?.classList.remove("hidden"); }
 
   const me = getCurrentPlayerRecord();
-  if (!me) {
-    banner?.classList.add("hidden");
-    playable?.classList.remove("arena-locked-overlay");
-    return;
-  }
+  if (!me) { banner?.classList.add("hidden"); playable?.classList.remove("arena-locked-overlay"); return; }
 
   if (me.eliminatedPermanent) {
-    closeRecompositionChoiceModal();
-    banner?.classList.remove("hidden");
-    playable?.classList.add("arena-locked-overlay");
+    closeRecompositionChoiceModal(); banner?.classList.remove("hidden"); playable?.classList.add("arena-locked-overlay");
     if (clockEl) clockEl.textContent = "ELIMINADO";
     if (descEl) descEl.textContent = "Você foi eliminado da partida.";
     return;
   }
 
-  const elim = isCurrentPlayerEliminated();
-  if (elim) {
-    banner?.classList.remove("hidden");
-    playable?.classList.add("arena-locked-overlay");
-    const leftMs = Math.max(0, Number(me.penaltyUntilMs || 0) - Date.now());
-    const sec = Math.ceil(leftMs / 1000);
-    const mm = String(Math.floor(sec / 60)).padStart(2, "0");
-    const ss = String(sec % 60).padStart(2, "0");
-    if (clockEl) clockEl.textContent = `${mm}:${ss}`;
-    if (descEl) descEl.textContent = `Espere 2 minutos (${mm}:${ss}) ou resolva 3 contas para voltar.`;
-    const badgeClock = document.getElementById("recompChoiceBadgeClock");
-    const bigClock = document.getElementById("recompChoiceCountdownNum");
-    if (badgeClock) badgeClock.textContent = `ESPERA: ${mm}:${ss}`;
-    if (bigClock) bigClock.textContent = `${mm}:${ss}`;
+  if (isCurrentPlayerEliminated()) {
+    banner?.classList.remove("hidden"); playable?.classList.add("arena-locked-overlay");
+    const leftMs = Math.max(0, Number(me.penaltyUntilMs || 0) - Date.now()), sec = Math.ceil(leftMs / 1000);
+    const formatted = `${String(Math.floor(sec / 60)).padStart(2, "0")}:${String(sec % 60).padStart(2, "0")}`;
+    if (clockEl) clockEl.textContent = formatted;
+    if (descEl) descEl.textContent = `Espere 2 minutos (${formatted}) ou resolva 3 contas para voltar.`;
+    const badgeClock = document.getElementById("recompChoiceBadgeClock"), bigClock = document.getElementById("recompChoiceCountdownNum");
+    if (badgeClock) badgeClock.textContent = `ESPERA: ${formatted}`;
+    if (bigClock) bigClock.textContent = formatted;
   } else {
-    banner?.classList.add("hidden");
-    playable?.classList.remove("arena-locked-overlay");
-    closeRecompositionChoiceModal();
+    banner?.classList.add("hidden"); playable?.classList.remove("arena-locked-overlay"); closeRecompositionChoiceModal();
   }
 }
 
-function updateNavVisibility() {
-  syncMenuRoleVisibility();
-}
+function updateNavVisibility() { syncMenuRoleVisibility(); }
 
-function pushBackSentinel(route) {
-  try {
-    window.history.replaceState({ route, sentinel: false }, "", route);
-    window.history.pushState({ route, sentinel: true }, "", route);
-  } catch (e) {}
-}
+function pushBackSentinel(route) { try { window.history.replaceState({ route, sentinel: false }, "", route); window.history.pushState({ route, sentinel: true }, "", route); } catch (e) {} }
 
 function recordRouteHistory(route, replaceState = false) {
   if (handlingPopState) return;
   try {
-    if (replaceState) {
-      pushBackSentinel(route);
-    } else if (window.location.pathname !== route || !window.history.state?.sentinel) {
-      window.history.pushState({ route, sentinel: true }, "", route);
-    }
+    if (replaceState) pushBackSentinel(route);
+    else if (window.location.pathname !== route || !window.history.state?.sentinel) window.history.pushState({ route, sentinel: true }, "", route);
   } catch (e) {}
 }
 
 async function refreshAccessTokenIfNeeded(sessionObj) {
   if (!sessionObj?.refresh_token) return sessionObj;
   try {
-    const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
-      method: "POST",
-      headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" },
-      body: JSON.stringify({ refresh_token: sessionObj.refresh_token })
-    });
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, { method: "POST", headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ refresh_token: sessionObj.refresh_token }) });
     if (!res.ok) return sessionObj;
     const fresh = await res.json().catch(() => null);
     if (fresh?.access_token) {
-      const updated = {
-        ...sessionObj,
-        access_token: fresh.access_token,
-        refresh_token: fresh.refresh_token || sessionObj.refresh_token,
-        user: fresh.user || sessionObj.user
-      };
-      localStorage.setItem("csi_teacher_auth", JSON.stringify(updated));
-      return updated;
+      const updated = { ...sessionObj, access_token: fresh.access_token, refresh_token: fresh.refresh_token || sessionObj.refresh_token, user: fresh.user || sessionObj.user };
+      localStorage.setItem("csi_teacher_auth", JSON.stringify(updated)); return updated;
     }
   } catch (e) {}
   return sessionObj;
@@ -2028,33 +1564,15 @@ async function loadSessionAndProfile() {
     if (!raw) return;
     let parsed = JSON.parse(raw);
     if (!parsed?.access_token || !parsed?.user?.id) return;
-
     parsed = await refreshAccessTokenIfNeeded(parsed);
     authSession = parsed;
 
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(authSession.user.id)}&select=*`, {
-      cache: "no-store",
-      headers: getHeaders(false)
-    });
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(authSession.user.id)}&select=*`, { cache: "no-store", headers: getHeaders(false) });
     if (res.ok) {
       const rows = await res.json().catch(() => []);
-      currentProfile = Array.isArray(rows) && rows[0]
-        ? rows[0]
-        : {
-            id: authSession.user.id,
-            email: authSession.user.email,
-            full_name: authSession.user.user_metadata?.full_name || "",
-            role: authSession.user.user_metadata?.role || "user",
-            subscription_status: "active"
-          };
+      currentProfile = Array.isArray(rows) && rows[0] ? rows[0] : { id: authSession.user.id, email: authSession.user.email, full_name: authSession.user.user_metadata?.full_name || "", role: authSession.user.user_metadata?.role || "user", subscription_status: "active" };
     } else {
-      currentProfile = {
-        id: authSession.user.id,
-        email: authSession.user.email,
-        full_name: authSession.user.user_metadata?.full_name || "",
-        role: authSession.user.user_metadata?.role || "user",
-        subscription_status: "active"
-      };
+      currentProfile = { id: authSession.user.id, email: authSession.user.email, full_name: authSession.user.user_metadata?.full_name || "", role: authSession.user.user_metadata?.role || "user", subscription_status: "active" };
     }
   } catch (e) {}
 }
@@ -2063,10 +1581,7 @@ async function loadPlatformState() {
   loadOperatorInvites();
   try {
     const t0 = performance.now();
-    const cfgRes = await fetch(`${SUPABASE_URL}/rest/v1/platform_config?id=eq.global&select=bot_test_enabled`, {
-      cache: "no-store",
-      headers: { "apikey": SUPABASE_KEY }
-    });
+    const cfgRes = await fetch(`${SUPABASE_URL}/rest/v1/platform_config?id=eq.global&select=bot_test_enabled`, { cache: "no-store", headers: { "apikey": SUPABASE_KEY } });
     lastMeasuredLatencyMs = Math.round(performance.now() - t0);
     if (cfgRes.ok) {
       const rows = await cfgRes.json().catch(() => []);
@@ -2078,49 +1593,25 @@ async function loadPlatformState() {
   moderatorsEmails = [];
   try {
     if (authSession?.access_token) {
-      const modRes = await fetch(`${SUPABASE_URL}/rest/v1/moderators?select=email`, {
-        cache: "no-store",
-        headers: getHeaders(false)
-      });
-      if (modRes.ok) {
-        const rows = await modRes.json().catch(() => []);
-        if (Array.isArray(rows)) {
-          moderatorsEmails = rows.map(r => String(r.email || "").trim().toLowerCase()).filter(Boolean);
-        }
-      }
+      const modRes = await fetch(`${SUPABASE_URL}/rest/v1/moderators?select=email`, { cache: "no-store", headers: getHeaders(false) });
+      if (modRes.ok) { const rows = await modRes.json().catch(() => []); if (Array.isArray(rows)) moderatorsEmails = rows.map(r => String(r.email || "").trim().toLowerCase()).filter(Boolean); }
     }
   } catch (e) {}
 
-  updateNavVisibility();
-  updateOnlineCounterUi();
+  updateNavVisibility(); updateOnlineCounterUi();
 }
 
 function logoutAccountSession() {
-  authSession = null;
-  currentProfile = null;
-  activeRoomPin = "";
-  activeRoomState = null;
-  activeRoomMeta = null;
+  authSession = null; currentProfile = null; activeRoomPin = ""; activeRoomState = null; activeRoomMeta = null;
   clearSavedMatchContext();
   try { localStorage.removeItem("csi_teacher_auth"); } catch (e) {}
-  leaveCurrentMatchToHub();
-  updateNavVisibility();
-  toast("Sessão encerrada.");
-  navigateToRoute("/entrar");
+  leaveCurrentMatchToHub(); updateNavVisibility(); toast("Sessão encerrada."); navigateToRoute("/entrar");
 }
 
 function buildSeedRng(seed) {
   let h = 2166136261 >>> 0;
-  for (let i = 0; i < seed.length; i++) {
-    h ^= seed.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return function() {
-    h += 0x6D2B79F5;
-    let t = Math.imul(h ^ (h >>> 15), 1 | h);
-    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+  for (let i = 0; i < seed.length; i++) { h ^= seed.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return function() { h += 0x6D2B79F5; let t = Math.imul(h ^ (h >>> 15), 1 | h); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
 function buildWordSearchMatrix(seedStr, wordsList) {
@@ -2131,45 +1622,23 @@ function buildWordSearchMatrix(seedStr, wordsList) {
   const sorted = [...wordsList].sort((a, b) => b.word.length - a.word.length);
 
   for (const item of sorted) {
-    let ok = false;
-    let attempts = 0;
+    let ok = false, attempts = 0;
     while (!ok && attempts < 400) {
       attempts++;
-      const [dr, dc] = dirs[Math.floor(rng() * dirs.length)];
-      const r0 = Math.floor(rng() * GRID_SIZE);
-      const c0 = Math.floor(rng() * GRID_SIZE);
-      const r1 = r0 + dr * (item.word.length - 1);
-      const c1 = c0 + dc * (item.word.length - 1);
+      const [dr, dc] = dirs[Math.floor(rng() * dirs.length)], r0 = Math.floor(rng() * GRID_SIZE), c0 = Math.floor(rng() * GRID_SIZE);
+      const r1 = r0 + dr * (item.word.length - 1), c1 = c0 + dc * (item.word.length - 1);
       if (r1 < 0 || r1 >= GRID_SIZE || c1 < 0 || c1 >= GRID_SIZE) continue;
-
-      let free = true;
-      const coords = [];
+      let free = true; const coords = [];
       for (let i = 0; i < item.word.length; i++) {
-        const r = r0 + dr * i;
-        const c = c0 + dc * i;
-        if (grid[r][c] !== "" && grid[r][c] !== item.word[i]) {
-          free = false;
-          break;
-        }
+        const r = r0 + dr * i, c = c0 + dc * i;
+        if (grid[r][c] !== "" && grid[r][c] !== item.word[i]) { free = false; break; }
         coords.push(`${r},${c}`);
       }
-      if (free) {
-        coords.forEach((coord, idx) => {
-          const [rr, cc] = coord.split(",").map(Number);
-          grid[rr][cc] = item.word[idx];
-        });
-        placements.push({ word: item.word, coords });
-        ok = true;
-      }
+      if (free) { coords.forEach((coord, idx) => { const [rr, cc] = coord.split(",").map(Number); grid[rr][cc] = item.word[idx]; }); placements.push({ word: item.word, coords }); ok = true; }
     }
   }
-
   const abc = "ABCDEFGHIJLMNOPQRSTUVXZ";
-  for (let r = 0; r < GRID_SIZE; r++) {
-    for (let c = 0; c < GRID_SIZE; c++) {
-      if (!grid[r][c]) grid[r][c] = abc[Math.floor(rng() * abc.length)];
-    }
-  }
+  for (let r = 0; r < GRID_SIZE; r++) for (let c = 0; c < GRID_SIZE; c++) if (!grid[r][c]) grid[r][c] = abc[Math.floor(rng() * abc.length)];
   return { grid, placements };
 }
 
@@ -2181,29 +1650,13 @@ function makePlayerKey(name, cls) {
 
 function ensurePlayerEntry(pk, name, cls) {
   if (!activeRoomState.players) activeRoomState.players = {};
-  if (!activeRoomState.players[pk]) {
-    activeRoomState.players[pk] = {
-      key: pk,
-      name: name || "Jogador",
-      cls: cls || "Geral",
-      stageScore: 0,
-      score: 0,
-      words: [],
-      mathSolved: 0,
-      eliminated: false,
-      eliminatedPermanent: false,
-      removedFromRoom: false,
-      penaltyUntilMs: 0
-    };
-  }
+  if (!activeRoomState.players[pk]) activeRoomState.players[pk] = { key: pk, name: name || "Jogador", cls: cls || "Geral", stageScore: 0, score: 0, words: [], mathSolved: 0, eliminated: false, eliminatedPermanent: false, removedFromRoom: false, penaltyUntilMs: 0 };
   return activeRoomState.players[pk];
 }
 
 function ensureRoomSharedMathClock() {
   if (!activeRoomState) return Date.now();
-  if (typeof activeRoomState.mathCycleStartMs !== "number" || activeRoomState.mathCycleStartMs <= 0) {
-    activeRoomState.mathCycleStartMs = Date.now();
-  }
+  if (typeof activeRoomState.mathCycleStartMs !== "number" || activeRoomState.mathCycleStartMs <= 0) activeRoomState.mathCycleStartMs = Date.now();
   return activeRoomState.mathCycleStartMs;
 }
 
@@ -2212,30 +1665,19 @@ function getSharedRoomMathCycleInfo(nowMs = Date.now()) {
   const elapsed = Math.max(0, nowMs - startMs);
   const cycleIndex = Math.floor(elapsed / MATH_INTERVAL_MS);
   const cycleStartMs = startMs + cycleIndex * MATH_INTERVAL_MS;
-  const nextAtMs = cycleStartMs + MATH_INTERVAL_MS;
-  const leftMs = Math.max(0, nextAtMs - nowMs);
-  return { startMs, cycleIndex, cycleStartMs, nextAtMs, leftMs };
+  return { startMs, cycleIndex, cycleStartMs, leftMs: Math.max(0, cycleStartMs + MATH_INTERVAL_MS - nowMs) };
 }
 
 async function callSupabaseRpc(fnName, argsObj) {
   if (isOfflineBotMode) return null;
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${encodeURIComponent(fnName)}`, {
-    method: "POST",
-    cache: "no-store",
-    headers: getHeaders(true),
-    body: JSON.stringify(argsObj || {})
-  });
-  if (!res.ok) return null;
-  return await res.json().catch(() => null);
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${encodeURIComponent(fnName)}`, { method: "POST", cache: "no-store", headers: getHeaders(true), body: JSON.stringify(argsObj || {}) });
+  return res.ok ? await res.json().catch(() => null) : null;
 }
 
 async function fetchLatestRoomSnapshot(pin) {
   const cleanPin = String(pin || "").trim().toUpperCase();
   if (!cleanPin) return null;
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}&select=pin,owner_id,state,deleted_at,admin_locked,admin_deleted&limit=1`, {
-    cache: "no-store",
-    headers: { "apikey": SUPABASE_KEY }
-  });
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}&select=pin,owner_id,state,deleted_at,admin_locked,admin_deleted&limit=1`, { cache: "no-store", headers: { "apikey": SUPABASE_KEY } });
   if (!res.ok) return null;
   const rows = await res.json().catch(() => []);
   return Array.isArray(rows) && rows[0] ? rows[0] : null;
@@ -2246,26 +1688,19 @@ function isRoomTimedOutByTeacherInactivity(roomRow) {
   const isTeacherOwned = !!(roomRow?.owner_id || st.isTeacherRoom);
   if (!isTeacherOwned) return false;
   const lastActive = Number(st.teacherLastActiveMs || 0);
-  if (!lastActive) return false;
-  return (Date.now() - lastActive) >= TEACHER_IDLE_LOCK_MS;
+  return !!(lastActive && (Date.now() - lastActive) >= TEACHER_IDLE_LOCK_MS);
 }
 
 function canPlayerEnterRoom(roomRow, pKey) {
   const st = roomRow?.state || {};
-  if (roomRow?.admin_deleted || st.adminDeleted) return { allowed: false, msg: "Sala indisponível." };
-  if (roomRow?.deleted_at) return { allowed: false, msg: "Sala indisponível." };
+  if (roomRow?.admin_deleted || st.adminDeleted || roomRow?.deleted_at) return { allowed: false, msg: "Sala indisponível." };
   if (roomRow?.closed || st.closed || roomRow?.admin_locked || st.adminLocked) return { allowed: false, msg: "A sala está encerrada no momento." };
   if (isRoomTimedOutByTeacherInactivity(roomRow)) return { allowed: false, msg: "Sala encerrada por inatividade." };
-
   const playersMap = st.players || {};
   const alreadyInside = !!(pKey && playersMap[pKey] && !playersMap[pKey].removedFromRoom);
   if (st.entriesLocked && !alreadyInside) return { allowed: false, msg: "Sala fechada para novas entradas." };
-
   const maxStudents = Number(st.maxStudents || 0);
-  if (maxStudents > 0 && !alreadyInside) {
-    const activeStudents = Object.values(playersMap).filter(p => !p.removedFromRoom).length;
-    if (activeStudents >= maxStudents) return { allowed: false, msg: "Limite da sala atingido." };
-  }
+  if (maxStudents > 0 && !alreadyInside && Object.values(playersMap).filter(p => !p.removedFromRoom).length >= maxStudents) return { allowed: false, msg: "Limite da sala atingido." };
   return { allowed: true };
 }
 
@@ -2274,16 +1709,7 @@ async function persistRoomPlayerJoined(pin, pKey, nick, cls) {
   const cleanPin = String(pin).trim().toUpperCase();
   ensurePlayerEntry(pKey, nick, cls);
   try {
-    await fetch(`${SUPABASE_URL}/rest/v1/salas`, {
-      method: "POST",
-      headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json", "Prefer": "resolution=merge-duplicates" },
-      body: JSON.stringify({
-        pin: cleanPin,
-        owner_id: activeRoomMeta?.owner_id || null,
-        state: activeRoomState,
-        updated_at: new Date().toISOString()
-      })
-    }).catch(() => {});
+    await fetch(`${SUPABASE_URL}/rest/v1/salas`, { method: "POST", headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json", "Prefer": "resolution=merge-duplicates" }, body: JSON.stringify({ pin: cleanPin, owner_id: activeRoomMeta?.owner_id || null, state: activeRoomState, updated_at: new Date().toISOString() }) }).catch(() => {});
   } catch (e) {}
 }
 
@@ -2291,47 +1717,24 @@ async function activatePlayerArena(pin, nick, cls, roomRow, skipJoinEvent = fals
   const cleanPin = String(pin || "").trim().toUpperCase();
   const pKey = makePlayerKey(nick, cls);
   const entryCheck = canPlayerEnterRoom(roomRow, pKey);
-  if (!entryCheck.allowed) {
-    kickStudentToCodeLobby(entryCheck.msg);
-    return;
-  }
+  if (!entryCheck.allowed) return kickStudentToCodeLobby(entryCheck.msg);
 
-  const preset24h = DEFAULT_24H_ROOMS.find(r => r.pin === cleanPin);
-  const roomLabel = roomRow.state?.roomLabel || preset24h?.label || `Sala ${cleanPin}`;
+  const roomLabel = roomRow.state?.roomLabel || `Sala ${cleanPin}`;
   const slugRoute = targetSlugPath || slugifyRoomPath(cleanPin, roomLabel);
 
-  activeRoomPin = cleanPin;
-  activeRoomState = roomRow.state;
-  ensureRoomSharedMathClock();
-  activeRoomMeta = roomRow;
-  activePlayerNick = nick;
-  activePlayerClass = cls;
-  lastProcessedEventId = 0;
-  seenEventIds.clear();
-  autoStageAdvanceInFlight = false;
+  activeRoomPin = cleanPin; activeRoomState = roomRow.state; ensureRoomSharedMathClock();
+  activeRoomMeta = roomRow; activePlayerNick = nick; activePlayerClass = cls;
+  lastProcessedEventId = 0; seenEventIds.clear(); autoStageAdvanceInFlight = false;
   lastTriggeredRoomMathCycle = getSharedRoomMathCycleInfo().cycleIndex;
 
-  if (!authSession) {
-    markGuestSessionActive(nick, cls, cleanPin);
-  }
+  if (!authSession) markGuestSessionActive(nick, cls, cleanPin);
 
-  mathSessionState = {
-    active: false,
-    mode: null,
-    remainingCount: 0,
-    totalCount: 0,
-    attemptsLeft: MAX_MATH_ATTEMPTS_PER_QUESTION,
-    task: null,
-    subtitle: "",
-    lastStageObserved: Number(activeRoomState?.stage || 1)
-  };
+  mathSessionState = { active: false, mode: null, remainingCount: 0, totalCount: 0, attemptsLeft: MAX_MATH_ATTEMPTS_PER_QUESTION, task: null, subtitle: "", lastStageObserved: Number(activeRoomState?.stage || 1) };
   document.getElementById("twoMinMathModal")?.classList.add("hidden");
 
-  saveActiveMatchContext({ pin: cleanPin, nick, cls, label: roomLabel, slugRoute, storyIdx: roomRow.state?.storyIdx ?? preset24h?.storyIdx ?? 0 });
+  saveActiveMatchContext({ pin: cleanPin, nick, cls, label: roomLabel, slugRoute });
   try { localStorage.setItem(LAST_ROUTE_KEY, slugRoute); } catch (e) {}
-  if (window.location.pathname !== slugRoute) {
-    try { window.history.pushState({ route: slugRoute, sentinel: true }, "", slugRoute); } catch (e) {}
-  }
+  if (window.location.pathname !== slugRoute) { try { window.history.pushState({ route: slugRoute, sentinel: true }, "", slugRoute); } catch (e) {} }
   showRouteSection(slugRoute);
 
   const me = ensurePlayerEntry(pKey, nick, cls);
@@ -2341,58 +1744,25 @@ async function activatePlayerArena(pin, nick, cls, roomRow, skipJoinEvent = fals
   document.getElementById("activeArenaSection")?.classList.remove("hidden");
   document.getElementById("btnLeaveActiveRoom")?.classList.remove("hidden");
   document.getElementById("arenaPlayerTitle").textContent = nick;
-  document.getElementById("arenaRoomSub").textContent = authSession
-    ? `(${cls}) • ${roomLabel} (${cleanPin})`
-    : `(${cls}) • ${roomLabel} (${cleanPin}) • Sem conta`;
+  document.getElementById("arenaRoomSub").textContent = authSession ? `(${cls}) • ${roomLabel} (${cleanPin})` : `(${cls}) • ${roomLabel} (${cleanPin}) • Sem conta`;
 
-  updateOnlineCounterUi();
-  renderArenaBoard(true);
-  startTwoMinMathLoop();
+  updateOnlineCounterUi(); renderArenaBoard(true); startTwoMinMathLoop();
   await fetchRecentEventsAndSubscribe(cleanPin, skipJoinEvent ? null : pKey, skipJoinEvent ? null : nick, cls);
 
-  if (!restorePendingMathSessionIfAny() && me && !me.eliminatedPermanent && !me.removedFromRoom && me.eliminated) {
-    openRecompositionChoiceModal();
-  }
+  if (!restorePendingMathSessionIfAny() && me && !me.eliminatedPermanent && !me.removedFromRoom && me.eliminated) openRecompositionChoiceModal();
 }
 
 async function openRoomBySlugRoute(pin, slugRoute) {
   const cleanPin = String(pin || "").trim().toUpperCase();
   if (!/^[A-Z0-9]{4,10}$/.test(cleanPin)) return navigateToRoute("/salas/online-24h", true);
 
+  const roomRow = await fetchLatestRoomSnapshot(cleanPin).catch(() => null);
+  if (!roomRow || !roomRow.state?.grid) return navigateToRoute("/salas/online-24h", true);
+
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(ACTIVE_MATCH_STORAGE_KEY) || "{}"); } catch (e) {}
-
-  const preset24h = DEFAULT_24H_ROOMS.find(r => r.pin === cleanPin);
   const nick = String(saved?.nick || currentProfile?.full_name || (currentProfile?.email || authSession?.user?.email || "").split("@")[0] || "Jogador").trim();
   const cls = String(saved?.cls || "Geral").trim() || "Geral";
-  const storyIdx = Number(saved?.storyIdx ?? preset24h?.storyIdx ?? 0);
-
-  let roomRow = await fetchLatestRoomSnapshot(cleanPin).catch(() => null);
-  let roomState = roomRow?.state?.grid ? roomRow.state : null;
-
-  if (!roomState) {
-    const story = STORIES[storyIdx % STORIES.length];
-    const built = buildWordSearchMatrix(`room_${cleanPin}`, story.words);
-    roomState = {
-      pin: cleanPin,
-      roomLabel: saved?.label || preset24h?.label || `Sala ${cleanPin}`,
-      is24h: !!preset24h,
-      started: false,
-      ended: false,
-      closed: false,
-      entriesLocked: false,
-      autoRecompCount: AUTO_RECOMP_DEFAULT_COUNT,
-      mathCycleStartMs: Date.now(),
-      stage: 1,
-      storyIdx: storyIdx % STORIES.length,
-      grid: built.grid,
-      wordPlacements: built.placements,
-      claimedWords: {},
-      players: {}
-    };
-    roomRow = { pin: cleanPin, state: roomState };
-  }
-
   await activatePlayerArena(cleanPin, nick, cls, roomRow, true, slugRoute);
 }
 
@@ -2400,30 +1770,33 @@ function syncSalas24hView() {
   const label = currentProfile?.full_name || currentProfile?.email || authSession?.user?.email || "Sem conta";
   document.getElementById("salas24hLoggedUser").textContent = label;
   const nickInput = document.getElementById("playerNick24h");
-  if (nickInput && !nickInput.value) {
-    nickInput.value = (currentProfile?.full_name || (currentProfile?.email || "").split("@")[0] || "Jogador").slice(0, 22);
-  }
+  if (nickInput && !nickInput.value) nickInput.value = (currentProfile?.full_name || (currentProfile?.email || "").split("@")[0] || "Jogador").slice(0, 22);
   render24hRoomCards();
 }
 
 function render24hRoomCards() {
   const grid = document.getElementById("rooms24hCardsGrid");
   if (!grid) return;
-  grid.innerHTML = DEFAULT_24H_ROOMS.map(rm => `
+  const purged = new Set(getAdminPurgedRooms());
+  const available = cachedRoomsForAdmin.filter(r => !r.isTeacherRoom && !r.deleted && !r.trashed && !purged.has(r.pin));
+  if (!available.length) {
+    grid.innerHTML = `<div class="room-24h-card"><div style="color:var(--text-muted);">Nenhuma sala disponível no momento.</div></div>`;
+    return;
+  }
+  grid.innerHTML = available.map(rm => `
     <div class="room-24h-card">
       <div>
-        <div style="font-size:0.76rem; color:var(--success); font-weight:800;">● ONLINE 24H</div>
-        <div style="font-size:1.15rem; font-weight:900; color:var(--gold); margin-top:4px;">${rm.pin} — ${rm.label}</div>
-        <div style="font-size:0.84rem; color:#cbd5e1; margin-top:4px;">Conto: ${STORIES[rm.storyIdx].title}</div>
+        <div style="font-size:0.76rem; color:var(--success); font-weight:800;">● ONLINE</div>
+        <div style="font-size:1.15rem; font-weight:900; color:var(--gold); margin-top:4px;">${rm.pin} — ${rm.rawLabel || rm.label}</div>
       </div>
-      <button type="button" class="btn-primary btn-sm" onclick="enterRoom24h('${rm.pin}', '${rm.label.replace(/'/g, "\\'")}', ${rm.storyIdx})">Entrar na sala</button>
+      <button type="button" class="btn-primary btn-sm" onclick="enterRoom24h('${rm.pin}', '${String(rm.rawLabel || rm.label).replace(/'/g, "\\'")}', 0)">Entrar na sala</button>
     </div>
   `).join("");
 }
 
 function joinRoom24hByCustomPin() {
   const pin = String(document.getElementById("customPinJoin24h")?.value || "").trim().toUpperCase();
-  if (!/^[A-Z0-9]{4,8}$/.test(pin)) return toast("Digite um código válido.");
+  if (!/^[A-Z0-9]{4,10}$/.test(pin)) return toast("Digite um código válido.");
   enterRoom24h(pin, `Sala ${pin}`, 0);
 }
 
@@ -2433,34 +1806,9 @@ async function enterRoom24h(pin, label, storyIdx = 0) {
   const cls = String(document.getElementById("playerClass24h")?.value || "Geral").trim() || "Geral";
   if (!nick) return toast("Digite seu nome para jogar.");
 
-  let roomRow = await fetchLatestRoomSnapshot(cleanPin).catch(() => null);
-  let roomState = roomRow?.state?.grid ? roomRow.state : null;
-
-  if (!roomState || roomState.closed) {
-    const story = STORIES[storyIdx % STORIES.length];
-    const built = buildWordSearchMatrix(`24h_${cleanPin}`, story.words);
-    roomState = {
-      pin: cleanPin,
-      roomLabel: label,
-      is24h: true,
-      isTeacherRoom: false,
-      started: true,
-      closed: false,
-      entriesLocked: false,
-      autoRecompCount: AUTO_RECOMP_DEFAULT_COUNT,
-      mathCycleStartMs: Date.now(),
-      stage: 1,
-      storyIdx: storyIdx % STORIES.length,
-      grid: built.grid,
-      wordPlacements: built.placements,
-      claimedWords: {},
-      players: {}
-    };
-    roomRow = { pin: cleanPin, state: roomState };
-  }
-
-  const targetSlug = slugifyRoomPath(cleanPin, label);
-  await activatePlayerArena(cleanPin, nick, cls, roomRow, false, targetSlug);
+  const roomRow = await fetchLatestRoomSnapshot(cleanPin).catch(() => null);
+  if (!roomRow || !roomRow.state?.grid) return toast("Sala não encontrada.");
+  await activatePlayerArena(cleanPin, nick, cls, roomRow, false, slugifyRoomPath(cleanPin, label));
 }
 
 async function restoreMatchIfSavedAfterReload() {
@@ -2472,32 +1820,20 @@ async function restoreMatchIfSavedAfterReload() {
     const saved = JSON.parse(raw);
     if (!saved?.pin || !saved?.nick) return;
     const row = await fetchLatestRoomSnapshot(saved.pin);
-    if (!row || !row.state?.grid || row.deleted_at || row.admin_deleted || row.state?.closed) {
-      clearSavedMatchContext();
-      return;
-    }
-    const slugRoute = saved.slugRoute || slugifyRoomPath(saved.pin, row.state.roomLabel || saved.label || "");
-    await activatePlayerArena(saved.pin, saved.nick, saved.cls || "Geral", row, true, slugRoute);
+    if (!row || !row.state?.grid || row.deleted_at || row.admin_deleted || row.state?.closed) { clearSavedMatchContext(); return; }
+    await activatePlayerArena(saved.pin, saved.nick, saved.cls || "Geral", row, true, saved.slugRoute || slugifyRoomPath(saved.pin, row.state.roomLabel || ""));
   } catch (e) {}
 }
 
-function isStudentInActiveArena() {
-  if (!activeRoomState || !activePlayerNick) return false;
-  return !document.getElementById("activeArenaSection")?.classList.contains("hidden");
-}
+function isStudentInActiveArena() { return !!(activeRoomState && activePlayerNick && !document.getElementById("activeArenaSection")?.classList.contains("hidden")); }
 
 function resolveWordInitialCoord(wordUpper) {
   const cleanWord = String(wordUpper || "").trim().toUpperCase();
   if (!cleanWord) return null;
-  const placements = activeRoomState?.wordPlacements || [];
-  const matched = placements.find(p => String(p.word || "").toUpperCase() === cleanWord);
+  const matched = (activeRoomState?.wordPlacements || []).find(p => String(p.word || "").toUpperCase() === cleanWord);
   if (matched && Array.isArray(matched.coords) && matched.coords[0]) return String(matched.coords[0]);
   if (Array.isArray(activeRoomState?.grid)) {
-    for (let r = 0; r < activeRoomState.grid.length; r++) {
-      for (let c = 0; c < (activeRoomState.grid[r]?.length || 0); c++) {
-        if (String(activeRoomState.grid[r][c] || "").toUpperCase() === cleanWord[0]) return `${r},${c}`;
-      }
-    }
+    for (let r = 0; r < activeRoomState.grid.length; r++) for (let c = 0; c < (activeRoomState.grid[r]?.length || 0); c++) if (String(activeRoomState.grid[r][c] || "").toUpperCase() === cleanWord[0]) return `${r},${c}`;
   }
   return null;
 }
@@ -2506,21 +1842,13 @@ function blinkWordInitialOnBoard(wordUpper, displayLabel = "") {
   const coordKey = resolveWordInitialCoord(wordUpper);
   if (!coordKey) return;
   const [r, c] = coordKey.split(",").map(Number);
-  const gridEl = document.getElementById("arenaWsGrid");
-  const focusGridEl = document.getElementById("focusWsGrid");
-  const targetCell = gridEl?.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`);
-  const focusTargetCell = focusGridEl?.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`);
-
+  const targetCell = document.getElementById("arenaWsGrid")?.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`);
+  const focusTargetCell = document.getElementById("focusWsGrid")?.querySelector(`.cell[data-r="${r}"][data-c="${c}"]`);
   document.querySelectorAll(".cell.word-hint-blink").forEach(el => el.classList.remove("word-hint-blink"));
   if (wordHintClearTimeout) clearTimeout(wordHintClearTimeout);
-
   if (targetCell) targetCell.classList.add("word-hint-blink");
   if (focusTargetCell) focusTargetCell.classList.add("word-hint-blink");
-
-  wordHintClearTimeout = setTimeout(() => {
-    document.querySelectorAll(".cell.word-hint-blink").forEach(el => el.classList.remove("word-hint-blink"));
-  }, 6000);
-
+  wordHintClearTimeout = setTimeout(() => document.querySelectorAll(".cell.word-hint-blink").forEach(el => el.classList.remove("word-hint-blink")), 6000);
   showStudentHintBanner(`Dica (${displayLabel || wordUpper}): letra inicial "${wordUpper[0] || ""}" piscando.`);
 }
 
@@ -2534,8 +1862,7 @@ function applyEventToLocalRoom(ev) {
   if (!activeRoomState.players) activeRoomState.players = {};
   if (!activeRoomState.claimedWords) activeRoomState.claimedWords = {};
 
-  const pk = ev.player_key || makePlayerKey(ev.player_name, ev.player_class);
-  const myKey = activePlayerNick ? makePlayerKey(activePlayerNick, activePlayerClass) : null;
+  const pk = ev.player_key || makePlayerKey(ev.player_name, ev.player_class), myKey = activePlayerNick ? makePlayerKey(activePlayerNick, activePlayerClass) : null;
 
   if (pk && !String(pk).startsWith("admin_")) {
     const pl = ensurePlayerEntry(pk, ev.player_name, ev.player_class);
@@ -2544,139 +1871,85 @@ function applyEventToLocalRoom(ev) {
       if (!pl.eliminated && !pl.eliminatedPermanent && !pl.removedFromRoom && !activeRoomState.claimedWords[cleanWord]) {
         const pts = Number(ev.points || 100);
         activeRoomState.claimedWords[cleanWord] = { by: pl.name, points: pts };
-        pl.score = Number(pl.score || 0) + pts;
-        pl.stageScore = Number(pl.stageScore || 0) + pts;
-        if (!Array.isArray(pl.words)) pl.words = [];
-        if (!pl.words.includes(cleanWord)) pl.words.push(cleanWord);
+        pl.score = Number(pl.score || 0) + pts; pl.stageScore = Number(pl.stageScore || 0) + pts;
+        (pl.words = pl.words || []).push(cleanWord);
       }
     } else if (ev.event_type === "MATH_SOLVED" && !pl.eliminated && !pl.eliminatedPermanent && !pl.removedFromRoom) {
       const pts = Number(ev.points || 60);
-      pl.score = Number(pl.score || 0) + pts;
-      pl.stageScore = Number(pl.stageScore || 0) + pts;
-      pl.mathSolved = Number(pl.mathSolved || 0) + 1;
+      pl.score = Number(pl.score || 0) + pts; pl.stageScore = Number(pl.stageScore || 0) + pts; pl.mathSolved = Number(pl.mathSolved || 0) + 1;
     } else if (ev.event_type === "RECOMP_COMPLETED") {
-      pl.eliminated = false;
-      pl.eliminatedPermanent = false;
-      pl.penaltyUntilMs = 0;
-      const pts = Number(ev.points || 50);
-      pl.score = Number(pl.score || 0) + pts;
-      pl.stageScore = Number(pl.stageScore || 0) + pts;
+      pl.eliminated = false; pl.eliminatedPermanent = false; pl.penaltyUntilMs = 0;
+      const pts = Number(ev.points || 50); pl.score = Number(pl.score || 0) + pts; pl.stageScore = Number(pl.stageScore || 0) + pts;
       if (myKey && pk === myKey) closeRecompositionChoiceModal();
     } else if (ev.event_type === "RECOMP_FAILED_ELIMINATED") {
-      pl.eliminated = true;
-      pl.eliminatedPermanent = true;
+      pl.eliminated = true; pl.eliminatedPermanent = true;
       if (myKey && pk === myKey && isStudentInActiveArena()) openEliminatedPlayerModal("Você errou 3 vezes nas contas da recomposição.");
     }
   }
 
   if (ev.event_type === "ADMIN_BONUS_POINTS") {
     const targetPlayer = activeRoomState.players[ev.target_player_key || pk];
-    if (targetPlayer) {
-      const addPts = Number(ev.bonus_points ?? ev.points ?? 50);
-      targetPlayer.score = Number(targetPlayer.score || 0) + addPts;
-      targetPlayer.stageScore = Number(targetPlayer.stageScore || 0) + addPts;
-    }
+    if (targetPlayer) { const addPts = Number(ev.bonus_points ?? ev.points ?? 50); targetPlayer.score = Number(targetPlayer.score || 0) + addPts; targetPlayer.stageScore = Number(targetPlayer.stageScore || 0) + addPts; }
   } else if (ev.event_type === "ADMIN_REVIVE_PLAYER") {
     const tKey = ev.target_player_key || pk;
     if (activeRoomState.players[tKey]) {
-      activeRoomState.players[tKey].eliminated = false;
-      activeRoomState.players[tKey].eliminatedPermanent = false;
-      activeRoomState.players[tKey].removedFromRoom = false;
-      activeRoomState.players[tKey].penaltyUntilMs = 0;
-      if (myKey && tKey === myKey) {
-        mathSessionState.active = false;
-        clearPendingMathSession();
-        document.getElementById("twoMinMathModal")?.classList.add("hidden");
-        closeRecompositionChoiceModal();
-        closeEliminatedPlayerModal();
-        toast("🎉 Você voltou para a partida.");
-      }
+      activeRoomState.players[tKey].eliminated = false; activeRoomState.players[tKey].eliminatedPermanent = false; activeRoomState.players[tKey].removedFromRoom = false; activeRoomState.players[tKey].penaltyUntilMs = 0;
+      if (myKey && tKey === myKey) { mathSessionState.active = false; clearPendingMathSession(); document.getElementById("twoMinMathModal")?.classList.add("hidden"); closeRecompositionChoiceModal(); closeEliminatedPlayerModal(); toast("🎉 Você voltou para a partida."); }
     }
   } else if (ev.event_type === "ADMIN_ELIMINATE_PLAYER") {
     const tKey = ev.target_player_key || pk;
     if (activeRoomState.players[tKey]) {
-      activeRoomState.players[tKey].eliminated = true;
-      activeRoomState.players[tKey].eliminatedPermanent = false;
-      activeRoomState.players[tKey].penaltyUntilMs = Date.now() + Number(ev.bonus_points || PENALTY_DEFAULT_MS);
+      activeRoomState.players[tKey].eliminated = true; activeRoomState.players[tKey].eliminatedPermanent = false; activeRoomState.players[tKey].penaltyUntilMs = Date.now() + Number(ev.bonus_points || PENALTY_DEFAULT_MS);
       if (myKey && tKey === myKey && isStudentInActiveArena()) openRecompositionChoiceModal();
     }
   } else if (ev.event_type === "ADMIN_REMOVE_PLAYER") {
     const tKey = ev.target_player_key || pk;
     if (tKey && activeRoomState.players[tKey]) delete activeRoomState.players[tKey];
-    if (myKey && tKey === myKey && isStudentInActiveArena()) {
-      kickStudentToCodeLobby("Você foi removido da sala.");
-    }
-  } else if (ev.event_type === "ADMIN_SEND_HINT_WORD" && ev.word && isStudentInActiveArena()) {
-    blinkWordInitialOnBoard(String(ev.word).trim().toUpperCase(), ev.target_player_key || "");
-  } else if (ev.event_type === "ADMIN_SEND_HINT" && isStudentInActiveArena()) {
+    if (myKey && tKey === myKey && isStudentInActiveArena()) kickStudentToCodeLobby("Você foi removido da sala.");
+  } else if (ev.event_type === "ADMIN_SEND_HINT_WORD" && ev.word && isStudentInActiveArena()) blinkWordInitialOnBoard(String(ev.word).trim().toUpperCase(), ev.target_player_key || "");
+  else if (ev.event_type === "ADMIN_SEND_HINT" && isStudentInActiveArena()) {
     const tKey = ev.target_player_key || pk;
     if (!tKey || (myKey && tKey === myKey)) showStudentHintBanner(String(ev.word || "Atenção à frase.").trim());
-  } else if (ev.event_type === "ADMIN_END_MATCH" && isStudentInActiveArena()) {
-    kickStudentToCodeLobby("A partida foi encerrada.");
-  }
+  } else if (ev.event_type === "ADMIN_END_MATCH" && isStudentInActiveArena()) kickStudentToCodeLobby("A partida foi encerrada.");
 }
 
 function showStudentHintBanner(hintText) {
-  const banner = document.getElementById("arenaTeacherHintBanner");
-  const txtEl = document.getElementById("arenaTeacherHintText");
-  if (!banner || !txtEl) return;
-  txtEl.textContent = hintText;
-  banner.classList.remove("hidden");
-  toast(`💡 ${hintText}`);
+  const banner = document.getElementById("arenaTeacherHintBanner"), txtEl = document.getElementById("arenaTeacherHintText");
+  if (!banner || !txtEl) return; txtEl.textContent = hintText; banner.classList.remove("hidden"); toast(`💡 ${hintText}`);
 }
 
-function hideStudentHintBanner() {
-  document.getElementById("arenaTeacherHintBanner")?.classList.add("hidden");
-}
+function hideStudentHintBanner() { document.getElementById("arenaTeacherHintBanner")?.classList.add("hidden"); }
 
 function getRankSortedPlayersForStage() {
-  return Object.entries(activeRoomState?.players || {})
-    .map(([k, v]) => ({ key: k, ...v }))
-    .filter(p => !p.removedFromRoom)
-    .sort((a, b) => Number(b.score || 0) - Number(a.score || 0));
+  return Object.entries(activeRoomState?.players || {}).map(([k, v]) => ({ key: k, ...v })).filter(p => !p.removedFromRoom).sort((a, b) => Number(b.score || 0) - Number(a.score || 0));
 }
 
 function checkAll16WordsCompletedAutoAdvance() {
   if (!activeRoomState || !activeRoomPin || autoStageAdvanceInFlight || activeRoomState.closed || activeRoomState.ended) return;
   const story = STORIES[(activeRoomState.storyIdx || 0) % STORIES.length];
-  const claimedCount = Object.keys(activeRoomState.claimedWords || {}).length;
-  if (claimedCount >= (story?.words?.length || 16)) {
+  if (Object.keys(activeRoomState.claimedWords || {}).length >= (story?.words?.length || 16)) {
     const me = getCurrentPlayerRecord();
-    if (me && !me.eliminatedPermanent && !me.removedFromRoom && !mathSessionState.active && isStudentInActiveArena()) {
-      startMathQueue("all_words_16", STAGE_MATH_COUNT, "16 palavras encontradas! Resolva 3 questões.");
-    }
+    if (me && !me.eliminatedPermanent && !me.removedFromRoom && !mathSessionState.active && isStudentInActiveArena()) startMathQueue("all_words_16", STAGE_MATH_COUNT, "16 palavras encontradas! Resolva 3 questões.");
   }
 }
 
 function scheduleArenaUiUpdate() {
   if (uiRenderDebounce) clearTimeout(uiRenderDebounce);
   uiRenderDebounce = setTimeout(() => {
-    uiRenderDebounce = null;
-    updateOnlineCounterUi();
-    if (activeRoomState && (activeRoomState.closed || activeRoomState.ended) && isStudentInActiveArena()) {
-      kickStudentToCodeLobby("A sala está encerrada no momento.");
-      return;
-    }
-    checkAll16WordsCompletedAutoAdvance();
-    renderArenaBoard(false);
-    renderTeacherConsole();
-    renderAdminRoomInspector();
-    syncEliminationPenaltyUi();
+    uiRenderDebounce = null; updateOnlineCounterUi();
+    if (activeRoomState && (activeRoomState.closed || activeRoomState.ended) && isStudentInActiveArena()) { kickStudentToCodeLobby("A sala está encerrada no momento."); return; }
+    checkAll16WordsCompletedAutoAdvance(); renderArenaBoard(false); renderTeacherConsole(); renderAdminRoomInspector(); syncEliminationPenaltyUi();
   }, 80);
 }
 
 async function pollRoomEventsIncremental(cleanPin) {
   if (isOfflineBotMode || !cleanPin || !activeRoomState) return;
   try {
-    const url = lastProcessedEventId > 0
-      ? `${SUPABASE_URL}/rest/v1/sala_eventos?room_pin=ilike.${encodeURIComponent(cleanPin)}&id=gt.${lastProcessedEventId}&order=id.asc&limit=200`
-      : `${SUPABASE_URL}/rest/v1/sala_eventos?room_pin=ilike.${encodeURIComponent(cleanPin)}&order=id.asc&limit=1000`;
+    const url = lastProcessedEventId > 0 ? `${SUPABASE_URL}/rest/v1/sala_eventos?room_pin=ilike.${encodeURIComponent(cleanPin)}&id=gt.${lastProcessedEventId}&order=id.asc&limit=200` : `${SUPABASE_URL}/rest/v1/sala_eventos?room_pin=ilike.${encodeURIComponent(cleanPin)}&order=id.asc&limit=1000`;
     const res = await fetch(url, { cache: "no-store", headers: { "apikey": SUPABASE_KEY } });
     if (!res.ok) return;
     const rows = await res.json().catch(() => []);
-    if (!Array.isArray(rows) || !rows.length) return;
-    rows.forEach(applyEventToLocalRoom);
-    scheduleArenaUiUpdate();
+    if (Array.isArray(rows) && rows.length) { rows.forEach(applyEventToLocalRoom); scheduleArenaUiUpdate(); }
   } catch (e) {}
 }
 
@@ -2686,27 +1959,11 @@ async function fetchRecentEventsAndSubscribe(pin, pKey, nick, cls) {
   if (!cleanPin) return;
 
   try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/sala_eventos?room_pin=ilike.${encodeURIComponent(cleanPin)}&order=id.asc&limit=1000`, {
-      cache: "no-store",
-      headers: { "apikey": SUPABASE_KEY }
-    });
-    if (res.ok) {
-      const rows = await res.json().catch(() => []);
-      if (Array.isArray(rows)) rows.forEach(applyEventToLocalRoom);
-    }
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/sala_eventos?room_pin=ilike.${encodeURIComponent(cleanPin)}&order=id.asc&limit=1000`, { cache: "no-store", headers: { "apikey": SUPABASE_KEY } });
+    if (res.ok) { const rows = await res.json().catch(() => []); if (Array.isArray(rows)) rows.forEach(applyEventToLocalRoom); }
   } catch (e) {}
 
-  if (pKey && nick) {
-    await publishRoomEvent({
-      room_pin: cleanPin,
-      stage: activeRoomState?.stage || 1,
-      event_type: "JOIN",
-      player_key: pKey,
-      player_name: nick,
-      player_class: cls
-    });
-  }
-
+  if (pKey && nick) await publishRoomEvent({ room_pin: cleanPin, stage: activeRoomState?.stage || 1, event_type: "JOIN", player_key: pKey, player_name: nick, player_class: cls });
   scheduleArenaUiUpdate();
 
   if (eventStreamChannel && sbClient) try { sbClient.removeChannel(eventStreamChannel); } catch (e) {}
@@ -2714,100 +1971,56 @@ async function fetchRecentEventsAndSubscribe(pin, pKey, nick, cls) {
 
   if (window.supabase?.createClient) {
     sbClient = sbClient || window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
-    eventStreamChannel = sbClient
-      .channel(`events-${cleanPin}`)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "sala_eventos" }, (payload) => {
-        const ev = payload?.new;
-        if (!ev || String(ev.room_pin || "").trim().toUpperCase() !== cleanPin) return;
-        applyEventToLocalRoom(ev);
-        scheduleArenaUiUpdate();
-      })
-      .subscribe();
+    eventStreamChannel = sbClient.channel(`events-${cleanPin}`).on("postgres_changes", { event: "INSERT", schema: "public", table: "sala_eventos" }, (payload) => {
+      const ev = payload?.new;
+      if (!ev || String(ev.room_pin || "").trim().toUpperCase() !== cleanPin) return;
+      applyEventToLocalRoom(ev); scheduleArenaUiUpdate();
+    }).subscribe();
 
-    roomStateChannel = sbClient
-      .channel(`room-state-${cleanPin}`)
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "salas", filter: `pin=eq.${cleanPin}` }, (payload) => {
-        const nextRow = payload?.new;
-        if (!nextRow) return;
-        activeRoomMeta = nextRow;
-        if (nextRow.closed || nextRow.state?.closed || nextRow.admin_locked || nextRow.admin_deleted) {
-          if (isStudentInActiveArena()) kickStudentToCodeLobby("A sala está encerrada no momento.");
-          return;
-        }
-        if (nextRow.state && activeRoomState) {
-          activeRoomState = {
-            ...nextRow.state,
-            players: { ...(activeRoomState.players || {}), ...(nextRow.state.players || {}) }
-          };
-          scheduleArenaUiUpdate();
-        }
-      })
-      .subscribe();
+    roomStateChannel = sbClient.channel(`room-state-${cleanPin}`).on("postgres_changes", { event: "UPDATE", schema: "public", table: "salas", filter: `pin=eq.${cleanPin}` }, (payload) => {
+      const nextRow = payload?.new;
+      if (!nextRow) return;
+      activeRoomMeta = nextRow;
+      if (nextRow.closed || nextRow.state?.closed || nextRow.admin_locked || nextRow.admin_deleted) {
+        if (isStudentInActiveArena()) kickStudentToCodeLobby("A sala está encerrada no momento."); return;
+      }
+      if (nextRow.state && activeRoomState) { activeRoomState = { ...nextRow.state, players: { ...(activeRoomState.players || {}), ...(nextRow.state.players || {}) } }; scheduleArenaUiUpdate(); }
+    }).subscribe();
   }
 
   if (liveSyncFallbackInterval) clearInterval(liveSyncFallbackInterval);
-  liveSyncFallbackInterval = setInterval(() => {
-    if (!activeRoomPin || activeRoomPin !== cleanPin || isOfflineBotMode) return;
-    pollRoomEventsIncremental(cleanPin);
-  }, 3000);
+  liveSyncFallbackInterval = setInterval(() => { if (activeRoomPin === cleanPin && !isOfflineBotMode) pollRoomEventsIncremental(cleanPin); }, 3000);
 }
 
 async function publishRoomEvent(payload) {
   const cleanPin = String(payload.room_pin || activeRoomPin || "").trim().toUpperCase();
   const fullPayload = {
-    room_pin: cleanPin,
-    stage: payload.stage ?? (activeRoomState?.stage || 1),
-    event_type: payload.event_type,
-    player_key: payload.player_key || "admin_system",
-    player_name: payload.player_name || getActionActorLabel(),
-    player_class: payload.player_class || "Geral",
-    word: payload.word ? String(payload.word).trim().toUpperCase() : null,
-    target_player_key: payload.target_player_key ?? null,
-    bonus_points: payload.bonus_points ?? 0,
-    points: payload.points ?? 0
+    room_pin: cleanPin, stage: payload.stage ?? (activeRoomState?.stage || 1), event_type: payload.event_type,
+    player_key: payload.player_key || "admin_system", player_name: payload.player_name || getActionActorLabel(), player_class: payload.player_class || "Geral",
+    word: payload.word ? String(payload.word).trim().toUpperCase() : null, target_player_key: payload.target_player_key ?? null,
+    bonus_points: payload.bonus_points ?? 0, points: payload.points ?? 0
   };
 
-  if (isOfflineBotMode || !authSession) {
-    applyEventToLocalRoom(fullPayload);
-    scheduleArenaUiUpdate();
-    return;
-  }
+  if (isOfflineBotMode || !authSession) { applyEventToLocalRoom(fullPayload); scheduleArenaUiUpdate(); return; }
 
   if (fullPayload.event_type === "CLAIM_WORD" && fullPayload.word && fullPayload.room_pin) {
     const rpcClaim = await callSupabaseRpc("claim_word_atomic", {
-      p_pin: fullPayload.room_pin,
-      p_player_key: fullPayload.player_key,
-      p_player_name: fullPayload.player_name,
-      p_player_class: fullPayload.player_class,
-      p_word: fullPayload.word,
-      p_points: Math.round(Number(fullPayload.points || 100))
+      p_pin: fullPayload.room_pin, p_player_key: fullPayload.player_key, p_player_name: fullPayload.player_name,
+      p_player_class: fullPayload.player_class, p_word: fullPayload.word, p_points: Math.round(Number(fullPayload.points || 100))
     }).catch(() => null);
 
     if (rpcClaim && rpcClaim.ok === false) {
       if (rpcClaim.reason === "already_claimed") toast(`Palavra já reivindicada por ${rpcClaim.claimed_by || "outro jogador"}.`);
       const snap = await fetchLatestRoomSnapshot(fullPayload.room_pin).catch(() => null);
       if (snap?.state && activeRoomState) activeRoomState = { ...activeRoomState, ...snap.state };
-      scheduleArenaUiUpdate();
-      return;
+      scheduleArenaUiUpdate(); return;
     }
-    if (rpcClaim && rpcClaim.ok === true) {
-      applyEventToLocalRoom(fullPayload);
-      scheduleArenaUiUpdate();
-      return;
-    }
+    if (rpcClaim && rpcClaim.ok === true) { applyEventToLocalRoom(fullPayload); scheduleArenaUiUpdate(); return; }
   }
 
-  applyEventToLocalRoom(fullPayload);
-  scheduleArenaUiUpdate();
-
+  applyEventToLocalRoom(fullPayload); scheduleArenaUiUpdate();
   eventWriteChain = eventWriteChain.then(async () => {
-    try {
-      await fetch(`${SUPABASE_URL}/rest/v1/sala_eventos`, {
-        method: "POST",
-        headers: { ...getHeaders(true), "Prefer": "return=minimal" },
-        body: JSON.stringify(fullPayload)
-      });
-    } catch (e) {}
+    try { await fetch(`${SUPABASE_URL}/rest/v1/sala_eventos`, { method: "POST", headers: { ...getHeaders(true), "Prefer": "return=minimal" }, body: JSON.stringify(fullPayload) }); } catch (e) {}
   });
   await eventWriteChain;
 }
@@ -2830,55 +2043,35 @@ function renderArenaBoard(rebuildGrid = false) {
 
   document.querySelectorAll("#arenaStoryBox .word-tag").forEach(tag => {
     const w = tag.getAttribute("data-w");
-    if (claimed[w]) {
-      tag.classList.add("solved");
-      tag.style.backgroundColor = CLASS_COLORS[wordClsMap[w]] || "#10b981";
-    } else {
-      tag.classList.remove("solved");
-      tag.style.backgroundColor = "";
-    }
+    if (claimed[w]) { tag.classList.add("solved"); tag.style.backgroundColor = CLASS_COLORS[wordClsMap[w]] || "#10b981"; }
+    else { tag.classList.remove("solved"); tag.style.backgroundColor = ""; }
   });
 
   document.getElementById("arenaWordChips").innerHTML = story.words.map(item => {
     const info = claimed[item.word];
-    if (info) return `<div class="chip claimed" style="background:${CLASS_COLORS[item.cls] || "#10b981"};">✅ ${item.display} (${info.by})</div>`;
-    return `<div class="chip">🔍 ${item.display}</div>`;
+    return info ? `<div class="chip claimed" style="background:${CLASS_COLORS[item.cls] || "#10b981"};">✅ ${item.display} (${info.by})</div>` : `<div class="chip">🔍 ${item.display}</div>`;
   }).join("");
 
   const gridEl = document.getElementById("arenaWsGrid");
   if (!gridEl) return;
   if (rebuildGrid || gridEl.children.length !== GRID_SIZE * GRID_SIZE) {
     gridEl.innerHTML = "";
-    for (let r = 0; r < GRID_SIZE; r++) {
-      for (let c = 0; c < GRID_SIZE; c++) {
-        const cell = document.createElement("div");
-        cell.className = "cell";
-        cell.dataset.r = r;
-        cell.dataset.c = c;
-        cell.textContent = activeRoomState.grid[r][c];
-        gridEl.appendChild(cell);
-      }
+    for (let r = 0; r < GRID_SIZE; r++) for (let c = 0; c < GRID_SIZE; c++) {
+      const cell = document.createElement("div");
+      cell.className = "cell"; cell.dataset.r = r; cell.dataset.c = c; cell.textContent = activeRoomState.grid[r][c];
+      gridEl.appendChild(cell);
     }
   }
 
   const foundCoords = {};
   (activeRoomState.wordPlacements || []).forEach(pl => {
-    if (claimed[pl.word]) {
-      const col = CLASS_COLORS[wordClsMap[pl.word]] || "#10b981";
-      pl.coords.forEach(coord => { foundCoords[coord] = col; });
-    }
+    if (claimed[pl.word]) { const col = CLASS_COLORS[wordClsMap[pl.word]] || "#10b981"; pl.coords.forEach(coord => { foundCoords[coord] = col; }); }
   });
 
   for (let i = 0; i < gridEl.children.length; i++) {
-    const cell = gridEl.children[i];
-    const key = `${cell.dataset.r},${cell.dataset.c}`;
-    if (foundCoords[key]) {
-      cell.classList.add("found");
-      cell.style.background = foundCoords[key];
-    } else {
-      cell.classList.remove("found");
-      cell.style.background = "";
-    }
+    const cell = gridEl.children[i], key = `${cell.dataset.r},${cell.dataset.c}`;
+    if (foundCoords[key]) { cell.classList.add("found"); cell.style.background = foundCoords[key]; }
+    else { cell.classList.remove("found"); cell.style.background = ""; }
   }
 }
 
@@ -2888,74 +2081,42 @@ function startTwoMinMathLoop() {
   lastTriggeredRoomMathCycle = getSharedRoomMathCycleInfo().cycleIndex;
 
   twoMinTimerInterval = setInterval(() => {
-    syncEliminationPenaltyUi();
-    updateOnlineCounterUi();
+    syncEliminationPenaltyUi(); updateOnlineCounterUi();
     if (!activeRoomState) return;
-    const { leftMs, cycleIndex } = getSharedRoomMathCycleInfo(Date.now());
-    const leftSec = Math.max(0, Math.ceil(leftMs / 1000));
-    const mm = String(Math.floor(leftSec / 60)).padStart(2, "0");
-    const ss = String(leftSec % 60).padStart(2, "0");
-    const formatted = `${mm}:${ss}`;
+    const { leftMs, cycleIndex } = getSharedRoomMathCycleInfo(Date.now()), leftSec = Math.max(0, Math.ceil(leftMs / 1000));
+    const formatted = `${String(Math.floor(leftSec / 60)).padStart(2, "0")}:${String(leftSec % 60).padStart(2, "0")}`;
 
-    const clockEl = document.getElementById("arenaMathClock");
+    const clockEl = document.getElementById("arenaMathClock"), focusClockEl = document.getElementById("focusMathClock"), indEl = document.getElementById("arenaMathIndicator");
     if (clockEl) clockEl.textContent = formatted;
-    const focusClockEl = document.getElementById("focusMathClock");
     if (focusClockEl) focusClockEl.textContent = formatted;
-    const indEl = document.getElementById("arenaMathIndicator");
     if (indEl) indEl.textContent = `⏱️ Questão em ${formatted}`;
 
     if (cycleIndex > lastTriggeredRoomMathCycle) {
       lastTriggeredRoomMathCycle = cycleIndex;
       const me = getCurrentPlayerRecord();
-      if (me && !me.eliminatedPermanent && !me.removedFromRoom && !mathSessionState.active && isStudentInActiveArena()) {
-        startMathQueue("timer", 1, "Tempo encerrado! Resolva 1 questão de matemática.");
-      }
+      if (me && !me.eliminatedPermanent && !me.removedFromRoom && !mathSessionState.active && isStudentInActiveArena()) startMathQueue("timer", 1, "Tempo encerrado! Resolva 1 questão de matemática.");
     }
   }, 1000);
 }
 
 function generateMathProblem() {
-  const story = STORIES[(activeRoomState?.storyIdx || 0) % STORIES.length];
-  const setting = story?.mathSetting || "na rodada";
-  const item = (story?.mathItems || ["itens"])[Math.floor(Math.random() * (story?.mathItems?.length || 1))];
-  const a = Math.floor(Math.random() * 25) + 10;
-  const b = Math.floor(Math.random() * 15) + 5;
-  const ans = a + b;
-  const choices = new Set([ans]);
-  while (choices.size < 4) {
-    const cand = ans + ((Math.floor(Math.random() * 5) + 1) * (Math.random() < 0.5 ? 1 : -1));
-    if (cand > 0) choices.add(cand);
-  }
-  return {
-    op: "ADICAO (+)",
-    question: `Havia ${a} ${item} ${setting} e chegaram mais ${b}. Qual o total?`,
-    correct: String(ans),
-    options: Array.from(choices).sort(() => Math.random() - 0.5).map(String)
-  };
+  const story = STORIES[(activeRoomState?.storyIdx || 0) % STORIES.length], setting = story?.mathSetting || "na rodada", item = (story?.mathItems || ["itens"])[Math.floor(Math.random() * (story?.mathItems?.length || 1))];
+  const a = Math.floor(Math.random() * 25) + 10, b = Math.floor(Math.random() * 15) + 5, ans = a + b, choices = new Set([ans]);
+  while (choices.size < 4) { const cand = ans + ((Math.floor(Math.random() * 5) + 1) * (Math.random() < 0.5 ? 1 : -1)); if (cand > 0) choices.add(cand); }
+  return { op: "ADICAO (+)", question: `Havia ${a} ${item} ${setting} e chegaram mais ${b}. Qual o total?`, correct: String(ans), options: Array.from(choices).sort(() => Math.random() - 0.5).map(String) };
 }
 
 function startMathQueue(mode, count, customSubtitle = "") {
   const me = getCurrentPlayerRecord();
   if (!me || me.eliminatedPermanent || me.removedFromRoom) return;
-  mathSessionState = {
-    active: true,
-    mode,
-    remainingCount: count,
-    totalCount: count,
-    attemptsLeft: MAX_MATH_ATTEMPTS_PER_QUESTION,
-    task: generateMathProblem(),
-    subtitle: customSubtitle,
-    lastStageObserved: Number(activeRoomState?.stage || 1)
-  };
-  savePendingMathSession();
-  renderMathSessionModal();
+  mathSessionState = { active: true, mode, remainingCount: count, totalCount: count, attemptsLeft: MAX_MATH_ATTEMPTS_PER_QUESTION, task: generateMathProblem(), subtitle: customSubtitle, lastStageObserved: Number(activeRoomState?.stage || 1) };
+  savePendingMathSession(); renderMathSessionModal();
 }
 
 function triggerRecompositionQueue(reasonMsg = "Recomposição: resolva 3 questões de matemática!") {
   const me = getCurrentPlayerRecord();
   if (!me || me.eliminatedPermanent || me.removedFromRoom) return;
-  me.eliminated = true;
-  startMathQueue("recomposition", RECOMP_MATH_COUNT, reasonMsg);
+  me.eliminated = true; startMathQueue("recomposition", RECOMP_MATH_COUNT, reasonMsg);
 }
 
 function renderMathSessionModal() {
@@ -2963,15 +2124,10 @@ function renderMathSessionModal() {
   if (!mathSessionState.active || !mathSessionState.task) return modal?.classList.add("hidden");
   document.getElementById("twoMinMathOp").textContent = mathSessionState.task.op;
   document.getElementById("twoMinMathQuestion").textContent = mathSessionState.task.question;
-  const optsBox = document.getElementById("twoMinMathOptions");
-  optsBox.innerHTML = "";
+  const optsBox = document.getElementById("twoMinMathOptions"); optsBox.innerHTML = "";
   mathSessionState.task.options.forEach(opt => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "math-btn";
-    btn.textContent = opt;
-    btn.onclick = () => resolveTwoMinMath(opt);
-    optsBox.appendChild(btn);
+    const btn = document.createElement("button"); btn.type = "button"; btn.className = "math-btn"; btn.textContent = opt;
+    btn.onclick = () => resolveTwoMinMath(opt); optsBox.appendChild(btn);
   });
   modal?.classList.remove("hidden");
 }
@@ -2981,47 +2137,33 @@ async function resolveTwoMinMath(choice) {
   const me = getCurrentPlayerRecord();
   if (String(choice) === mathSessionState.task.correct) {
     mathSessionState.remainingCount = Math.max(0, mathSessionState.remainingCount - 1);
-    if (mathSessionState.remainingCount > 0) {
-      mathSessionState.task = generateMathProblem();
-      renderMathSessionModal();
-      return;
-    }
+    if (mathSessionState.remainingCount > 0) { mathSessionState.task = generateMathProblem(); return renderMathSessionModal(); }
     const wasRecomp = mathSessionState.mode === "recomposition";
-    mathSessionState.active = false;
-    mathSessionState.task = null;
-    clearPendingMathSession();
+    mathSessionState.active = false; mathSessionState.task = null; clearPendingMathSession();
     document.getElementById("twoMinMathModal")?.classList.add("hidden");
     if (wasRecomp && me) {
-      me.eliminated = false;
-      me.penaltyUntilMs = 0;
+      me.eliminated = false; me.penaltyUntilMs = 0;
       await publishRoomEvent({ room_pin: activeRoomPin, event_type: "RECOMP_COMPLETED", player_key: makePlayerKey(activePlayerNick, activePlayerClass), player_name: activePlayerNick, player_class: activePlayerClass, points: 50 });
       toast("🎉 Recomposição concluída.");
     } else {
       await publishRoomEvent({ room_pin: activeRoomPin, event_type: "MATH_SOLVED", player_key: makePlayerKey(activePlayerNick, activePlayerClass), player_name: activePlayerNick, player_class: activePlayerClass, points: 60 });
       toast("🧮 Resposta correta! +60 pts");
     }
-    syncEliminationPenaltyUi();
-    return;
+    syncEliminationPenaltyUi(); return;
   }
 
   mathSessionState.attemptsLeft = Math.max(0, Number(mathSessionState.attemptsLeft || 1) - 1);
   if (mathSessionState.attemptsLeft <= 0) {
-    mathSessionState.active = false;
-    mathSessionState.task = null;
-    clearPendingMathSession();
+    mathSessionState.active = false; mathSessionState.task = null; clearPendingMathSession();
     document.getElementById("twoMinMathModal")?.classList.add("hidden");
     if (mathSessionState.mode === "recomposition" && me) {
-      me.eliminated = true;
-      me.eliminatedPermanent = true;
+      me.eliminated = true; me.eliminatedPermanent = true;
       await publishRoomEvent({ room_pin: activeRoomPin, event_type: "RECOMP_FAILED_ELIMINATED", player_key: makePlayerKey(activePlayerNick, activePlayerClass), player_name: activePlayerNick, player_class: activePlayerClass });
       openEliminatedPlayerModal("Você errou 3 vezes nas contas da recomposição.");
     } else if (me) {
-      me.eliminated = true;
-      me.penaltyUntilMs = Date.now() + PENALTY_DEFAULT_MS;
-      openRecompositionChoiceModal();
+      me.eliminated = true; me.penaltyUntilMs = Date.now() + PENALTY_DEFAULT_MS; openRecompositionChoiceModal();
     }
-    syncEliminationPenaltyUi();
-    return;
+    syncEliminationPenaltyUi(); return;
   }
   mathSessionState.task = generateMathProblem();
   toast(`❌ Incorreto. Restam ${mathSessionState.attemptsLeft} tentativa(s).`);
@@ -3032,23 +2174,17 @@ function attachArenaPointerSelection() {
   const gridEl = document.getElementById("arenaWsGrid");
   if (!gridEl) return;
   gridEl.addEventListener("pointerdown", (e) => {
-    if (isCurrentPlayerEliminated() || mathSessionState.active) return;
-    e.preventDefault();
-    const cell = e.target.closest(".cell");
-    if (!cell || !activeRoomState) return;
-    isPointerDragging = true;
-    dragStartCoord = { r: Number(cell.dataset.r), c: Number(cell.dataset.c) };
-    highlightLine(gridEl, dragStartCoord);
+    if (isCurrentPlayerEliminated() || mathSessionState.active) return; e.preventDefault();
+    const cell = e.target.closest(".cell"); if (!cell || !activeRoomState) return;
+    isPointerDragging = true; dragStartCoord = { r: Number(cell.dataset.r), c: Number(cell.dataset.c) }; highlightLine(gridEl, dragStartCoord);
   });
   gridEl.addEventListener("pointermove", (e) => {
-    if (!isPointerDragging || !dragStartCoord || isCurrentPlayerEliminated() || mathSessionState.active) return;
-    e.preventDefault();
+    if (!isPointerDragging || !dragStartCoord || isCurrentPlayerEliminated() || mathSessionState.active) return; e.preventDefault();
     const target = document.elementFromPoint(e.clientX, e.clientY)?.closest(".cell");
     if (target) highlightLine(gridEl, { r: Number(target.dataset.r), c: Number(target.dataset.c) });
   });
   window.addEventListener("pointerup", () => {
-    if (!isPointerDragging) return;
-    isPointerDragging = false;
+    if (!isPointerDragging) return; isPointerDragging = false;
     if (!isCurrentPlayerEliminated() && !mathSessionState.active) evaluateArenaWordSelection();
     document.querySelectorAll("#arenaWsGrid .cell.selected").forEach(c => c.classList.remove("selected"));
   });
@@ -3056,14 +2192,10 @@ function attachArenaPointerSelection() {
 
 function highlightLine(gridEl, endCoord) {
   document.querySelectorAll("#arenaWsGrid .cell.selected").forEach(c => c.classList.remove("selected"));
-  const dr = endCoord.r - dragStartCoord.r;
-  const dc = endCoord.c - dragStartCoord.c;
-  const steps = Math.max(Math.abs(dr), Math.abs(dc));
+  const dr = endCoord.r - dragStartCoord.r, dc = endCoord.c - dragStartCoord.c, steps = Math.max(Math.abs(dr), Math.abs(dc));
   if (steps === 0) selectedCoords = [dragStartCoord];
   else if (dr === 0 || dc === 0 || Math.abs(dr) === Math.abs(dc)) {
-    const sr = dr === 0 ? 0 : dr / steps;
-    const sc = dc === 0 ? 0 : dc / steps;
-    selectedCoords = [];
+    const sr = dr === 0 ? 0 : dr / steps, sc = dc === 0 ? 0 : dc / steps; selectedCoords = [];
     for (let i = 0; i <= steps; i++) selectedCoords.push({ r: dragStartCoord.r + sr * i, c: dragStartCoord.c + sc * i });
   } else selectedCoords = [dragStartCoord];
   selectedCoords.forEach(p => gridEl.querySelector(`.cell[data-r="${p.r}"][data-c="${p.c}"]`)?.classList.add("selected"));
@@ -3071,10 +2203,8 @@ function highlightLine(gridEl, endCoord) {
 
 function evaluateArenaWordSelection() {
   if (isCurrentPlayerEliminated() || mathSessionState.active || !selectedCoords.length || !activeRoomState) return;
-  const wordStr = selectedCoords.map(p => activeRoomState.grid[p.r][p.c]).join("");
-  const revStr = wordStr.split("").reverse().join("");
-  const story = STORIES[(activeRoomState.storyIdx || 0) % STORIES.length];
-  const found = story.words.find(w => w.word === wordStr || w.word === revStr);
+  const wordStr = selectedCoords.map(p => activeRoomState.grid[p.r][p.c]).join(""), revStr = wordStr.split("").reverse().join("");
+  const found = STORIES[(activeRoomState.storyIdx || 0) % STORIES.length].words.find(w => w.word === wordStr || w.word === revStr);
   if (!found) return;
   if (activeRoomState.claimedWords?.[found.word]) return toast(`Palavra já encontrada por ${activeRoomState.claimedWords[found.word].by}.`);
   openGrammarQuiz(found);
@@ -3082,303 +2212,147 @@ function evaluateArenaWordSelection() {
 
 function openGrammarQuiz(item) {
   if (isCurrentPlayerEliminated() || mathSessionState.active) return;
-  activeQuizItem = item;
-  quizWrongSet = new Set();
-  quizTries = 0;
+  activeQuizItem = item; quizWrongSet = new Set(); quizTries = 0;
   document.getElementById("quizWordLabel").textContent = item.display;
   document.getElementById("quizContextBox").textContent = item.sentence;
   document.getElementById("quizFeedbackBox")?.classList.add("hidden");
-  renderGrammarChoiceButtons();
-  document.getElementById("grammarQuizModal")?.classList.remove("hidden");
+  renderGrammarChoiceButtons(); document.getElementById("grammarQuizModal")?.classList.remove("hidden");
 }
 
-function closeGrammarQuizModal() {
-  document.getElementById("grammarQuizModal")?.classList.add("hidden");
-  activeQuizItem = null;
-}
+function closeGrammarQuizModal() { document.getElementById("grammarQuizModal")?.classList.add("hidden"); activeQuizItem = null; }
 
 function renderGrammarChoiceButtons() {
-  const box = document.getElementById("quizClassOptions");
-  if (!box) return;
-  box.innerHTML = "";
+  const box = document.getElementById("quizClassOptions"); if (!box) return; box.innerHTML = "";
   GRAMMAR_CLASSES.forEach(cls => {
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "class-btn";
-    btn.disabled = quizWrongSet.has(cls);
+    const btn = document.createElement("button"); btn.type = "button"; btn.className = "class-btn"; btn.disabled = quizWrongSet.has(cls);
     btn.innerHTML = `<span class="color-dot" style="background:${CLASS_COLORS[cls]};"></span> ${cls}`;
-    btn.onclick = () => checkGrammarChoice(cls);
-    box.appendChild(btn);
+    btn.onclick = () => checkGrammarChoice(cls); box.appendChild(btn);
   });
 }
 
 async function checkGrammarChoice(cls) {
   if (!activeQuizItem) return;
   if (cls === activeQuizItem.cls) {
-    const pts = quizTries === 0 ? 100 : 70;
-    const word = activeQuizItem.word;
-    closeGrammarQuizModal();
-    await publishRoomEvent({
-      room_pin: activeRoomPin,
-      stage: activeRoomState?.stage || 1,
-      event_type: "CLAIM_WORD",
-      player_key: makePlayerKey(activePlayerNick, activePlayerClass),
-      player_name: activePlayerNick,
-      player_class: activePlayerClass,
-      word,
-      points: pts
-    });
+    const pts = quizTries === 0 ? 100 : 70, word = activeQuizItem.word; closeGrammarQuizModal();
+    await publishRoomEvent({ room_pin: activeRoomPin, stage: activeRoomState?.stage || 1, event_type: "CLAIM_WORD", player_key: makePlayerKey(activePlayerNick, activePlayerClass), player_name: activePlayerNick, player_class: activePlayerClass, word, points: pts });
     toast(`✅ Correto! +${pts} pts`);
   } else {
-    quizTries++;
-    quizWrongSet.add(cls);
-    renderGrammarChoiceButtons();
+    quizTries++; quizWrongSet.add(cls); renderGrammarChoiceButtons();
     const fb = document.getElementById("quizFeedbackBox");
-    if (fb) {
-      fb.textContent = `Incorreto. Dica: ${activeQuizItem.hint}`;
-      fb.classList.remove("hidden");
-    }
+    if (fb) { fb.textContent = `Incorreto. Dica: ${activeQuizItem.hint}`; fb.classList.remove("hidden"); }
     if (quizTries >= 3) {
       closeGrammarQuizModal();
-      const me = getCurrentPlayerRecord();
-      if (me) {
-        me.eliminated = true;
-        me.penaltyUntilMs = Date.now() + PENALTY_DEFAULT_MS;
-      }
-      syncEliminationPenaltyUi();
-      openRecompositionChoiceModal();
+      const me = getCurrentPlayerRecord(); if (me) { me.eliminated = true; me.penaltyUntilMs = Date.now() + PENALTY_DEFAULT_MS; }
+      syncEliminationPenaltyUi(); openRecompositionChoiceModal();
     }
   }
 }
 
 function leaveCurrentMatchToHub() {
   if (!authSession) purgeGuestDataCompletely("");
-  closeMatchFocusMode();
-  closeRecompositionChoiceModal();
-  closeEliminatedPlayerModal();
+  closeMatchFocusMode(); closeRecompositionChoiceModal(); closeEliminatedPlayerModal();
   if (twoMinTimerInterval) clearInterval(twoMinTimerInterval);
   if (liveSyncFallbackInterval) { clearInterval(liveSyncFallbackInterval); liveSyncFallbackInterval = null; }
   if (offlineBotInterval) { clearInterval(offlineBotInterval); offlineBotInterval = null; }
-  isOfflineBotMode = false;
-  mathSessionState.active = false;
-  clearPendingMathSession();
+  isOfflineBotMode = false; mathSessionState.active = false; clearPendingMathSession();
   document.getElementById("twoMinMathModal")?.classList.add("hidden");
-  activeRoomPin = "";
-  activeRoomState = null;
-  clearSavedMatchContext();
-  document.getElementById("activeArenaSection")?.classList.add("hidden");
-  document.getElementById("btnLeaveActiveRoom")?.classList.add("hidden");
-  updateOnlineCounterUi();
-  navigateToRoute("/salas/online-24h");
+  activeRoomPin = ""; activeRoomState = null; clearSavedMatchContext();
+  document.getElementById("activeArenaSection")?.classList.add("hidden"); document.getElementById("btnLeaveActiveRoom")?.classList.add("hidden");
+  updateOnlineCounterUi(); navigateToRoute("/salas/online-24h");
 }
 
 function syncTeacherGeneratorView() {
-  const loginCard = document.getElementById("teacherLoginCard");
-  const genBox = document.getElementById("teacherGeneratorBox");
-  if (!authSession || !canAccessTeacherGenerator()) {
-    loginCard?.classList.remove("hidden");
-    genBox?.classList.add("hidden");
-    return;
-  }
-  loginCard?.classList.add("hidden");
-  genBox?.classList.remove("hidden");
+  const loginCard = document.getElementById("teacherLoginCard"), genBox = document.getElementById("teacherGeneratorBox");
+  if (!authSession || !canAccessTeacherGenerator()) { loginCard?.classList.remove("hidden"); genBox?.classList.add("hidden"); return; }
+  loginCard?.classList.add("hidden"); genBox?.classList.remove("hidden");
   document.getElementById("teacherActiveName").textContent = currentProfile?.full_name || currentProfile?.email || "Professor";
 }
 
 async function loginFromTeacherRoute() {
-  const email = String(document.getElementById("teacherLoginEmail")?.value || "").trim().toLowerCase();
-  const password = String(document.getElementById("teacherLoginPassword")?.value || "");
-  const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
-    method: "POST",
-    headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password })
-  });
+  const email = String(document.getElementById("teacherLoginEmail")?.value || "").trim().toLowerCase(), password = String(document.getElementById("teacherLoginPassword")?.value || "");
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, { method: "POST", headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data.access_token) return toast("E-mail ou senha inválidos.");
   authSession = { access_token: data.access_token, refresh_token: data.refresh_token || "", user: data.user };
   localStorage.setItem("csi_teacher_auth", JSON.stringify(authSession));
-  await loadSessionAndProfile();
-  await loadPlatformState();
-  checkPendingOperatorInviteForCurrentUser();
-  if (isAdminUser()) {
-    return navigateToRoute("/painel-de-controle");
-  }
-  syncTeacherGeneratorView();
-  await loadTeacherOwnRooms();
-  checkAndDisplayPendingNotifications();
+  await loadSessionAndProfile(); await loadPlatformState(); checkPendingOperatorInviteForCurrentUser();
+  if (isAdminUser()) return navigateToRoute("/painel-de-controle");
+  syncTeacherGeneratorView(); await loadTeacherOwnRooms(); checkAndDisplayPendingNotifications();
 }
 
 async function loadTeacherOwnRooms() {
-  const tbody = document.getElementById("teacherOwnRoomsBody");
-  const promptBanner = document.getElementById("teacherCreateClassPrompt");
+  const tbody = document.getElementById("teacherOwnRoomsBody"), promptBanner = document.getElementById("teacherCreateClassPrompt");
   if (!tbody || !authSession?.user?.id) return;
-
-  const myId = authSession.user.id;
-  const myEmail = String(currentProfile?.email || authSession.user?.email || "").trim().toLowerCase();
-  const master = isAdminUser();
-
+  const myId = authSession.user.id, myEmail = String(currentProfile?.email || authSession.user?.email || "").trim().toLowerCase(), master = isAdminUser();
   try {
-    const query = master
-      ? `${SUPABASE_URL}/rest/v1/salas?select=pin,owner_id,state,deleted_at,admin_locked,admin_deleted&limit=200`
-      : `${SUPABASE_URL}/rest/v1/salas?select=pin,owner_id,state,deleted_at,admin_locked,admin_deleted&limit=100`;
-
-    const res = await fetch(query, { cache: "no-store", headers: getHeaders(false) });
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/salas?select=pin,owner_id,state,deleted_at,admin_locked,admin_deleted&limit=200`, { cache: "no-store", headers: getHeaders(false) });
     const rows = res.ok ? await res.json().catch(() => []) : [];
-    const list = (Array.isArray(rows) ? rows : []).filter(r =>
-      master ||
-      r.owner_id === myId ||
-      (myEmail && String(r.state?.assignedOwnerEmail || "").toLowerCase() === myEmail)
-    );
-
-    if (!list.length) {
-      promptBanner?.classList.remove("hidden");
-      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">Nenhuma turma encontrada.</td></tr>`;
-      return;
-    }
+    const list = (Array.isArray(rows) ? rows : []).filter(r => master || r.owner_id === myId || (myEmail && String(r.state?.assignedOwnerEmail || "").toLowerCase() === myEmail));
+    if (!list.length) { promptBanner?.classList.remove("hidden"); tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">Nenhuma turma encontrada.</td></tr>`; return; }
     promptBanner?.classList.add("hidden");
-
     tbody.innerHTML = list.map(r => {
-      const pCount = Object.keys(r.state?.players || {}).filter(k => !r.state.players[k]?.removedFromRoom).length;
-      const maxStudents = Number(r.state?.maxStudents || 40);
-      const isMasterBlocked = !!(r.admin_deleted || r.admin_locked || r.state?.adminDeleted || r.state?.adminLocked);
-      const createdByAdmin = r.state?.createdByRole === "admin";
-      const isTrash = !!r.deleted_at && !isMasterBlocked;
-      const canRestoreTrash = isTrash && (isWithin30Days(r.deleted_at) || master);
-
-      let estadoHtml = r.state?.closed ? '<span class="status-pill-elim">Fechada</span>' : (r.state?.entriesLocked ? '<span style="color:var(--gold); font-weight:800;">Entradas fechadas</span>' : '<span class="status-pill-active">Aberta</span>');
-      if (isMasterBlocked) estadoHtml = '<span class="status-pill-elim">Bloqueada</span>';
-      else if (isTrash) estadoHtml = '<span style="color:var(--gold); font-weight:800;">Na lixeira</span>';
-
-      let acoesHtml = "";
-      if (isMasterBlocked && !master) {
-        acoesHtml = `<span style="font-size:0.78rem; color:#fda4af;">Bloqueada</span>`;
-      } else if (isTrash) {
-        acoesHtml = canRestoreTrash ? `<button type="button" class="btn-success btn-xs" onclick="teacherRestoreRoom('${r.pin}')">♻️ Restaurar</button>` : "Expirada";
-      } else {
-        acoesHtml = `
-          <div class="mod-btn-row">
-            <button type="button" class="btn-primary btn-xs" onclick="teacherOpenOwnRoom('${r.pin}')">Abrir</button>
-            <button type="button" class="btn-danger btn-xs" ${createdByAdmin && !master ? "disabled" : ""} onclick="teacherSoftDeleteRoom('${r.pin}')">🗑️ Lixeira</button>
-          </div>
-        `;
-      }
-
+      const pCount = Object.keys(r.state?.players || {}).filter(k => !r.state.players[k]?.removedFromRoom).length, maxStudents = Number(r.state?.maxStudents || 40);
+      const isMasterBlocked = !!(r.admin_deleted || r.admin_locked || r.state?.adminDeleted || r.state?.adminLocked), createdByAdmin = r.state?.createdByRole === "admin", isTrash = !!r.deleted_at && !isMasterBlocked;
+      const estadoHtml = r.state?.closed ? '<span class="status-pill-elim">Fechada</span>' : (r.state?.entriesLocked ? '<span style="color:var(--gold); font-weight:800;">Entradas fechadas</span>' : '<span class="status-pill-active">Aberta</span>');
+      const acoesHtml = (isMasterBlocked && !master) ? `<span style="font-size:0.78rem; color:#fda4af;">Bloqueada</span>` : (isTrash ? `<button type="button" class="btn-success btn-xs" onclick="teacherRestoreRoom('${r.pin}')">♻️ Restaurar</button>` : `<div class="mod-btn-row"><button type="button" class="btn-primary btn-xs" onclick="teacherOpenOwnRoom('${r.pin}')">Abrir</button><button type="button" class="btn-danger btn-xs" ${createdByAdmin && !master ? "disabled" : ""} onclick="teacherSoftDeleteRoom('${r.pin}')">🗑️ Lixeira</button></div>`);
       return `<tr><td><strong style="color:var(--gold);">${r.pin}</strong></td><td><strong>${r.state?.roomLabel || `Sala ${r.pin}`}</strong></td><td>${pCount} / ${maxStudents}</td><td>${estadoHtml}</td><td>${acoesHtml}</td></tr>`;
     }).join("");
   } catch (e) {}
 }
 
 async function teacherOpenOwnRoom(pin) {
-  const cleanPin = String(pin || "").trim().toUpperCase();
-  const row = await fetchLatestRoomSnapshot(cleanPin);
+  const cleanPin = String(pin || "").trim().toUpperCase(), row = await fetchLatestRoomSnapshot(cleanPin);
   if (!row) return toast("Sala não encontrada.");
   if (!canTeacherManageRoom(row)) return toast("Acesso negado.");
   if (row.deleted_at) return toast("Esta sala está na lixeira.");
 
-  activeRoomPin = cleanPin;
-  activeRoomMeta = row;
-  activeRoomState = row.state;
-  activeRoomState.teacherLastActiveMs = Date.now();
-  activeRoomState.entriesLocked = false;
-  activeRoomState.closed = false;
-  activeRoomState.ended = false;
-  ensureRoomSharedMathClock();
-  lastProcessedEventId = 0;
-  seenEventIds.clear();
+  activeRoomPin = cleanPin; activeRoomMeta = row; activeRoomState = row.state;
+  activeRoomState.teacherLastActiveMs = Date.now(); activeRoomState.entriesLocked = false; activeRoomState.closed = false; activeRoomState.ended = false;
+  ensureRoomSharedMathClock(); lastProcessedEventId = 0; seenEventIds.clear();
 
-  await fetch(`${SUPABASE_URL}/rest/v1/salas`, {
-    method: "POST",
-    headers: { ...getHeaders(true), "Prefer": "resolution=merge-duplicates" },
-    body: JSON.stringify({ pin: activeRoomPin, owner_id: activeRoomMeta?.owner_id || authSession.user.id, state: activeRoomState, updated_at: new Date().toISOString() })
-  }).catch(() => {});
-
+  await fetch(`${SUPABASE_URL}/rest/v1/salas`, { method: "POST", headers: { ...getHeaders(true), "Prefer": "resolution=merge-duplicates" }, body: JSON.stringify({ pin: activeRoomPin, owner_id: activeRoomMeta?.owner_id || authSession.user.id, state: activeRoomState, updated_at: new Date().toISOString() }) }).catch(() => {});
   document.getElementById("teacherLiveConsole")?.classList.remove("hidden");
   await fetchRecentEventsAndSubscribe(cleanPin, null, null, null);
-  renderTeacherConsole();
-  await loadTeacherOwnRooms();
-  maybeShowTeacherRoomPopup(cleanPin, activeRoomState.roomLabel || "");
+  renderTeacherConsole(); await loadTeacherOwnRooms(); maybeShowTeacherRoomPopup(cleanPin, activeRoomState.roomLabel || "");
   toast(`Sala ${cleanPin} aberta.`);
 }
 
 async function teacherSoftDeleteRoom(pin) {
-  const cleanPin = String(pin || "").trim().toUpperCase();
-  const row = await fetchLatestRoomSnapshot(cleanPin);
+  const cleanPin = String(pin || "").trim().toUpperCase(), row = await fetchLatestRoomSnapshot(cleanPin);
   if (!row || !canTeacherManageRoom(row)) return toast("Sem permissão.");
   if (!isAdminUser() && row.state?.createdByRole === "admin") return toast("Sem permissão para excluir este item.");
   if (!window.confirm(`Mover sala ${cleanPin} para a lixeira?`)) return;
-
-  await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}`, {
-    method: "PATCH",
-    headers: { ...getHeaders(true), "Prefer": "return=minimal" },
-    body: JSON.stringify({ deleted_at: new Date().toISOString(), updated_at: new Date().toISOString() })
-  });
-  if (isAdminUser()) recordAdminAuditAction(`Moveu sala ${cleanPin} para a lixeira`);
-  await loadTeacherOwnRooms();
-  toast(`Sala ${cleanPin} movida para a lixeira.`);
+  await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}`, { method: "PATCH", headers: { ...getHeaders(true), "Prefer": "return=minimal" }, body: JSON.stringify({ deleted_at: new Date().toISOString(), updated_at: new Date().toISOString() }) });
+  if (isAdminUser()) recordAdminAuditAction(`Moveu sala ${cleanPin} para a lixeira`, "", cleanPin, "SOFT_DELETE_ROOM");
+  await loadTeacherOwnRooms(); toast(`Sala ${cleanPin} movida para a lixeira.`);
 }
 
 async function teacherRestoreRoom(pin) {
-  const cleanPin = String(pin || "").trim().toUpperCase();
-  const row = await fetchLatestRoomSnapshot(cleanPin);
+  const cleanPin = String(pin || "").trim().toUpperCase(), row = await fetchLatestRoomSnapshot(cleanPin);
   if (!row) return;
   if (!isAdminUser() && (row.admin_deleted || row.admin_locked)) return toast("Sem permissão.");
-  await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}`, {
-    method: "PATCH",
-    headers: { ...getHeaders(true), "Prefer": "return=minimal" },
-    body: JSON.stringify({ deleted_at: null, admin_deleted: false, admin_locked: false, updated_at: new Date().toISOString() })
-  });
-  recordAdminAuditAction(`Restaurou sala ${cleanPin}`);
-  await loadTeacherOwnRooms();
-  await refreshControlPanel();
-  toast(`Sala ${cleanPin} restaurada.`);
+  await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}`, { method: "PATCH", headers: { ...getHeaders(true), "Prefer": "return=minimal" }, body: JSON.stringify({ deleted_at: null, admin_deleted: false, admin_locked: false, closed: false, state: { ...(row.state || {}), adminDeleted: false, adminLocked: false, closed: false, ended: false }, updated_at: new Date().toISOString() }) });
+  clearRoomPurgedMark(cleanPin);
+  recordAdminAuditAction(`Restaurou sala ${cleanPin}`, "", cleanPin, "RESTORE_ROOM");
+  await loadTeacherOwnRooms(); await refreshControlPanel(); toast(`Sala ${cleanPin} restaurada.`);
 }
 
 async function createManagedClassRoom() {
   if (isAdminUser()) return toast("Crie salas pelo Painel de Controle.");
   if (!canAccessTeacherGenerator()) return;
-  const label = String(document.getElementById("newClassLabelInput")?.value || "").trim();
-  const maxStudents = Math.max(1, Math.min(200, Number(document.getElementById("newClassMaxStudentsInput")?.value || 0)));
+  const label = String(document.getElementById("newClassLabelInput")?.value || "").trim(), maxStudents = Math.max(1, Math.min(200, Number(document.getElementById("newClassMaxStudentsInput")?.value || 0)));
   if (!label) return toast("Informe o nome da turma.");
   if (!maxStudents) return toast("Informe o nº de alunos.");
-
-  const pin = await generateUniqueSixDigitRoomPin();
-  const story = STORIES[Math.floor(Math.random() * STORIES.length)];
-  const built = buildWordSearchMatrix(`${pin}_${Date.now()}`, story.words);
+  const pin = await generateUniqueSixDigitRoomPin(), story = STORIES[Math.floor(Math.random() * STORIES.length)], built = buildWordSearchMatrix(`${pin}_${Date.now()}`, story.words);
 
   activeRoomPin = pin;
-  activeRoomState = {
-    pin,
-    roomLabel: label,
-    maxStudents,
-    isTeacherRoom: true,
-    createdByRole: getEffectiveRole(),
-    started: false,
-    ended: false,
-    closed: false,
-    entriesLocked: false,
-    autoRecompCount: Math.max(1, Number(document.getElementById("newClassAutoRecompInput")?.value || 2)),
-    teacherLastActiveMs: Date.now(),
-    mathCycleStartMs: Date.now(),
-    stage: 1,
-    storyIdx: STORIES.indexOf(story),
-    grid: built.grid,
-    wordPlacements: built.placements,
-    claimedWords: {},
-    players: {}
-  };
+  activeRoomState = { pin, roomLabel: label, maxStudents, isTeacherRoom: true, createdByRole: getEffectiveRole(), started: false, ended: false, closed: false, entriesLocked: false, autoRecompCount: Math.max(1, Number(document.getElementById("newClassAutoRecompInput")?.value || 2)), teacherLastActiveMs: Date.now(), mathCycleStartMs: Date.now(), stage: 1, storyIdx: STORIES.indexOf(story), grid: built.grid, wordPlacements: built.placements, claimedWords: {}, players: {} };
   activeRoomMeta = { pin, owner_id: authSession.user.id, state: activeRoomState };
 
-  await fetch(`${SUPABASE_URL}/rest/v1/salas`, {
-    method: "POST",
-    headers: { ...getHeaders(true), "Prefer": "resolution=merge-duplicates" },
-    body: JSON.stringify({ pin, owner_id: authSession.user.id, state: activeRoomState, updated_at: new Date().toISOString() })
-  });
-
+  await fetch(`${SUPABASE_URL}/rest/v1/salas`, { method: "POST", headers: { ...getHeaders(true), "Prefer": "resolution=merge-duplicates" }, body: JSON.stringify({ pin, owner_id: authSession.user.id, state: activeRoomState, updated_at: new Date().toISOString() }) });
   document.getElementById("teacherLiveConsole")?.classList.remove("hidden");
   await fetchRecentEventsAndSubscribe(pin, null, null, null);
-  renderTeacherConsole();
-  await loadTeacherOwnRooms();
-  toast(`Turma "${label}" criada com código ${pin}.`);
+  renderTeacherConsole(); await loadTeacherOwnRooms(); toast(`Turma "${label}" criada com código ${pin}.`);
 }
 
 async function adminCreateAndAssignCustomRoom() {
@@ -3389,138 +2363,71 @@ async function adminCreateAndAssignCustomRoom() {
   const ownerEmail = String(document.getElementById("adminAssignOwnerEmailInput")?.value || "").trim().toLowerCase();
   if (!rawPin || rawPin.length < 3) return toast("Informe um código válido.");
 
-  const story = STORIES[Math.floor(Math.random() * STORIES.length)];
-  const built = buildWordSearchMatrix(`adm_${rawPin}_${Date.now()}`, story.words);
+  const story = STORIES[Math.floor(Math.random() * STORIES.length)], built = buildWordSearchMatrix(`adm_${rawPin}_${Date.now()}`, story.words);
+  const newState = { pin: rawPin, roomLabel: label, maxStudents, isTeacherRoom: !!ownerEmail, createdByRole: "admin", assignedOwnerEmail: ownerEmail || "", started: false, ended: false, closed: false, entriesLocked: false, adminLocked: false, adminDeleted: false, autoRecompCount: AUTO_RECOMP_DEFAULT_COUNT, teacherLastActiveMs: Date.now(), mathCycleStartMs: Date.now(), stage: 1, storyIdx: STORIES.indexOf(story), grid: built.grid, wordPlacements: built.placements, claimedWords: {}, players: {} };
 
-  const newState = {
-    pin: rawPin,
-    roomLabel: label,
-    maxStudents,
-    isTeacherRoom: !!ownerEmail,
-    createdByRole: "admin",
-    assignedOwnerEmail: ownerEmail || "",
-    started: false,
-    ended: false,
-    closed: false,
-    entriesLocked: false,
-    adminLocked: false,
-    adminDeleted: false,
-    autoRecompCount: AUTO_RECOMP_DEFAULT_COUNT,
-    teacherLastActiveMs: Date.now(),
-    mathCycleStartMs: Date.now(),
-    stage: 1,
-    storyIdx: STORIES.indexOf(story),
-    grid: built.grid,
-    wordPlacements: built.placements,
-    claimedWords: {},
-    players: {}
-  };
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/salas`, { method: "POST", headers: { ...getHeaders(true), "Prefer": "resolution=merge-duplicates" }, body: JSON.stringify({ pin: rawPin, owner_id: null, state: newState, updated_at: new Date().toISOString() }) });
+  if (!res.ok) return toast("Falha ao salvar sala no banco.");
 
-  await fetch(`${SUPABASE_URL}/rest/v1/salas`, {
-    method: "POST",
-    headers: { ...getHeaders(true), "Prefer": "resolution=merge-duplicates" },
-    body: JSON.stringify({ pin: rawPin, owner_id: null, state: newState, updated_at: new Date().toISOString() })
-  });
-
-  recordAdminAuditAction(`Criou sala ${rawPin} ("${label}")`, ownerEmail ? `Atribuída a ${ownerEmail}` : "");
+  clearRoomPurgedMark(rawPin);
+  recordAdminAuditAction(`Criou sala ${rawPin} ("${label}")`, ownerEmail ? `Atribuída a ${ownerEmail}` : "", rawPin, "CREATE_ROOM");
   await refreshControlPanel();
   toast(`✅ Sala ${rawPin} criada.`);
 }
 
 async function assertRoomActionAllowed() {
   if (!activeRoomPin || !activeRoomState) { toast("Selecione uma sala primeiro."); return false; }
-  if (!isAdminUser() && isMasterBlockedRoom(activeRoomMeta, activeRoomState)) {
-    toast("Sala bloqueada.");
-    return false;
-  }
-  if (!isAdminUser() && activeRoomState.createdByRole === "admin" && !canTeacherManageRoom(activeRoomMeta)) {
-    toast("Sem permissão para alterar este item.");
-    return false;
-  }
-  activeRoomState.teacherLastActiveMs = Date.now();
-  return true;
+  if (!isAdminUser() && isMasterBlockedRoom(activeRoomMeta, activeRoomState)) { toast("Sala bloqueada."); return false; }
+  if (!isAdminUser() && activeRoomState.createdByRole === "admin" && !canTeacherManageRoom(activeRoomMeta)) { toast("Sem permissão."); return false; }
+  activeRoomState.teacherLastActiveMs = Date.now(); return true;
 }
 
 async function consoleSendWordHint() {
   if (!(await assertRoomActionAllowed())) return;
-  const story = STORIES[(activeRoomState?.storyIdx || 0) % STORIES.length];
-  const claimed = activeRoomState?.claimedWords || {};
-  const available = (story?.words || []).filter(w => !claimed[w.word]);
-  const pool = available.length ? available : (story?.words || []);
+  const story = STORIES[(activeRoomState?.storyIdx || 0) % STORIES.length], claimed = activeRoomState?.claimedWords || {};
+  const available = (story?.words || []).filter(w => !claimed[w.word]), pool = available.length ? available : (story?.words || []);
   if (!pool.length) return toast("Sem palavras disponíveis.");
   const chosen = pool[Math.floor(Math.random() * pool.length)];
-  await publishRoomEvent({
-    room_pin: activeRoomPin,
-    event_type: "ADMIN_SEND_HINT_WORD",
-    player_key: "admin_system",
-    player_name: getActionActorLabel(),
-    word: chosen.word,
-    target_player_key: chosen.display
-  });
-  if (isAdminUser()) recordAdminAuditAction(`Enviou dica na sala ${activeRoomPin}`);
+  await publishRoomEvent({ room_pin: activeRoomPin, event_type: "ADMIN_SEND_HINT_WORD", player_key: "admin_system", player_name: getActionActorLabel(), word: chosen.word, target_player_key: chosen.display });
+  if (isAdminUser()) recordAdminAuditAction(`Enviou dica na sala ${activeRoomPin}`, chosen.word, activeRoomPin, "SEND_HINT");
   toast(`💡 Dica enviada (${chosen.display}).`);
 }
 
 async function persistRoomStatePatch(patchObj) {
   if (!(await assertRoomActionAllowed())) return false;
   Object.assign(activeRoomState, { ...patchObj, teacherLastActiveMs: Date.now() });
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/salas`, {
-    method: "POST",
-    headers: { ...getHeaders(true), "Prefer": "resolution=merge-duplicates" },
-    body: JSON.stringify({
-      pin: activeRoomPin,
-      owner_id: activeRoomMeta?.owner_id || null,
-      admin_locked: !!activeRoomState.adminLocked,
-      admin_deleted: !!activeRoomState.adminDeleted,
-      state: activeRoomState,
-      updated_at: new Date().toISOString()
-    })
-  }).catch(() => null);
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/salas`, { method: "POST", headers: { ...getHeaders(true), "Prefer": "resolution=merge-duplicates" }, body: JSON.stringify({ pin: activeRoomPin, owner_id: activeRoomMeta?.owner_id || null, admin_locked: !!activeRoomState.adminLocked, admin_deleted: !!activeRoomState.adminDeleted, state: activeRoomState, updated_at: new Date().toISOString() }) }).catch(() => null);
   return !!(res && res.ok);
 }
 
 async function teacherSetRoomOpenState(allowEntries) {
   if (!(await persistRoomStatePatch({ entriesLocked: !allowEntries, closed: false, ended: false }))) return;
-  if (isAdminUser()) recordAdminAuditAction(`${allowEntries ? "Abriu" : "Fechou"} entradas da sala ${activeRoomPin}`);
-  renderTeacherConsole();
-  renderAdminRoomInspector();
-  toast(allowEntries ? "🔓 Sala aberta." : "🔒 Entradas fechadas.");
+  if (isAdminUser()) recordAdminAuditAction(`${allowEntries ? "Abriu" : "Fechou"} entradas da sala ${activeRoomPin}`, "", activeRoomPin, "TOGGLE_ROOM_ENTRIES");
+  renderTeacherConsole(); renderAdminRoomInspector(); toast(allowEntries ? "🔓 Sala aberta." : "🔒 Entradas fechadas.");
 }
 
 async function consoleStartMatch() {
   if (!(await persistRoomStatePatch({ started: true, ended: false, closed: false, mathCycleStartMs: Date.now() }))) return;
   lastTriggeredRoomMathCycle = 0;
-  if (isAdminUser()) recordAdminAuditAction(`Iniciou partida na sala ${activeRoomPin}`);
-  renderTeacherConsole();
-  renderAdminRoomInspector();
-  toast("🚀 Partida iniciada.");
+  if (isAdminUser()) recordAdminAuditAction(`Iniciou partida na sala ${activeRoomPin}`, "", activeRoomPin, "START_MATCH");
+  renderTeacherConsole(); renderAdminRoomInspector(); toast("🚀 Partida iniciada.");
 }
 
 async function consoleFinishAndClassifyMatch() {
   if (!(await assertRoomActionAllowed())) return;
   await persistRoomStatePatch({ started: false, ended: true, closed: true, players: {}, claimedWords: {} });
   await publishRoomEvent({ room_pin: activeRoomPin, event_type: "ADMIN_END_MATCH" });
-  if (isAdminUser()) recordAdminAuditAction(`Encerrou partida na sala ${activeRoomPin}`);
-  renderTeacherConsole();
-  renderAdminRoomInspector();
-  toast("🏁 Partida encerrada.");
+  if (isAdminUser()) recordAdminAuditAction(`Encerrou partida na sala ${activeRoomPin}`, "", activeRoomPin, "END_MATCH");
+  renderTeacherConsole(); renderAdminRoomInspector(); toast("🏁 Partida encerrada.");
 }
 
 async function consoleNewMatch() {
   if (!(await assertRoomActionAllowed())) return;
-  const nextStoryIdx = ((activeRoomState.storyIdx || 0) + 1) % STORIES.length;
-  const story = STORIES[nextStoryIdx];
-  const built = buildWordSearchMatrix(`${activeRoomPin}_m_${Date.now()}`, story.words);
-  await persistRoomStatePatch({
-    started: true, ended: false, closed: false, entriesLocked: false, stage: 1,
-    storyIdx: nextStoryIdx, grid: built.grid, wordPlacements: built.placements,
-    claimedWords: {}, players: {}, mathCycleStartMs: Date.now()
-  });
+  const nextStoryIdx = ((activeRoomState.storyIdx || 0) + 1) % STORIES.length, story = STORIES[nextStoryIdx], built = buildWordSearchMatrix(`${activeRoomPin}_m_${Date.now()}`, story.words);
+  await persistRoomStatePatch({ started: true, ended: false, closed: false, entriesLocked: false, stage: 1, storyIdx: nextStoryIdx, grid: built.grid, wordPlacements: built.placements, claimedWords: {}, players: {}, mathCycleStartMs: Date.now() });
   await publishRoomEvent({ room_pin: activeRoomPin, event_type: "ADMIN_NEW_MATCH" });
-  if (isAdminUser()) recordAdminAuditAction(`Nova partida na sala ${activeRoomPin}`);
-  renderTeacherConsole();
-  renderAdminRoomInspector();
-  toast("🔄 Nova partida iniciada.");
+  if (isAdminUser()) recordAdminAuditAction(`Nova partida na sala ${activeRoomPin}`, "", activeRoomPin, "NEW_MATCH");
+  renderTeacherConsole(); renderAdminRoomInspector(); toast("🔄 Nova partida iniciada.");
 }
 
 async function adminToggleLockRoom(pin) {
@@ -3530,80 +2437,63 @@ async function adminToggleLockRoom(pin) {
   if (!activeRoomState) return;
   const nextLock = !activeRoomState.adminLocked;
   activeRoomState.adminLocked = nextLock;
-  await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}`, {
-    method: "PATCH",
-    headers: { ...getHeaders(true), "Prefer": "return=minimal" },
-    body: JSON.stringify({ admin_locked: nextLock, state: activeRoomState, updated_at: new Date().toISOString() })
-  });
-  recordAdminAuditAction(`${nextLock ? "Bloqueou" : "Liberou"} sala ${cleanPin}`);
-  await refreshControlPanel();
-  renderAdminRoomInspector();
-  toast(nextLock ? `🔐 Sala ${cleanPin} bloqueada.` : `🔓 Sala ${cleanPin} liberada.`);
+  await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}`, { method: "PATCH", headers: { ...getHeaders(true), "Prefer": "return=minimal" }, body: JSON.stringify({ admin_locked: nextLock, state: activeRoomState, updated_at: new Date().toISOString() }) });
+  recordAdminAuditAction(`${nextLock ? "Bloqueou" : "Liberou"} sala ${cleanPin}`, "", cleanPin, "TOGGLE_LOCK");
+  await refreshControlPanel(); renderAdminRoomInspector(); toast(nextLock ? `🔐 Sala ${cleanPin} bloqueada.` : `🔓 Sala ${cleanPin} liberada.`);
 }
 
 async function adminSoftDeleteRoomMaster(pin) {
   if (!isAdminUser()) return toast("Acesso negado.");
   const cleanPin = String(pin || "").trim().toUpperCase();
   if (!window.confirm(`Mover sala ${cleanPin} para a lixeira?`)) return;
-  await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}`, {
-    method: "PATCH",
-    headers: { ...getHeaders(true), "Prefer": "return=minimal" },
-    body: JSON.stringify({ admin_deleted: true, admin_locked: true, deleted_at: new Date().toISOString(), updated_at: new Date().toISOString() })
-  });
-  recordAdminAuditAction(`Moveu sala ${cleanPin} para a lixeira`);
-  await refreshControlPanel();
-  toast(`Sala ${cleanPin} movida para a lixeira.`);
+  await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}`, { method: "PATCH", headers: { ...getHeaders(true), "Prefer": "return=minimal" }, body: JSON.stringify({ admin_deleted: true, admin_locked: true, deleted_at: new Date().toISOString(), updated_at: new Date().toISOString() }) });
+  recordAdminAuditAction(`Moveu sala ${cleanPin} para a lixeira`, "", cleanPin, "SOFT_DELETE_ROOM");
+  await refreshControlPanel(); toast(`Sala ${cleanPin} movida para a lixeira.`);
 }
 
 async function adminPermanentDeleteRoom(pin) {
   if (!isAdminUser()) return toast("Acesso negado.");
   const cleanPin = String(pin || "").trim().toUpperCase();
   if (!window.confirm(`Excluir definitivamente a sala ${cleanPin}?`)) return;
-  await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}`, {
-    method: "DELETE",
-    headers: getHeaders(false)
-  });
-  recordAdminAuditAction(`Excluiu definitivamente a sala ${cleanPin}`);
-  await refreshControlPanel();
-  toast(`Sala ${cleanPin} excluída.`);
+  await fetch(`${SUPABASE_URL}/rest/v1/sala_eventos?room_pin=eq.${encodeURIComponent(cleanPin)}`, { method: "DELETE", headers: getHeaders(false) }).catch(() => {});
+  await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}`, { method: "DELETE", headers: getHeaders(false) });
+  markRoomPurgedByAdmin(cleanPin);
+  if (activeRoomPin === cleanPin) { activeRoomPin = ""; activeRoomState = null; document.getElementById("adminRoomInspector")?.classList.add("hidden"); }
+  recordAdminAuditAction(`Excluiu definitivamente a sala ${cleanPin}`, "", cleanPin, "PERMANENT_DELETE_ROOM");
+  await refreshControlPanel(); toast(`Sala ${cleanPin} excluída.`);
 }
 
 async function adminAwardPointsToPlayer(playerKey, bonusPts = 50) {
   if (!(await assertRoomActionAllowed())) return;
-  const pl = activeRoomState.players?.[playerKey];
-  if (!pl) return;
+  const pl = activeRoomState.players?.[playerKey]; if (!pl) return;
   await publishRoomEvent({ room_pin: activeRoomPin, event_type: "ADMIN_BONUS_POINTS", player_key: playerKey, target_player_key: playerKey, player_name: pl.name, bonus_points: bonusPts, points: bonusPts });
   toast(`+${bonusPts} pts para ${pl.name}.`);
 }
 
 async function adminRevivePlayer(playerKey) {
   if (!(await assertRoomActionAllowed())) return;
-  const pl = activeRoomState.players?.[playerKey];
-  if (!pl) return;
+  const pl = activeRoomState.players?.[playerKey]; if (!pl) return;
   await publishRoomEvent({ room_pin: activeRoomPin, event_type: "ADMIN_REVIVE_PLAYER", player_key: playerKey, target_player_key: playerKey, player_name: pl.name });
   toast(`${pl.name} recolocado.`);
 }
 
 async function adminEliminatePlayer(playerKey, penaltyMinutes = 2) {
   if (!(await assertRoomActionAllowed())) return;
-  const pl = activeRoomState.players?.[playerKey];
-  if (!pl) return;
+  const pl = activeRoomState.players?.[playerKey]; if (!pl) return;
   await publishRoomEvent({ room_pin: activeRoomPin, event_type: "ADMIN_ELIMINATE_PLAYER", player_key: playerKey, target_player_key: playerKey, player_name: pl.name, bonus_points: penaltyMinutes * 60000 });
   toast(`${pl.name} enviado para recomposição.`);
 }
 
 async function adminRemovePlayerFromRoom(playerKey) {
   if (!(await assertRoomActionAllowed())) return;
-  const pl = activeRoomState.players?.[playerKey];
-  if (!pl || !window.confirm(`Remover ${pl.name}?`)) return;
+  const pl = activeRoomState.players?.[playerKey]; if (!pl || !window.confirm(`Remover ${pl.name}?`)) return;
   await publishRoomEvent({ room_pin: activeRoomPin, event_type: "ADMIN_REMOVE_PLAYER", player_key: playerKey, target_player_key: playerKey, player_name: pl.name });
   toast(`${pl.name} removido.`);
 }
 
 async function adminSendHintToPlayer(playerKey) {
   if (!(await assertRoomActionAllowed())) return;
-  const pl = activeRoomState.players?.[playerKey];
-  if (!pl) return;
+  const pl = activeRoomState.players?.[playerKey]; if (!pl) return;
   const customHint = window.prompt(`Enviar dica para ${pl.name}:`, "Observe a função da palavra na frase e resolva por partes.");
   if (customHint === null) return;
   await publishRoomEvent({ room_pin: activeRoomPin, event_type: "ADMIN_SEND_HINT", player_key: playerKey, target_player_key: playerKey, player_name: pl.name, word: String(customHint).trim().slice(0, 240) });
@@ -3613,23 +2503,15 @@ async function adminSendHintToPlayer(playerKey) {
 function exportRoomCsv() {
   if (!activeRoomState) return toast("Selecione uma sala.");
   const entries = Object.values(activeRoomState.players || {}).sort((a, b) => (b.score || 0) - (a.score || 0));
-  const lines = ["Posicao,Jogador,Turma,Pontos,Palavras,Matematica"];
+  const lines = ["Posicao,Investigador,Turma,Pontos,Palavras,Matematica"];
   entries.forEach((p, idx) => lines.push([idx + 1, `"${p.name}"`, `"${p.cls || "Geral"}"`, p.score || 0, (p.words || []).length, p.mathSolved || 0].join(",")));
-  const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `torneio_${activeRoomState.pin || "sala"}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+  const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" }), url = URL.createObjectURL(blob), a = document.createElement("a");
+  a.href = url; a.download = `torneio_${activeRoomState.pin || "sala"}.csv`; a.click(); URL.revokeObjectURL(url);
 }
 
 function buildPodiumCardsHtml(entries) {
   const medals = ["🥇", "🥈", "🥉"];
-  return [0, 1, 2].map(idx => {
-    const p = entries[idx];
-    return `<div class="podium-card-item rank-${idx + 1}"><div class="podium-medal-icon">${medals[idx]}</div><div class="podium-name-txt">${p ? p.name : "---"}</div><div class="podium-pts-txt">${p ? `${p.score || 0} pts` : "0 pts"}</div></div>`;
-  }).join("");
+  return [0, 1, 2].map(idx => { const p = entries[idx]; return `<div class="podium-card-item rank-${idx + 1}"><div class="podium-medal-icon">${medals[idx]}</div><div class="podium-name-txt">${p ? p.name : "---"}</div><div class="podium-pts-txt">${p ? `${p.score || 0} pts` : "0 pts"}</div></div>`; }).join("");
 }
 
 function buildModerationRowsHtml(entries) {
@@ -3662,8 +2544,7 @@ function buildModerationRowsHtml(entries) {
 
 function renderTeacherConsole() {
   if (!activeRoomState) return;
-  const story = STORIES[(activeRoomState.storyIdx || 0) % STORIES.length];
-  const claimed = activeRoomState.claimedWords || {};
+  const story = STORIES[(activeRoomState.storyIdx || 0) % STORIES.length], claimed = activeRoomState.claimedWords || {};
   document.getElementById("consolePinDisplay").textContent = activeRoomState.pin;
   document.getElementById("consoleRoomName").textContent = activeRoomState.roomLabel || `Sala ${activeRoomState.pin}`;
   document.getElementById("consoleRoomPhaseTitle").textContent = `Fase ${activeRoomState.stage || 1} • "${story.title}"`;
@@ -3672,9 +2553,7 @@ function renderTeacherConsole() {
   document.getElementById("consolePodiumGrid").innerHTML = buildPodiumCardsHtml(entries);
   document.getElementById("consoleScoreTableBody").innerHTML = entries.length ? buildModerationRowsHtml(entries) : `<tr><td colspan="8" style="text-align:center;">Aguardando jogadores...</td></tr>`;
   document.getElementById("consoleEvidenceTitle").textContent = `📋 Palavras (${Object.keys(claimed).length}/${story.words.length})`;
-  document.getElementById("consoleEvidenceChips").innerHTML = story.words.map(w => claimed[w.word]
-    ? `<span class="evidence-chip-btn found-chip" style="background:${CLASS_COLORS[w.cls] || "#38bdf8"};">✅ ${w.display}</span>`
-    : `<span class="evidence-chip-btn">🔍 ${w.display}</span>`).join("");
+  document.getElementById("consoleEvidenceChips").innerHTML = story.words.map(w => claimed[w.word] ? `<span class="evidence-chip-btn found-chip" style="background:${CLASS_COLORS[w.cls] || "#38bdf8"};">✅ ${w.display}</span>` : `<span class="evidence-chip-btn">🔍 ${w.display}</span>`).join("");
   document.getElementById("consoleGrammarLegend").innerHTML = GRAMMAR_CLASSES.map(cls => `<span class="legend-pill-tag" style="background:${CLASS_COLORS[cls]};">${cls}</span>`).join("");
 }
 
@@ -3685,8 +2564,7 @@ async function inspectRoomInConsole(pin, updateUrl = false) {
   const row = await fetchLatestRoomSnapshot(cleanPin).catch(() => null);
   activeRoomMeta = row;
   if (row?.state?.grid) activeRoomState = row.state;
-  const box = document.getElementById("adminRoomInspector");
-  if (box) box.classList.remove("hidden");
+  document.getElementById("adminRoomInspector")?.classList.remove("hidden");
   await fetchRecentEventsAndSubscribe(cleanPin, null, null, null);
   renderAdminRoomInspector();
 }
@@ -3709,30 +2587,22 @@ async function controlRemoveModerator(email) {
   moderatorsEmails = moderatorsEmails.filter(em => em !== targetEmail);
   operatorInvites = operatorInvites.filter(inv => inv.email !== targetEmail);
   saveOperatorInvites();
-  recordAdminAuditAction(`Removeu acesso de ${targetEmail}`);
-  await refreshControlPanel();
-  toast(`${targetEmail} removido.`);
+  recordAdminAuditAction(`Removeu acesso de ${targetEmail}`, "", null, "REMOVE_ACCESS");
+  await refreshControlPanel(); toast(`${targetEmail} removido.`);
 }
 
 async function controlChangeUserRole(userId, email, nextRole) {
   if (!isAdminUser()) return toast("Acesso negado.");
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}`, {
-    method: "PATCH",
-    headers: { ...getHeaders(true), "Prefer": "return=representation" },
-    body: JSON.stringify({ role: nextRole })
-  });
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}`, { method: "PATCH", headers: { ...getHeaders(true), "Prefer": "return=representation" }, body: JSON.stringify({ role: nextRole }) });
   if (!res.ok) return toast("Erro ao alterar perfil.");
-  recordAdminAuditAction(`Alterou perfil de ${email || userId} para ${ROLE_TITLES[nextRole] || nextRole}`);
-  await refreshControlPanel();
-  toast("Perfil atualizado.");
+  recordAdminAuditAction(`Alterou perfil de ${email || userId} para ${ROLE_TITLES[nextRole] || nextRole}`, "", null, "CHANGE_ROLE");
+  await refreshControlPanel(); toast("Perfil atualizado.");
 }
 
 async function refreshControlPanel() {
   if (!canAccessControlPanel()) return;
   await runSystemHealthCheck(false);
-  renderDiagnosticsBox();
-  updateOnlineCounterUi();
-  syncMenuRoleVisibility();
+  renderDiagnosticsBox(); updateOnlineCounterUi(); syncMenuRoleVisibility();
 
   const role = getEffectiveRole();
   document.getElementById("controlOperatorEmail").textContent = currentProfile?.email || authSession?.user?.email || "---";
@@ -3757,8 +2627,7 @@ async function refreshControlPanel() {
     cachedUsersForAdmin = Array.isArray(users) ? users : [];
     document.getElementById("ctrlKpiUsers").textContent = `${cachedUsersForAdmin.length}`;
     document.getElementById("ctrlUsersBody").innerHTML = cachedUsersForAdmin.map(u => {
-      const safeEmail = String(u.email || "").replace(/'/g, "\\'");
-      const curRole = u.role || "user";
+      const safeEmail = String(u.email || "").replace(/'/g, "\\'"), curRole = u.role || "user";
       return `
         <tr>
           <td><strong>${u.full_name || "Usuário"}</strong><div style="font-size:0.75rem; color:var(--text-muted);">${u.email || ""}</div></td>
@@ -3773,35 +2642,25 @@ async function refreshControlPanel() {
   try {
     const rRes = await fetch(`${SUPABASE_URL}/rest/v1/salas?select=pin,owner_id,state,deleted_at,admin_locked,admin_deleted&limit=200`, { cache: "no-store", headers: { "apikey": SUPABASE_KEY } });
     const rooms = rRes.ok ? await rRes.json().catch(() => []) : [];
-    const roomMap = new Map();
-    const trashList = [];
-
-    DEFAULT_24H_ROOMS.forEach(rm => roomMap.set(rm.pin, { pin: rm.pin, rawLabel: rm.label, label: `${rm.label} (24h)`, mode: "24h", isTeacherRoom: false, playersCount: 0, maxStudents: 40, closed: false, locked: false, deleted: false, createdByRole: "system" }));
+    const roomMap = new Map(), trashList = [], purged = new Set(getAdminPurgedRooms());
 
     if (Array.isArray(rooms)) {
       rooms.forEach(r => {
-        if (r.deleted_at) {
-          trashList.push({ pin: r.pin, label: r.state?.roomLabel || `Sala ${r.pin}`, deletedAt: r.deleted_at, canRestore: isWithin30Days(r.deleted_at) || isMaster });
-        }
+        const cleanPin = String(r.pin || "").trim().toUpperCase();
+        if (!cleanPin) return;
+        if (purged.has(cleanPin) && !r.deleted_at) return;
+
+        if (r.deleted_at) trashList.push({ pin: cleanPin, label: r.state?.roomLabel || `Sala ${cleanPin}`, deletedAt: r.deleted_at, canRestore: isWithin30Days(r.deleted_at) || isMaster });
         const isTeacherOwned = !!(r.owner_id || r.state?.isTeacherRoom || r.state?.assignedOwnerEmail);
         const ownerName = r.state?.assignedOwnerEmail || (r.state?.createdByRole === "admin" ? "Administrador" : "Professor");
         const pCount = Object.keys(r.state?.players || {}).filter(k => !r.state.players[k]?.removedFromRoom).length;
         const isLocked = !!(r.admin_locked || r.state?.adminLocked || r.state?.entriesLocked || r.state?.closed || isRoomTimedOutByTeacherInactivity(r));
 
-        roomMap.set(r.pin, {
-          pin: r.pin,
-          rawLabel: r.state?.roomLabel || `Sala ${r.pin}`,
-          label: `${r.state?.roomLabel || `Sala ${r.pin}`} • ${ownerName}`,
-          ownerName,
-          mode: isTeacherOwned ? "Turma" : "24h",
-          isTeacherRoom: isTeacherOwned,
-          playersCount: pCount,
-          maxStudents: Number(r.state?.maxStudents || 40),
-          closed: !!(r.state?.closed || r.state?.ended),
-          locked: isLocked,
-          deleted: !!(r.admin_deleted || r.state?.adminDeleted),
-          trashed: !!r.deleted_at,
-          createdByRole: r.state?.createdByRole || "user"
+        roomMap.set(cleanPin, {
+          pin: cleanPin, rawLabel: r.state?.roomLabel || `Sala ${cleanPin}`, label: `${r.state?.roomLabel || `Sala ${cleanPin}`} • ${ownerName}`,
+          ownerName, mode: isTeacherOwned ? "Turma" : "Geral", isTeacherRoom: isTeacherOwned, playersCount: pCount,
+          maxStudents: Number(r.state?.maxStudents || 40), closed: !!(r.state?.closed || r.state?.ended), locked: isLocked,
+          deleted: !!(r.admin_deleted || r.state?.adminDeleted), trashed: !!r.deleted_at, createdByRole: r.state?.createdByRole || "user"
         });
       });
     }
@@ -3829,7 +2688,7 @@ async function refreshControlPanel() {
           </td>
         </tr>
       `;
-    }).join("");
+    }).join("") || `<tr><td colspan="6" style="text-align:center;">Nenhuma sala criada no momento. Crie uma sala acima.</td></tr>`;
 
     document.getElementById("ctrlTrashRoomsBody").innerHTML = trashList.map(item => `
       <tr>
@@ -3857,146 +2716,87 @@ function prefillResetPassword(email) {
 async function controlSendPasswordReset() {
   const email = String(document.getElementById("ctrlResetEmailInput")?.value || "").trim().toLowerCase();
   if (!email) return toast("Informe o e-mail.");
-  const res = await fetch(`${SUPABASE_URL}/auth/v1/recover`, {
-    method: "POST",
-    headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" },
-    body: JSON.stringify({ email, redirect_to: `${window.location.origin}/entrar` })
-  });
-  if (isAdminUser()) recordAdminAuditAction(`Enviou redefinição de senha para ${email}`);
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/recover`, { method: "POST", headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ email, redirect_to: `${window.location.origin}/entrar` }) });
+  if (isAdminUser()) recordAdminAuditAction(`Solicitou redefinição de senha para ${email}`, "", null, "PASSWORD_RESET");
   toast(res.ok ? `Link enviado para ${email}.` : "Falha ao enviar link.");
 }
 
 async function controlAddModerator() {
   if (!isAdminUser()) return toast("Acesso negado.");
-  const email = String(document.getElementById("ctrlNewModInput")?.value || "").trim().toLowerCase();
-  const chosenRole = String(document.getElementById("ctrlInviteRoleSelect")?.value || "operator");
+  const email = String(document.getElementById("ctrlNewModInput")?.value || "").trim().toLowerCase(), chosenRole = String(document.getElementById("ctrlInviteRoleSelect")?.value || "operator");
   if (!email.includes("@")) return toast("E-mail inválido.");
 
   loadOperatorInvites();
   if (chosenRole === "operator") {
     operatorInvites.unshift({ email, role: "operator", status: "pending", createdAt: new Date().toLocaleString("pt-BR") });
-    saveOperatorInvites();
-    recordAdminAuditAction(`Enviou convite para ${email}`);
-    document.getElementById("ctrlNewModInput").value = "";
-    await refreshControlPanel();
+    saveOperatorInvites(); recordAdminAuditAction(`Enviou convite para ${email}`, "", null, "INVITE_OPERATOR");
+    document.getElementById("ctrlNewModInput").value = ""; await refreshControlPanel();
     return toast(`🎟️ Convite enviado para ${email}.`);
   }
 
   if (chosenRole === "moderator") {
-    await fetch(`${SUPABASE_URL}/rest/v1/moderators`, {
-      method: "POST",
-      headers: { ...getHeaders(true), "Prefer": "resolution=merge-duplicates" },
-      body: JSON.stringify({ email, added_by: authSession.user.id })
-    }).catch(() => {});
+    await fetch(`${SUPABASE_URL}/rest/v1/moderators`, { method: "POST", headers: { ...getHeaders(true), "Prefer": "resolution=merge-duplicates" }, body: JSON.stringify({ email, added_by: authSession.user.id }) }).catch(() => {});
     if (!moderatorsEmails.includes(email)) moderatorsEmails.push(email);
-    recordAdminAuditAction(`Adicionou moderador ${email}`);
+    recordAdminAuditAction(`Adicionou moderador ${email}`, "", null, "ADD_MODERATOR");
   } else {
     operatorInvites.unshift({ email, role: chosenRole, status: "accepted", createdAt: new Date().toLocaleString("pt-BR") });
-    saveOperatorInvites();
-    recordAdminAuditAction(`Atualizou acesso de ${email} para ${ROLE_TITLES[chosenRole] || chosenRole}`);
+    saveOperatorInvites(); recordAdminAuditAction(`Atualizou acesso de ${email} para ${ROLE_TITLES[chosenRole] || chosenRole}`, "", null, "SET_ROLE");
   }
 
-  document.getElementById("ctrlNewModInput").value = "";
-  await refreshControlPanel();
-  toast("Acesso atualizado.");
+  document.getElementById("ctrlNewModInput").value = ""; await refreshControlPanel(); toast("Acesso atualizado.");
 }
 
 async function controlToggleBotFlag() {
   if (!isAdminUser()) return;
   const next = !botTestAllowed;
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/platform_config?id=eq.global`, {
-    method: "PATCH",
-    headers: { ...getHeaders(true), "Prefer": "return=minimal" },
-    body: JSON.stringify({ bot_test_enabled: next, updated_at: new Date().toISOString() })
-  });
-  if (res.ok) {
-    botTestAllowed = next;
-    await refreshControlPanel();
-  }
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/platform_config?id=eq.global`, { method: "PATCH", headers: { ...getHeaders(true), "Prefer": "return=minimal" }, body: JSON.stringify({ bot_test_enabled: next, updated_at: new Date().toISOString() }) });
+  if (res.ok) { botTestAllowed = next; await refreshControlPanel(); }
 }
 
 async function controlClearRankingOnly() {
   if (!isAdminUser()) return;
   await fetch(`${SUPABASE_URL}/rest/v1/global_leaderboard?pontos_totais=gte.0`, { method: "DELETE", headers: getHeaders(false) }).catch(() => {});
-  recordAdminAuditAction("Limpou ranking global");
-  toast("Ranking limpo.");
+  recordAdminAuditAction("Limpou ranking global", "", null, "CLEAR_RANKING"); toast("Ranking limpo.");
 }
 
 async function controlCloseAllRoomsAndClearRanking() {
   if (!isAdminUser()) return;
   if (!window.confirm("Fechar todas as salas e limpar o ranking?")) return;
+  await fetch(`${SUPABASE_URL}/rest/v1/sala_eventos?id=gt.0`, { method: "DELETE", headers: getHeaders(false) }).catch(() => {});
   await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=not.is.null`, { method: "DELETE", headers: getHeaders(false) }).catch(() => {});
-  await controlClearRankingOnly();
-  recordAdminAuditAction("Fechou todas as salas e limpou o ranking");
-  await refreshControlPanel();
+  await controlClearRankingOnly(); clearAllPurgedMarks();
+  activeRoomPin = ""; activeRoomState = null; document.getElementById("adminRoomInspector")?.classList.add("hidden");
+  recordAdminAuditAction("Fechou todas as salas e limpou o ranking", "", null, "CLOSE_ALL_ROOMS"); await refreshControlPanel();
 }
 
 async function loadGlobalRankingTable() {
-  const tbody = document.getElementById("homeRankingBody");
-  if (!tbody) return;
+  const tbody = document.getElementById("homeRankingBody"); if (!tbody) return;
   try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/global_leaderboard?select=*&order=pontos_totais.desc&limit=10`, {
-      cache: "no-store",
-      headers: { "apikey": SUPABASE_KEY }
-    });
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/global_leaderboard?select=*&order=pontos_totais.desc&limit=10`, { cache: "no-store", headers: { "apikey": SUPABASE_KEY } });
     const rows = res.ok ? await res.json().catch(() => []) : [];
-    if (!Array.isArray(rows) || !rows.length) {
-      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Nenhuma pontuação registrada ainda.</td></tr>`;
-      return;
-    }
-    tbody.innerHTML = rows.map((r, i) => `
-      <tr>
-        <td><strong>#${i + 1}</strong></td>
-        <td><strong>${r.nome}</strong></td>
-        <td>${r.turma || "Geral"}</td>
-        <td style="color:var(--gold); font-weight:900;">${r.pontos_totais || 0}</td>
-        <td>${r.total_palavras || 0}</td>
-        <td>${r.total_matematica || 0}</td>
-      </tr>
-    `).join("");
+    if (!Array.isArray(rows) || !rows.length) { tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Nenhuma pontuação registrada ainda.</td></tr>`; return; }
+    tbody.innerHTML = rows.map((r, i) => `<tr><td><strong>#${i + 1}</strong></td><td><strong>${r.nome}</strong></td><td>${r.turma || "Geral"}</td><td style="color:var(--gold); font-weight:900;">${r.pontos_totais || 0}</td><td>${r.total_palavras || 0}</td><td>${r.total_matematica || 0}</td></tr>`).join("");
   } catch (e) {}
 }
 
 window.addEventListener("popstate", async () => {
   handlingPopState = true;
   try {
-    if (routeStack.length > 1) {
-      routeStack.pop();
-      const target = routeStack[routeStack.length - 1] || "/entrar";
-      pushBackSentinel(target);
-      await navigateToRoute(target, true, false);
-    } else {
-      const fallback = normalizePath(window.location.pathname || "/entrar");
-      pushBackSentinel(fallback);
-      await navigateToRoute(fallback, true, false);
-    }
-  } finally {
-    handlingPopState = false;
-  }
+    if (routeStack.length > 1) { routeStack.pop(); const target = routeStack[routeStack.length - 1] || "/entrar"; pushBackSentinel(target); await navigateToRoute(target, true, false); }
+    else { const fallback = normalizePath(window.location.pathname || "/entrar"); pushBackSentinel(fallback); await navigateToRoute(fallback, true, false); }
+  } finally { handlingPopState = false; }
 });
 
 async function initPortal() {
-  syncFullscreenButtonLabel();
-  attachArenaPointerSelection();
-  await loadSessionAndProfile();
-  await loadPlatformState();
-  checkPendingOperatorInviteForCurrentUser();
-  updateOnlineCounterUi();
+  syncFullscreenButtonLabel(); attachArenaPointerSelection();
+  await loadSessionAndProfile(); await loadPlatformState(); checkPendingOperatorInviteForCurrentUser(); updateOnlineCounterUi();
 
-  const initialRoute = readInitialRoute();
-  routeStack = [initialRoute];
-  authLoadedOnce = true;
-
+  const initialRoute = readInitialRoute(); routeStack = [initialRoute]; authLoadedOnce = true;
   const postAuthRoute = normalizePath(initialRoute);
-  if (parseControlRoutePtBr(postAuthRoute) && !canAccessControlPanel()) {
-    toast("Acesso restrito.");
-    await navigateToRoute("/", true, false);
-  } else {
-    await navigateToRoute(postAuthRoute, true, false);
-  }
+  if (parseControlRoutePtBr(postAuthRoute) && !canAccessControlPanel()) { toast("Acesso restrito."); await navigateToRoute("/", true, false); }
+  else { await navigateToRoute(postAuthRoute, true, false); }
 
-  checkAndDisplayPendingNotifications();
-  await restoreMatchIfSavedAfterReload();
+  checkAndDisplayPendingNotifications(); await restoreMatchIfSavedAfterReload();
 }
 
 initPortal();
