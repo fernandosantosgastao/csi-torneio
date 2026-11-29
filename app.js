@@ -156,6 +156,7 @@ let activePlayerNick = "";
 let activePlayerClass = "Geral";
 let isOfflineBotMode = false;
 let offlineBotInterval = null;
+let liveSyncFallbackInterval = null;
 let lastProcessedEventId = 0;
 const seenEventIds = new Set();
 let eventStreamChannel = null;
@@ -1587,6 +1588,10 @@ function kickStudentToCodeLobby(reasonMsg = "A sala está encerrada no momento."
   closeRecompositionChoiceModal();
   closeEliminatedPlayerModal();
   if (twoMinTimerInterval) clearInterval(twoMinTimerInterval);
+  if (liveSyncFallbackInterval) {
+    clearInterval(liveSyncFallbackInterval);
+    liveSyncFallbackInterval = null;
+  }
   if (offlineBotInterval) {
     clearInterval(offlineBotInterval);
     offlineBotInterval = null;
@@ -1684,11 +1689,11 @@ function updateNavVisibility() {
 
 function normalizePath(pathname) {
   const p = String(pathname || "/").replace(/\/+$/, "") || "/";
-  if (p === "/index.html") return "/";
+  if (p === "/index.html") return "/login";
   if (parseAdminSubRoute(p)) return p;
   if (extractRoomSlugInfo(p)) return p;
   if (VALID_ROUTES.includes(p)) return p;
-  return "/";
+  return "/login";
 }
 
 function readInitialRoute() {
@@ -1703,12 +1708,12 @@ function readInitialRoute() {
     return normalizePath(rawPath);
   }
   try {
-    const saved = normalizePath(localStorage.getItem(LAST_ROUTE_KEY) || "/");
-    if (saved && saved !== "/login" && !extractRoomSlugInfo(saved)) {
+    const saved = normalizePath(localStorage.getItem(LAST_ROUTE_KEY) || "/login");
+    if (saved && saved !== "/" && !extractRoomSlugInfo(saved)) {
       return saved;
     }
   } catch (e) {}
-  return "/";
+  return "/login";
 }
 
 function showRouteSection(route) {
@@ -1763,7 +1768,7 @@ function recordRouteHistory(route, replaceState = false) {
   } catch (e) {}
 }
 
-async function navigateToRoute(targetPath, replaceState = false) {
+async function navigateToRoute(targetPath, replaceState = false, persistRoute = true) {
   closeMatchFocusMode();
   isOfflineBotMode = false;
   if (offlineBotInterval) {
@@ -1777,7 +1782,7 @@ async function navigateToRoute(targetPath, replaceState = false) {
 
   if (authLoadedOnce && adminSub && !canAccessControlPanel()) {
     toast("Acesso restrito a administradores e moderadores autorizados.");
-    return navigateToRoute("/", replaceState);
+    return navigateToRoute("/", replaceState, persistRoute);
   }
 
   if (authLoadedOnce && route === "/gerador-de-salas" && !authSession) {
@@ -1789,7 +1794,9 @@ async function navigateToRoute(targetPath, replaceState = false) {
     routeStack.push(route);
   }
 
-  try { localStorage.setItem(LAST_ROUTE_KEY, route); } catch (e) {}
+  if (persistRoute) {
+    try { localStorage.setItem(LAST_ROUTE_KEY, route); } catch (e) {}
+  }
 
   recordRouteHistory(route, replaceState);
   showRouteSection(route);
@@ -2154,13 +2161,14 @@ function canPlayerEnterRoom(roomRow, pKey) {
 
 async function persistRoomPlayerJoined(pin, pKey, nick, cls) {
   if (isOfflineBotMode || !pin || !activeRoomState) return;
+  const cleanPin = String(pin).trim().toUpperCase();
   ensurePlayerEntry(pKey, nick, cls);
   try {
     await fetch(`${SUPABASE_URL}/rest/v1/salas`, {
       method: "POST",
       headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json", "Prefer": "resolution=merge-duplicates" },
       body: JSON.stringify({
-        pin,
+        pin: cleanPin,
         owner_id: activeRoomMeta?.owner_id || null,
         state: activeRoomState,
         updated_at: new Date().toISOString()
@@ -2170,6 +2178,7 @@ async function persistRoomPlayerJoined(pin, pKey, nick, cls) {
 }
 
 async function activatePlayerArena(pin, nick, cls, roomRow, skipJoinEvent = false, targetSlugPath = "") {
+  const cleanPin = String(pin || "").trim().toUpperCase();
   const pKey = makePlayerKey(nick, cls);
   const entryCheck = canPlayerEnterRoom(roomRow, pKey);
   if (!entryCheck.allowed) {
@@ -2177,11 +2186,11 @@ async function activatePlayerArena(pin, nick, cls, roomRow, skipJoinEvent = fals
     return;
   }
 
-  const preset24h = DEFAULT_24H_ROOMS.find(r => r.pin === pin);
-  const roomLabel = roomRow.state?.roomLabel || preset24h?.label || `Sala ${pin}`;
-  const slugRoute = targetSlugPath || slugifyRoomPath(pin, roomLabel);
+  const preset24h = DEFAULT_24H_ROOMS.find(r => r.pin === cleanPin);
+  const roomLabel = roomRow.state?.roomLabel || preset24h?.label || `Sala ${cleanPin}`;
+  const slugRoute = targetSlugPath || slugifyRoomPath(cleanPin, roomLabel);
 
-  activeRoomPin = pin;
+  activeRoomPin = cleanPin;
   activeRoomState = roomRow.state;
   ensureRoomSharedMathClock();
   activeRoomMeta = roomRow;
@@ -2205,7 +2214,7 @@ async function activatePlayerArena(pin, nick, cls, roomRow, skipJoinEvent = fals
   document.getElementById("twoMinMathModal")?.classList.add("hidden");
 
   saveActiveMatchContext({
-    pin,
+    pin: cleanPin,
     nick,
     cls,
     label: roomLabel,
@@ -2224,17 +2233,17 @@ async function activatePlayerArena(pin, nick, cls, roomRow, skipJoinEvent = fals
   if (me.removedFromRoom) {
     me.removedFromRoom = false;
   }
-  await persistRoomPlayerJoined(pin, pKey, nick, cls);
+  await persistRoomPlayerJoined(cleanPin, pKey, nick, cls);
 
   document.getElementById("activeArenaSection")?.classList.remove("hidden");
   document.getElementById("btnLeaveActiveRoom")?.classList.remove("hidden");
   document.getElementById("arenaPlayerTitle").textContent = nick;
-  document.getElementById("arenaRoomSub").textContent = `(${cls}) • ${roomLabel} (${pin}) • Online sem conta`;
+  document.getElementById("arenaRoomSub").textContent = `(${cls}) • ${roomLabel} (${cleanPin}) • Online sem conta`;
 
   updateOnlineCounterUi();
   renderArenaBoard(true);
   startTwoMinMathLoop();
-  await fetchRecentEventsAndSubscribe(pin, skipJoinEvent ? null : pKey, skipJoinEvent ? null : nick, cls);
+  await fetchRecentEventsAndSubscribe(cleanPin, skipJoinEvent ? null : pKey, skipJoinEvent ? null : nick, cls);
 
   if (!restorePendingMathSessionIfAny() && me && !me.eliminatedPermanent && !me.removedFromRoom && me.eliminated) {
     openRecompositionChoiceModal();
@@ -2390,6 +2399,7 @@ function joinRoom24hByCustomPin() {
 }
 
 async function enterRoom24h(pin, label, storyIdx = 0) {
+  const cleanPin = String(pin || "").trim().toUpperCase();
   const nick = String(document.getElementById("playerNick24h")?.value || currentProfile?.full_name || "Aluno").trim();
   const cls = String(document.getElementById("playerClass24h")?.value || "Geral").trim() || "Geral";
   if (!nick) return toast("Digite seu nome para jogar.");
@@ -2397,7 +2407,7 @@ async function enterRoom24h(pin, label, storyIdx = 0) {
   let roomRow = null;
   let roomState = null;
   try {
-    roomRow = await fetchLatestRoomSnapshot(pin);
+    roomRow = await fetchLatestRoomSnapshot(cleanPin);
     if (roomRow) {
       if (roomRow.state?.isTeacherRoom || roomRow.owner_id) {
         return toast("Salas criadas por professores não aparecem nem entram como Sala 24h.");
@@ -2413,9 +2423,9 @@ async function enterRoom24h(pin, label, storyIdx = 0) {
 
   if (!roomState || roomState.closed) {
     const story = STORIES[storyIdx % STORIES.length];
-    const built = buildWordSearchMatrix(`24h_${pin}`, story.words);
+    const built = buildWordSearchMatrix(`24h_${cleanPin}`, story.words);
     roomState = {
-      pin,
+      pin: cleanPin,
       roomLabel: label,
       is24h: true,
       isTeacherRoom: false,
@@ -2431,20 +2441,20 @@ async function enterRoom24h(pin, label, storyIdx = 0) {
       claimedWords: {},
       players: {}
     };
-    roomRow = { pin, state: roomState };
+    roomRow = { pin: cleanPin, state: roomState };
     if (authSession) {
       await fetch(`${SUPABASE_URL}/rest/v1/salas`, {
         method: "POST",
         headers: { ...getHeaders(true), "Prefer": "resolution=merge-duplicates" },
-        body: JSON.stringify({ pin, state: roomState, updated_at: new Date().toISOString() })
+        body: JSON.stringify({ pin: cleanPin, state: roomState, updated_at: new Date().toISOString() })
       }).catch(() => {});
     }
   } else {
     roomRow.state = roomState;
   }
 
-  const targetSlug = slugifyRoomPath(pin, label);
-  await activatePlayerArena(pin, nick, cls, roomRow, false, targetSlug);
+  const targetSlug = slugifyRoomPath(cleanPin, label);
+  await activatePlayerArena(cleanPin, nick, cls, roomRow, false, targetSlug);
 }
 
 async function restoreMatchIfSavedAfterReload() {
@@ -2540,13 +2550,14 @@ function applyEventToLocalRoom(ev) {
 
   const dedupKey = ev.id
     ? `id_${ev.id}`
-    : `fallback_${ev.room_pin}_${ev.stage}_${ev.event_type}_${ev.player_key || ""}_${ev.word || ""}_${ev.target_player_key || ""}_${ev.bonus_points || ""}`;
+    : `fallback_${String(ev.room_pin || "").toUpperCase()}_${ev.stage}_${ev.event_type}_${ev.player_key || ""}_${ev.word || ""}_${ev.target_player_key || ""}_${ev.bonus_points || ""}`;
 
   if (seenEventIds.has(dedupKey)) return;
   seenEventIds.add(dedupKey);
 
-  if (ev.id && ev.id <= lastProcessedEventId) return;
-  if (ev.id) lastProcessedEventId = ev.id;
+  if (ev.id && ev.id > lastProcessedEventId) {
+    lastProcessedEventId = ev.id;
+  }
 
   if (!activeRoomState.players) activeRoomState.players = {};
   if (!activeRoomState.claimedWords) activeRoomState.claimedWords = {};
@@ -2558,13 +2569,14 @@ function applyEventToLocalRoom(ev) {
     const pl = ensurePlayerEntry(pk, ev.player_name, ev.player_class);
 
     if (ev.event_type === "CLAIM_WORD" && ev.word) {
-      if (!pl.eliminated && !pl.eliminatedPermanent && !pl.removedFromRoom && !activeRoomState.claimedWords[ev.word]) {
+      const cleanWord = String(ev.word).trim().toUpperCase();
+      if (!pl.eliminated && !pl.eliminatedPermanent && !pl.removedFromRoom && !activeRoomState.claimedWords[cleanWord]) {
         const pts = Number(ev.points || 100);
-        activeRoomState.claimedWords[ev.word] = { by: pl.name, points: pts };
+        activeRoomState.claimedWords[cleanWord] = { by: pl.name, points: pts };
         pl.score = Number(pl.score || 0) + pts;
         pl.stageScore = Number(pl.stageScore || 0) + pts;
         if (!Array.isArray(pl.words)) pl.words = [];
-        if (!pl.words.includes(ev.word)) pl.words.push(ev.word);
+        if (!pl.words.includes(cleanWord)) pl.words.push(cleanWord);
       }
     } else if (ev.event_type === "MATH_SOLVED") {
       if (!pl.eliminated && !pl.eliminatedPermanent && !pl.removedFromRoom) {
@@ -2932,14 +2944,47 @@ function scheduleArenaUiUpdate() {
     renderTeacherConsole();
     renderAdminRoomInspector();
     syncEliminationPenaltyUi();
-  }, 150);
+  }, 80);
+}
+
+async function pollRoomEventsIncremental(cleanPin) {
+  if (isOfflineBotMode || !cleanPin || !activeRoomState) return;
+  try {
+    const filterUrl = lastProcessedEventId > 0
+      ? `${SUPABASE_URL}/rest/v1/sala_eventos?room_pin=ilike.${encodeURIComponent(cleanPin)}&id=gt.${lastProcessedEventId}&order=id.asc&limit=200`
+      : `${SUPABASE_URL}/rest/v1/sala_eventos?room_pin=ilike.${encodeURIComponent(cleanPin)}&order=id.asc&limit=1000`;
+
+    const res = await fetch(filterUrl, {
+      cache: "no-store",
+      headers: { "apikey": SUPABASE_KEY }
+    });
+    if (!res.ok) return;
+    const rows = await res.json().catch(() => []);
+    if (!Array.isArray(rows) || !rows.length) return;
+
+    let appliedAny = false;
+    rows.forEach(ev => {
+      const prevMax = lastProcessedEventId;
+      applyEventToLocalRoom(ev);
+      if (lastProcessedEventId > prevMax || ev.event_type === "CLAIM_WORD") {
+        appliedAny = true;
+      }
+    });
+
+    if (appliedAny) {
+      scheduleArenaUiUpdate();
+    }
+  } catch (e) {}
 }
 
 async function fetchRecentEventsAndSubscribe(pin, pKey, nick, cls) {
   if (isOfflineBotMode) return;
+  const cleanPin = String(pin || "").trim().toUpperCase();
+  if (!cleanPin) return;
+
   try {
     const t0 = performance.now();
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/sala_eventos?room_pin=eq.${encodeURIComponent(pin)}&order=id.asc&limit=1000`, {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/sala_eventos?room_pin=ilike.${encodeURIComponent(cleanPin)}&order=id.asc&limit=1000`, {
       cache: "no-store",
       headers: { "apikey": SUPABASE_KEY }
     });
@@ -2949,15 +2994,15 @@ async function fetchRecentEventsAndSubscribe(pin, pKey, nick, cls) {
       if (Array.isArray(rows)) rows.forEach(applyEventToLocalRoom);
       updateSystemHealthIndicator(lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS ? "slow" : "online");
     } else {
-      recordSystemIssue("Eventos", `Erro ${res.status} ao carregar eventos da sala ${pin}`, "Não foi possível buscar o histórico de eventos da sala.", "error");
+      recordSystemIssue("Eventos", `Erro ${res.status} ao carregar eventos da sala ${cleanPin}`, "Não foi possível buscar o histórico de eventos da sala.", "error");
     }
   } catch (e) {
-    recordSystemIssue("Rede", `Falha ao buscar eventos da sala ${pin}`, e?.message || "Erro de rede", "error");
+    recordSystemIssue("Rede", `Falha ao buscar eventos da sala ${cleanPin}`, e?.message || "Erro de rede", "error");
   }
 
   if (pKey && nick) {
     await publishRoomEvent({
-      room_pin: pin,
+      room_pin: cleanPin,
       stage: activeRoomState?.stage || 1,
       event_type: "JOIN",
       player_key: pKey,
@@ -2982,18 +3027,19 @@ async function fetchRecentEventsAndSubscribe(pin, pKey, nick, cls) {
   if (window.supabase?.createClient) {
     sbClient = sbClient || window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
     eventStreamChannel = sbClient
-      .channel(`events-${pin}`)
-      .on("postgres_changes", { event: "INSERT", schema: "public", table: "sala_eventos", filter: `room_pin=eq.${pin}` }, (payload) => {
-        if (payload?.new) {
-          applyEventToLocalRoom(payload.new);
-          scheduleArenaUiUpdate();
-        }
+      .channel(`events-${cleanPin}`)
+      .on("postgres_changes", { event: "INSERT", schema: "public", table: "sala_eventos" }, (payload) => {
+        const ev = payload?.new;
+        if (!ev) return;
+        if (String(ev.room_pin || "").trim().toUpperCase() !== cleanPin) return;
+        applyEventToLocalRoom(ev);
+        scheduleArenaUiUpdate();
       })
       .subscribe();
 
     roomStateChannel = sbClient
-      .channel(`room-state-${pin}`)
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "salas", filter: `pin=eq.${pin}` }, (payload) => {
+      .channel(`room-state-${cleanPin}`)
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "salas", filter: `pin=eq.${cleanPin}` }, (payload) => {
         const nextRow = payload?.new;
         if (!nextRow) return;
         activeRoomMeta = nextRow;
@@ -3018,17 +3064,24 @@ async function fetchRecentEventsAndSubscribe(pin, pKey, nick, cls) {
       })
       .subscribe();
   }
+
+  if (liveSyncFallbackInterval) clearInterval(liveSyncFallbackInterval);
+  liveSyncFallbackInterval = setInterval(() => {
+    if (!activeRoomPin || activeRoomPin !== cleanPin || isOfflineBotMode) return;
+    pollRoomEventsIncremental(cleanPin);
+  }, 3000);
 }
 
 async function publishRoomEvent(payload) {
+  const cleanPin = String(payload.room_pin || activeRoomPin || "").trim().toUpperCase();
   const fullPayload = {
-    room_pin: payload.room_pin || activeRoomPin,
+    room_pin: cleanPin,
     stage: payload.stage ?? (activeRoomState?.stage || 1),
     event_type: payload.event_type,
     player_key: payload.player_key || "admin_system",
     player_name: payload.player_name || "Sistema/Admin",
     player_class: payload.player_class || "Geral",
-    word: payload.word ?? null,
+    word: payload.word ? String(payload.word).trim().toUpperCase() : null,
     target_player_key: payload.target_player_key ?? null,
     bonus_points: payload.bonus_points ?? 0,
     points: payload.points ?? 0
@@ -3665,6 +3718,10 @@ function leaveCurrentMatchToHub() {
   closeRecompositionChoiceModal();
   closeEliminatedPlayerModal();
   if (twoMinTimerInterval) clearInterval(twoMinTimerInterval);
+  if (liveSyncFallbackInterval) {
+    clearInterval(liveSyncFallbackInterval);
+    liveSyncFallbackInterval = null;
+  }
   if (offlineBotInterval) {
     clearInterval(offlineBotInterval);
     offlineBotInterval = null;
@@ -4731,9 +4788,10 @@ async function refreshControlPanel() {
       const playersByPin = new Map();
       evRows.forEach(ev => {
         if (!ev.room_pin) return;
-        if (!playersByPin.has(ev.room_pin)) playersByPin.set(ev.room_pin, new Set());
+        const upperPin = String(ev.room_pin).trim().toUpperCase();
+        if (!playersByPin.has(upperPin)) playersByPin.set(upperPin, new Set());
         if (ev.player_key && !String(ev.player_key).startsWith("admin_")) {
-          playersByPin.get(ev.room_pin).add(ev.player_key);
+          playersByPin.get(upperPin).add(ev.player_key);
         }
       });
       playersByPin.forEach((setKeys, pin) => {
@@ -4944,13 +5002,13 @@ window.addEventListener("popstate", async () => {
   try {
     if (routeStack.length > 1) {
       routeStack.pop();
-      const target = routeStack[routeStack.length - 1] || "/";
+      const target = routeStack[routeStack.length - 1] || "/login";
       pushBackSentinel(target);
-      await navigateToRoute(target, true);
+      await navigateToRoute(target, true, false);
     } else {
-      const fallback = normalizePath(window.location.pathname || "/");
+      const fallback = normalizePath(window.location.pathname || "/login");
       pushBackSentinel(fallback);
-      await navigateToRoute(fallback, true);
+      await navigateToRoute(fallback, true, false);
     }
   } finally {
     handlingPopState = false;
@@ -4971,9 +5029,9 @@ async function initPortal() {
   const postAuthRoute = normalizePath(initialRoute);
   if (parseAdminSubRoute(postAuthRoute) && !canAccessControlPanel()) {
     toast("Acesso restrito a administradores e moderadores autorizados.");
-    await navigateToRoute("/", true);
+    await navigateToRoute("/", true, false);
   } else {
-    await navigateToRoute(postAuthRoute, true);
+    await navigateToRoute(postAuthRoute, true, false);
   }
 
   prefillInviteLinkFromQueryOrPath();
