@@ -265,6 +265,30 @@ let recompState = {
   mathErrors: 0
 };
 
+let authRefreshPromise = null;
+let authRefreshInterval = null;
+
+function decodeJwtExpSec(token) {
+  try {
+    const parts = String(token || "").split(".");
+    if (parts.length < 2) return 0;
+    const base64Url = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padLen = (4 - (base64Url.length % 4)) % 4;
+    const jsonStr = atob(base64Url + "=".repeat(padLen));
+    const payload = JSON.parse(jsonStr);
+    return Number(payload?.exp || 0);
+  } catch (e) {
+    return 0;
+  }
+}
+
+function isJwtExpired(token, leewaySec = 30) {
+  if (!token) return true;
+  const expSec = decodeJwtExpSec(token);
+  if (!expSec) return false;
+  return expSec <= (Math.floor(Date.now() / 1000) + Number(leewaySec || 0));
+}
+
 function escapeHtml(value) {
   return String(value ?? "")
     .replace(/&/g, "&amp;")
@@ -305,9 +329,14 @@ function syncSupabaseClientAuth() {
   const client = getSupabaseClient();
   if (!client) return;
   try {
-    const token = authSession?.access_token || SUPABASE_KEY;
+    const userToken = authSession?.access_token || "";
+    const hasValidUserToken = !!(userToken && !isJwtExpired(userToken, 10));
+    if (userToken && !hasValidUserToken && authSession?.refresh_token && navigator.onLine !== false) {
+      ensureFreshAuthSession(true).catch(() => {});
+    }
+    const token = hasValidUserToken ? userToken : SUPABASE_KEY;
     if (client.realtime?.setAuth) {
-      client.realtime.setAuth(token);
+      Promise.resolve(client.realtime.setAuth(token)).catch(() => {});
     }
   } catch (e) {}
 }
@@ -3016,7 +3045,14 @@ async function runFullSiteAuditBot() {
   }
 
   try {
-    const roomsRes = await fetch(`${SUPABASE_URL}/rest/v1/salas?select=pin,owner_id,state,closed,deleted_at,admin_locked,admin_deleted&limit=50`, { cache: "no-store", headers: getHeaders(false) });
+    if (authSession?.access_token) {
+      await ensureFreshAuthSession(false).catch(() => null);
+    }
+    let roomsRes = await fetch(`${SUPABASE_URL}/rest/v1/salas?select=pin,owner_id,state,closed,deleted_at,admin_locked,admin_deleted&limit=50`, { cache: "no-store", headers: getHeaders(false) });
+    if (roomsRes.status === 401 && authSession?.refresh_token) {
+      await ensureFreshAuthSession(true).catch(() => null);
+      roomsRes = await fetch(`${SUPABASE_URL}/rest/v1/salas?select=pin,owner_id,state,closed,deleted_at,admin_locked,admin_deleted&limit=50`, { cache: "no-store", headers: getHeaders(false) });
+    }
     if (!roomsRes.ok) {
       const errTxt = await roomsRes.text().catch(() => "");
       addUniqueFinding(findings, { severity: "FALHA", area: "Tabela Salas", title: `Erro ${roomsRes.status} ao consultar salas`, explanation: errTxt || "Falha ao ler salas." });
@@ -3159,7 +3195,9 @@ function clearDiagnosticsHistory() {
 
 window.addEventListener("error", (event) => recordSystemIssue("Erro", event?.message || "Erro inesperado", `${event?.filename || ""}:${event?.lineno || ""}`, "error"));
 window.addEventListener("unhandledrejection", (event) => recordSystemIssue("Erro", event?.reason?.message || String(event?.reason || "Falha de operação"), "", "error"));
-window.addEventListener("online", () => runSystemHealthCheck(false));
+window.addEventListener("online", () => {
+  ensureFreshAuthSession(false).catch(() => {}).finally(() => runSystemHealthCheck(false));
+});
 window.addEventListener("offline", () => updateSystemHealthIndicator("error", "Sem conexão com a internet."));
 
 function syncPseudoFullscreenExitButton() {
@@ -3459,7 +3497,14 @@ async function startOfflineBotSoloMatch() {
 
 function getHeaders(json = false) {
   const h = { "apikey": SUPABASE_KEY };
-  if (authSession?.access_token) h["Authorization"] = `Bearer ${authSession.access_token}`;
+  const token = authSession?.access_token || "";
+  if (token) {
+    if (!isJwtExpired(token, 5)) {
+      h["Authorization"] = `Bearer ${token}`;
+    } else if (authSession?.refresh_token && navigator.onLine !== false) {
+      ensureFreshAuthSession(true).catch(() => {});
+    }
+  }
   if (json) h["Content-Type"] = "application/json";
   return h;
 }
@@ -3783,34 +3828,90 @@ function closePodiumClassificationModal() {
 
 function updateNavVisibility() { syncMenuRoleVisibility(); }
 
-async function refreshAccessTokenIfNeeded(sessionObj) {
+async function refreshAccessTokenIfNeeded(sessionObj, force = false) {
   if (!sessionObj?.access_token) return null;
   if (navigator.onLine === false) return sessionObj;
   const nowSec = Math.floor(Date.now() / 1000);
-  const expSec = Number(sessionObj.expires_at || 0);
-  if (!expSec || (expSec - nowSec) > 120) return sessionObj;
-  if (!sessionObj.refresh_token) return sessionObj;
-  try {
-    const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
-      method: "POST",
-      headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" },
-      body: JSON.stringify({ refresh_token: sessionObj.refresh_token })
-    });
-    if (!res.ok) return sessionObj;
-    const fresh = await res.json().catch(() => null);
-    if (fresh?.access_token) {
-      const updated = {
-        ...sessionObj,
-        access_token: fresh.access_token,
-        refresh_token: fresh.refresh_token || sessionObj.refresh_token,
-        expires_at: fresh.expires_at || sessionObj.expires_at || 0,
-        user: fresh.user || sessionObj.user
-      };
-      localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(updated));
-      return updated;
+  const expSec = Number(sessionObj.expires_at || 0) || decodeJwtExpSec(sessionObj.access_token);
+  if (!force && expSec && (expSec - nowSec) > 180) return sessionObj;
+  if (!sessionObj.refresh_token) {
+    if (expSec > 0 && expSec <= nowSec) return null;
+    return sessionObj;
+  }
+  if (authRefreshPromise) return authRefreshPromise;
+  authRefreshPromise = (async () => {
+    let res = null;
+    try {
+      res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`, {
+        method: "POST",
+        headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh_token: sessionObj.refresh_token })
+      });
+      if (!res.ok) {
+        if (expSec > 0 && expSec <= nowSec && (res.status === 400 || res.status === 401)) {
+          return null;
+        }
+        return sessionObj;
+      }
+      const fresh = await res.json().catch(() => null);
+      if (fresh?.access_token) {
+        const nextExp = Number(fresh.expires_at || 0) || decodeJwtExpSec(fresh.access_token) || 0;
+        const updated = {
+          ...sessionObj,
+          access_token: fresh.access_token,
+          refresh_token: fresh.refresh_token || sessionObj.refresh_token,
+          expires_at: nextExp,
+          user: fresh.user || sessionObj.user
+        };
+        try { localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(updated)); } catch (e) {}
+        return updated;
+      }
+    } catch (e) {
+      if (expSec > 0 && expSec <= nowSec && res && (res.status === 400 || res.status === 401)) {
+        return null;
+      }
     }
-  } catch (e) {}
-  return sessionObj;
+    return sessionObj;
+  })().finally(() => {
+    authRefreshPromise = null;
+  });
+  return authRefreshPromise;
+}
+
+async function ensureFreshAuthSession(force = false) {
+  if (!authSession?.access_token) return null;
+  const next = await refreshAccessTokenIfNeeded(authSession, force);
+  if (!next?.access_token) {
+    authSession = null;
+    currentProfile = null;
+    try { localStorage.removeItem(AUTH_STORAGE_KEY); } catch (e) {}
+    syncSupabaseClientAuth();
+    syncMenuRoleVisibility();
+    return null;
+  }
+  authSession = next;
+  syncSupabaseClientAuth();
+  return authSession;
+}
+
+function startAuthTokenRefreshLoop() {
+  if (authRefreshInterval) {
+    clearInterval(authRefreshInterval);
+    authRefreshInterval = null;
+  }
+  authRefreshInterval = setInterval(() => {
+    if (authSession?.access_token && navigator.onLine !== false) {
+      ensureFreshAuthSession(false).catch(() => {});
+    }
+  }, 180000);
+  if (!window.__csiAuthVisibilityHooked) {
+    window.__csiAuthVisibilityHooked = true;
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && authSession?.access_token && navigator.onLine !== false) {
+        ensureFreshAuthSession(false).catch(() => {});
+      }
+    });
+  }
 }
 
 async function loadSessionAndProfile() {
@@ -3911,6 +4012,7 @@ async function loadPlatformState() {
 
 function logoutAccountSession() {
   stopTeacherPortalHeartbeat();
+  authRefreshPromise = null;
   if (authSession?.access_token) {
     fetch(`${SUPABASE_URL}/auth/v1/logout`, {
       method: "POST",
@@ -4006,12 +4108,20 @@ function getSharedRoomMathCycleInfo(nowMs = Date.now()) {
 
 async function callSupabaseRpc(fnName, argsObj) {
   if (isOfflineBotMode) return null;
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${encodeURIComponent(fnName)}`, {
+  if (authSession?.access_token) {
+    await ensureFreshAuthSession(false).catch(() => null);
+  }
+  const invokeRpc = () => fetch(`${SUPABASE_URL}/rest/v1/rpc/${encodeURIComponent(fnName)}`, {
     method: "POST",
     cache: "no-store",
     headers: getHeaders(true),
     body: JSON.stringify(argsObj || {})
   }).catch(() => null);
+  let res = await invokeRpc();
+  if (res && res.status === 401 && authSession?.refresh_token) {
+    await ensureFreshAuthSession(true).catch(() => null);
+    res = await invokeRpc();
+  }
   if (!res || !res.ok) return null;
   return await res.json().catch(() => null);
 }
@@ -5347,6 +5457,8 @@ async function loginFromTeacherRoute() {
 async function loadTeacherOwnRooms() {
   const tbody = document.getElementById("teacherOwnRoomsBody"), promptBanner = document.getElementById("teacherCreateClassPrompt");
   if (!tbody || !authSession?.user?.id) return;
+  await ensureFreshAuthSession(false).catch(() => null);
+  if (!authSession?.user?.id) return;
   const myId = authSession.user.id, myEmail = String(currentProfile?.email || authSession.user?.email || "").trim().toLowerCase(), master = isAdminUser();
   try {
     const res = await fetch(`${SUPABASE_URL}/rest/v1/salas?select=pin,owner_id,school_cie,state,closed,deleted_at,admin_locked,admin_deleted&limit=200`, { cache: "no-store", headers: getHeaders(false) });
@@ -6175,6 +6287,8 @@ async function saveEditedMemberProfile() {
 
 async function refreshControlPanel() {
   if (!canAccessControlPanel()) return;
+  await ensureFreshAuthSession(false).catch(() => null);
+  if (!canAccessControlPanel()) return;
   await runSystemHealthCheck(false);
   renderDiagnosticsBox(); updateOnlineCounterUi(); syncMenuRoleVisibility();
 
@@ -6499,6 +6613,7 @@ async function initPortal() {
   syncFullscreenButtonLabel();
   attachArenaPointerSelection();
   await loadSessionAndProfile();
+  startAuthTokenRefreshLoop();
   syncMenuRoleVisibility();
   await loadPlatformState();
 
