@@ -29,7 +29,7 @@
     }
 
     body:not(.login-gate-active) .container {
-      padding-top: 74px !important;
+      padding-top: 72px !important;
       margin-top: 0 !important;
     }
 
@@ -67,39 +67,41 @@
       min-height: 58px;
       background: #030718;
       border-bottom: 1px solid rgba(148, 163, 184, 0.16);
-      padding: 10px 20px;
+      padding: 8px 16px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 14px;
+      flex-wrap: nowrap;
+      gap: 10px;
       z-index: 100;
     }
 
     .brand {
       font-weight: 900;
-      font-size: 1rem;
-      letter-spacing: 0.4px;
+      font-size: 0.96rem;
+      letter-spacing: 0.3px;
       color: #f8fafc;
       white-space: nowrap;
       display: flex;
       align-items: center;
-      gap: 8px;
+      gap: 6px;
+      flex-shrink: 0;
     }
 
     .mobile-menu-toggle {
       display: none;
-      min-width: 44px;
-      min-height: 42px;
+      min-width: 42px;
+      min-height: 40px;
       border-radius: 8px;
       border: 1px solid rgba(255, 255, 255, 0.28);
       background: rgba(15, 36, 76, 0.75);
       color: #ffffff;
-      font-size: 1.35rem;
+      font-size: 1.3rem;
       font-weight: 900;
       cursor: pointer;
       align-items: center;
       justify-content: center;
-      padding: 0 10px;
+      padding: 0 8px;
       touch-action: manipulation;
     }
 
@@ -107,15 +109,17 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 20px;
-      flex-wrap: wrap;
+      gap: 14px;
+      flex-wrap: nowrap;
       flex: 1 1 auto;
+      min-width: 0;
     }
 
     .nav-group-item {
       position: relative;
-      display: flex;
+      display: inline-flex;
       flex-direction: column;
+      flex-shrink: 0;
     }
 
     .nav-pill-btn {
@@ -125,16 +129,17 @@
       border-radius: 0;
       padding: 6px 2px;
       color: #ffffff;
-      font-size: 0.82rem;
+      font-size: 0.78rem;
       font-weight: 800;
-      letter-spacing: 0.8px;
+      letter-spacing: 0.6px;
       text-transform: uppercase;
       cursor: pointer;
+      white-space: nowrap;
       transition: color 0.15s ease, border-color 0.15s ease;
       display: inline-flex;
       align-items: center;
       justify-content: space-between;
-      gap: 6px;
+      gap: 4px;
     }
 
     .nav-pill-btn:hover {
@@ -153,6 +158,14 @@
     .nav-pill-btn.admin-pill.active {
       color: #facc15;
       border-bottom-color: #facc15;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+      white-space: nowrap;
     }
 
     .mobile-submenu-list {
@@ -237,12 +250,12 @@
     .single-status-pill {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      padding: 5px 11px;
+      gap: 5px;
+      padding: 5px 10px;
       border-radius: 999px;
-      font-size: 0.78rem;
+      font-size: 0.75rem;
       font-weight: 900;
-      letter-spacing: 0.4px;
+      letter-spacing: 0.3px;
       border: 1px solid rgba(16, 185, 129, 0.45);
       background: rgba(16, 185, 129, 0.14);
       color: #6ee7b7;
@@ -284,10 +297,10 @@
     .online-counter-pill {
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      padding: 5px 11px;
+      gap: 5px;
+      padding: 5px 10px;
       border-radius: 999px;
-      font-size: 0.76rem;
+      font-size: 0.74rem;
       font-weight: 900;
       border: 1px solid rgba(56, 189, 248, 0.45);
       background: rgba(14, 165, 233, 0.14);
@@ -1989,6 +2002,6 @@
     window.addEventListener("storage", updateDrawerUser);
   })();
 </script>
-<script src="/app.js?v=45"></script>
+<script src="/app.js?v=46"></script>
 </body>
 </html>
