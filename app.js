@@ -1631,6 +1631,8 @@ function runHtmlJsBindingAudit() {
     let match;
     fnRegex.lastIndex = 0;
     while ((match = fnRegex.exec(onclickCode)) !== null) {
+      const charBefore = match.index > 0 ? onclickCode[match.index - 1] : "";
+      if (charBefore === ".") continue;
       const fnName = match[1];
       if (["event", "this", "if", "return"].includes(fnName)) continue;
       if (typeof window[fnName] !== "function") {
