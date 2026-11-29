@@ -1373,6 +1373,17 @@
       background: rgba(7, 20, 46, 0.75);
       border: 1px solid rgba(148, 163, 184, 0.22);
     }
+
+    .inline-link-btn {
+      background: transparent;
+      border: none;
+      color: var(--accent);
+      font-weight: 800;
+      font-size: 0.85rem;
+      cursor: pointer;
+      padding: 4px 0;
+      text-decoration: underline;
+    }
   </style>
 </head>
 <body>
@@ -1471,6 +1482,9 @@
       <div class="form-group">
         <label>Senha</label>
         <input type="password" id="entrarSenhaInput" placeholder="Sua senha">
+      </div>
+      <div style="display:flex; justify-content:flex-end; margin-bottom:10px;">
+        <button type="button" class="inline-link-btn" id="btnForgotPasswordOpen" onclick="openForgotPasswordModal()">Esqueci minha senha</button>
       </div>
       <button type="button" class="btn-primary" style="width:100%;" onclick="submitEntrarPage()">ENTRAR</button>
 
@@ -2219,6 +2233,49 @@
 
 </div>
 
+<div id="forgotPasswordModal" class="modal-backdrop hidden">
+  <div class="modal-card">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:8px;">
+      <span style="color:var(--gold); font-size:0.78rem; font-weight:900; letter-spacing:0.6px;">🔑 RECUPERAR SENHA</span>
+      <button type="button" class="btn-ghost btn-xs" onclick="closeForgotPasswordModal()">✕ Fechar</button>
+    </div>
+    <h2 style="margin:0 0 6px 0; font-size:1.25rem; font-weight:900;">Redefinir senha</h2>
+    <p style="margin:0 0 14px 0; font-size:0.86rem; color:#cbd5e1; line-height:1.45;">
+      Informe seu e-mail e clique em <strong>Enviar código</strong>. Você receberá um código/link no e-mail para validar e definir sua nova senha.
+    </p>
+
+    <div class="form-group">
+      <label>E-mail cadastrado</label>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <input type="email" id="resetEmailField" placeholder="seuemail@exemplo.com" style="flex:1; min-width:190px;">
+        <button type="button" class="btn-gold btn-sm" id="btnSendResetCode" onclick="sendRecoveryCodeToEmail()">Enviar código</button>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label>Código recebido por e-mail (opcional se clicou no link)</label>
+      <div style="display:flex; gap:8px; flex-wrap:wrap;">
+        <input type="text" id="resetOtpCodeField" placeholder="Ex: 123456" style="flex:1; min-width:150px; letter-spacing:2px; font-weight:800;">
+        <button type="button" class="btn-primary btn-sm" id="btnVerifyResetCode" onclick="verifyRecoveryOtpCode()">Validar código</button>
+      </div>
+    </div>
+
+    <div id="resetNewPasswordBox" class="hidden" style="margin-top:12px; padding-top:12px; border-top:1px solid rgba(148,163,184,0.22);">
+      <div class="form-group">
+        <label>Nova senha (mínimo 6 caracteres)</label>
+        <input type="password" id="resetNewPasswordInput" placeholder="Digite a nova senha">
+      </div>
+      <div class="form-group">
+        <label>Confirmar nova senha</label>
+        <input type="password" id="resetConfirmPasswordInput" placeholder="Repita a nova senha">
+      </div>
+      <button type="button" class="btn-success" style="width:100%;" id="btnConfirmNewPassword" onclick="confirmNewPasswordReset()">Salvar nova senha</button>
+    </div>
+
+    <div id="resetFlowStatusMsg" style="margin-top:10px; font-size:0.83rem; color:#7dd3fc;"></div>
+  </div>
+</div>
+
 <div id="recompositionChoiceModal" class="modal-backdrop hidden">
   <div class="recomp-choice-card">
     <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
@@ -2373,6 +2430,6 @@
     };
   }
 </script>
-<script src="/app.js?v=56"></script>
+<script src="/app.js?v=57"></script>
 </body>
 </html>
