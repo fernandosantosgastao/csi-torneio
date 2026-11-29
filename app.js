@@ -18,7 +18,7 @@ const STAGE_MATH_COUNT = 3;
 const RECOMP_MATH_COUNT = 3;
 const MAX_MATH_ATTEMPTS_PER_QUESTION = 3;
 const AUTO_RECOMP_DEFAULT_COUNT = 2;
-const PENALTY_DEFAULT_MS = 60000;
+const PENALTY_DEFAULT_MS = 120000;
 const RESTORE_WINDOW_DAYS = 30;
 const RESTORE_WINDOW_MS = RESTORE_WINDOW_DAYS * 24 * 60 * 60 * 1000;
 const SLOW_LATENCY_THRESHOLD_MS = 1400;
@@ -177,6 +177,85 @@ const closedRoomsReportList = [];
 let lastMeasuredLatencyMs = 0;
 let lastHealthLevel = "online";
 let lastHealthSummary = "Sistema operacional e conectado.";
+
+/* ============================================================================
+   TELAS DE ESPERA, RECOMPOSIÇÃO (2 MIN OU 3 CONTAS) E ELIMINAÇÃO
+   ============================================================================ */
+function renderWaitingParticipantsList() {
+  const titleEl = document.getElementById("arenaWaitingParticipantsTitle");
+  const listEl = document.getElementById("arenaWaitingParticipantsList");
+  if (!listEl) return;
+
+  const myKey = activePlayerNick ? makePlayerKey(activePlayerNick, activePlayerClass) : "";
+  const players = Object.values(activeRoomState?.players || {}).filter(p => !p.removedFromRoom);
+
+  if (myKey && !players.some(p => p.key === myKey) && activePlayerNick) {
+    players.unshift({ key: myKey, name: activePlayerNick, cls: activePlayerClass || "Geral" });
+  }
+
+  if (titleEl) titleEl.textContent = `PARTICIPANTES NA SALA (${players.length}):`;
+  listEl.innerHTML = players.length
+    ? players.map(p => {
+        const isMe = p.key === myKey;
+        return `<span class="waiting-chip ${isMe ? "me-chip" : ""}">${isMe ? "★ " : "• "}${p.name}</span>`;
+      }).join("")
+    : `<span class="waiting-chip me-chip">★ ${activePlayerNick || "Você"}</span>`;
+}
+
+function openRecompositionChoiceModal() {
+  const me = getCurrentPlayerRecord();
+  if (!me || me.eliminatedPermanent || me.removedFromRoom) return;
+
+  if (!me.penaltyUntilMs || me.penaltyUntilMs <= Date.now()) {
+    me.penaltyUntilMs = Date.now() + PENALTY_DEFAULT_MS;
+  }
+  me.eliminated = true;
+
+  const leftMs = Math.max(0, Number(me.penaltyUntilMs || 0) - Date.now());
+  const sec = Math.ceil(leftMs / 1000);
+  const mm = String(Math.floor(sec / 60)).padStart(2, "0");
+  const ss = String(sec % 60).padStart(2, "0");
+
+  const badgeClock = document.getElementById("recompChoiceBadgeClock");
+  const bigClock = document.getElementById("recompChoiceCountdownNum");
+  if (badgeClock) badgeClock.textContent = `ESPERA: ${mm}:${ss}`;
+  if (bigClock) bigClock.textContent = `${mm}:${ss}`;
+
+  document.getElementById("recompositionChoiceModal")?.classList.remove("hidden");
+}
+
+function closeRecompositionChoiceModal() {
+  document.getElementById("recompositionChoiceModal")?.classList.add("hidden");
+}
+
+function chooseRecompWaitTwoMinutes() {
+  const me = getCurrentPlayerRecord();
+  if (me) {
+    me.eliminated = true;
+    me.penaltyUntilMs = Date.now() + PENALTY_DEFAULT_MS;
+  }
+  openRecompositionChoiceModal();
+  toast("⏳ Você escolheu esperar 2 minutos. O cronômetro está correndo!");
+}
+
+function chooseRecompSolveThreeMath() {
+  closeRecompositionChoiceModal();
+  triggerRecompositionQueue("Recomposição: resolva 3 questões de matemática para voltar ao jogo (errar 3 vezes elimina você).");
+}
+
+function openEliminatedPlayerModal(customSub = "") {
+  const me = getCurrentPlayerRecord();
+  const pts = Number(me?.score || 0);
+  const subEl = document.getElementById("eliminatedModalSubtitle");
+  const ptsEl = document.getElementById("eliminatedModalScore");
+  if (subEl) subEl.textContent = customSub || "Você foi eliminado da partida.";
+  if (ptsEl) ptsEl.textContent = `${pts} pts`;
+  document.getElementById("eliminatedPlayerModal")?.classList.remove("hidden");
+}
+
+function closeEliminatedPlayerModal() {
+  document.getElementById("eliminatedPlayerModal")?.classList.add("hidden");
+}
 
 function addUniqueFinding(targetList, finding) {
   const exists = targetList.some(
@@ -618,7 +697,7 @@ async function runFullSiteAuditBot() {
     "routeLoginGate", "routeHome", "routeSalasOnline", "routeCreateClass",
     "routeControlPanel", "activeArenaSection", "arenaWsGrid", "grammarQuizModal",
     "twoMinMathModal", "beautifulPopupModal", "onlineBreakdownModal", "matchFocusModeOverlay",
-    "btnEnterFocusMode"
+    "btnEnterFocusMode", "recompositionChoiceModal", "eliminatedPlayerModal"
   ];
   const missingDom = requiredDomIds.filter(id => !document.getElementById(id));
   if (missingDom.length) {
@@ -1032,8 +1111,8 @@ function closeMatchFocusMode() {
 }
 
 /* ============================================================================
-   MOTOR DO JOGO: 1 QUESTÃO NO CRONÔMETRO, 3 QUESTÕES NAS 16 PALAVRAS E
-   REPESCAGEM / ELIMINAÇÃO ATÉ 4 ALUNOS E PÓDIO FINAL COM OS ÚLTIMOS 3
+   MOTOR DO JOGO: 1 QUESTÃO NO CRONÔMETRO, 3 QUESTÕES NAS 16 PALAVRAS,
+   REPESCAGEM (2 MIN OU 3 CONTAS) E ELIMINAÇÃO
    ============================================================================ */
 let mathSessionState = {
   active: false,
@@ -1461,6 +1540,7 @@ function isCurrentPlayerEliminated() {
   if (me.penaltyUntilMs && Date.now() >= me.penaltyUntilMs) {
     me.eliminated = false;
     me.penaltyUntilMs = 0;
+    closeRecompositionChoiceModal();
     return false;
   }
   return true;
@@ -1468,6 +1548,8 @@ function isCurrentPlayerEliminated() {
 
 function kickStudentToCodeLobby(reasonMsg = "A sala está encerrada no momento.") {
   closeMatchFocusMode();
+  closeRecompositionChoiceModal();
+  closeEliminatedPlayerModal();
   if (twoMinTimerInterval) clearInterval(twoMinTimerInterval);
   if (offlineBotInterval) {
     clearInterval(offlineBotInterval);
@@ -1506,13 +1588,13 @@ function syncEliminationPenaltyUi() {
   const waitingCard = document.getElementById("arenaWaitingStartCard");
   const clockEl = document.getElementById("arenaElimClock");
   const descEl = document.getElementById("arenaElimPenaltyDesc");
-  const recompBtn = document.getElementById("btnStartRecomposition");
 
   const notStartedYet = !!(activeRoomState && !isOfflineBotMode && activeRoomState.started === false && !activeRoomState.ended);
   if (notStartedYet) {
     waitingCard?.classList.remove("hidden");
     playable?.classList.add("hidden");
     banner?.classList.add("hidden");
+    renderWaitingParticipantsList();
     return;
   } else {
     waitingCard?.classList.add("hidden");
@@ -1527,13 +1609,13 @@ function syncEliminationPenaltyUi() {
   }
 
   if (me.eliminatedPermanent) {
+    closeRecompositionChoiceModal();
     banner?.classList.remove("hidden");
     playable?.classList.add("arena-locked-overlay");
     if (clockEl) clockEl.textContent = "ELIMINADO";
     if (descEl) {
-      descEl.textContent = "Você falhou na recomposição de 3 exercícios e foi eliminado definitivamente desta partida.";
+      descEl.textContent = "Você foi eliminado da partida. Acompanhe até o professor iniciar um novo torneio.";
     }
-    recompBtn?.classList.add("hidden");
     return;
   }
 
@@ -1547,13 +1629,16 @@ function syncEliminationPenaltyUi() {
     const ss = String(sec % 60).padStart(2, "0");
     if (clockEl) clockEl.textContent = `${mm}:${ss}`;
     if (descEl) {
-      descEl.textContent = `Você entrou em recomposição/recuperação. Resolva 3 exercícios de matemática para voltar ao jogo (tempo restante: ${mm}:${ss}). Se errar, será eliminado definitivamente.`;
+      descEl.textContent = `Recomposição ativa: espere 2 minutos (${mm}:${ss}) ou resolva 3 questões de matemática para voltar.`;
     }
-    recompBtn?.classList.remove("hidden");
+    const badgeClock = document.getElementById("recompChoiceBadgeClock");
+    const bigClock = document.getElementById("recompChoiceCountdownNum");
+    if (badgeClock) badgeClock.textContent = `ESPERA: ${mm}:${ss}`;
+    if (bigClock) bigClock.textContent = `${mm}:${ss}`;
   } else {
     banner?.classList.add("hidden");
     playable?.classList.remove("arena-locked-overlay");
-    recompBtn?.classList.add("hidden");
+    closeRecompositionChoiceModal();
   }
 }
 
@@ -2119,7 +2204,7 @@ async function activatePlayerArena(pin, nick, cls, roomRow, skipJoinEvent = fals
   await fetchRecentEventsAndSubscribe(pin, skipJoinEvent ? null : pKey, skipJoinEvent ? null : nick, cls);
 
   if (!restorePendingMathSessionIfAny() && me && !me.eliminatedPermanent && !me.removedFromRoom && me.eliminated) {
-    triggerRecompositionQueue("Recomposição pendente: resolva 3 exercícios de matemática para voltar ao jogo.");
+    openRecompositionChoiceModal();
   }
 }
 
@@ -2464,10 +2549,16 @@ function applyEventToLocalRoom(ev) {
       pl.score = Number(pl.score || 0) + pts;
       pl.stageScore = Number(pl.stageScore || 0) + pts;
       pl.mathSolved = Number(pl.mathSolved || 0) + Number(ev.bonus_points || RECOMP_MATH_COUNT);
+      if (myKey && pk === myKey) {
+        closeRecompositionChoiceModal();
+      }
     } else if (ev.event_type === "RECOMP_FAILED_ELIMINATED") {
       pl.eliminated = true;
       pl.eliminatedPermanent = true;
       pl.penaltyUntilMs = 0;
+      if (myKey && pk === myKey && isStudentInActiveArena()) {
+        openEliminatedPlayerModal("Você errou 3 vezes nas contas da recomposição e foi eliminado da partida.");
+      }
     }
   }
 
@@ -2491,6 +2582,8 @@ function applyEventToLocalRoom(ev) {
         mathSessionState.task = null;
         clearPendingMathSession();
         document.getElementById("twoMinMathModal")?.classList.add("hidden");
+        closeRecompositionChoiceModal();
+        closeEliminatedPlayerModal();
         toast("🎉 Você foi recolocado na partida pelo professor!");
       }
     }
@@ -2502,7 +2595,7 @@ function applyEventToLocalRoom(ev) {
       activeRoomState.players[targetKey].eliminatedPermanent = false;
       activeRoomState.players[targetKey].penaltyUntilMs = Date.now() + penaltyMs;
       if (myKey && targetKey === myKey && isStudentInActiveArena()) {
-        triggerRecompositionQueue("Você foi enviado para recomposição. Resolva 3 exercícios de matemática para voltar ao jogo!");
+        openRecompositionChoiceModal();
       }
     }
   } else if (ev.event_type === "ADMIN_REMOVE_PLAYER") {
@@ -2562,7 +2655,7 @@ function applyEventToLocalRoom(ev) {
     }
 
     if (myKey && recompKeys.includes(myKey) && isStudentInActiveArena()) {
-      triggerRecompositionQueue(`Fase encerrada! Você entrou na recomposição: resolva 3 exercícios para voltar na Fase ${nextStage}.`);
+      openRecompositionChoiceModal();
     }
   } else if (ev.event_type === "ADMIN_END_MATCH") {
     activeRoomState.started = false;
@@ -2580,6 +2673,8 @@ function applyEventToLocalRoom(ev) {
     activeRoomState.closed = false;
     activeRoomState.stage = 1;
     activeRoomState.claimedWords = {};
+    closeRecompositionChoiceModal();
+    closeEliminatedPlayerModal();
     if (typeof activeRoomState.mathCycleStartMs !== "number" || activeRoomState.mathCycleStartMs <= 0) {
       activeRoomState.mathCycleStartMs = Date.now();
     }
@@ -2652,7 +2747,6 @@ async function advanceStageWithRecomposition(reasonLabel = "16 palavras concluí
     const rankedAll = getRankSortedPlayersForStage().filter(p => !p.eliminatedPermanent);
     const currentActiveCount = rankedAll.filter(p => !p.eliminated).length;
 
-    // Se já restam 4 ou menos alunos na sala, encerra a partida classificando os últimos 3
     if (currentActiveCount <= 4 && currentActiveCount > 0) {
       const topThree = rankedAll.slice(-3);
       Object.assign(activeRoomState, {
@@ -2686,7 +2780,6 @@ async function advanceStageWithRecomposition(reasonLabel = "16 palavras concluí
       return;
     }
 
-    // Reduz alunos eliminando os de menor pontuação e enviando os seguintes para repescagem até restar no máximo 4 ativos
     const targetActiveAfterElim = Math.max(4, currentActiveCount - recompCount);
     const toRemoveFromElim = Math.max(0, currentActiveCount - targetActiveAfterElim);
     const orderedAsc = [...rankedAll.filter(p => !p.eliminated)].reverse();
@@ -2756,9 +2849,9 @@ async function advanceStageWithRecomposition(reasonLabel = "16 palavras concluí
         me.eliminatedPermanent = true;
       }
       syncEliminationPenaltyUi();
-      toast("⛔ Você foi eliminado na troca de fase.");
+      openEliminatedPlayerModal("Você foi eliminado na troca de fase.");
     } else if (myKey && recompKeys.includes(myKey) && isStudentInActiveArena()) {
-      triggerRecompositionQueue(`Fase encerrada! Você entrou na repescagem: resolva 3 exercícios para voltar na Fase ${nextStage}.`);
+      openRecompositionChoiceModal();
     }
 
     renderArenaBoard(true);
@@ -2776,7 +2869,6 @@ async function advanceStageWithRecomposition(reasonLabel = "16 palavras concluí
   }
 }
 
-// Abre 3 questões de matemática para todos os jogadores quando as 16 palavras são encontradas
 function checkAll16WordsCompletedAutoAdvance() {
   if (!activeRoomState || !activeRoomPin || autoStageAdvanceInFlight) return;
   if (activeRoomState.closed || activeRoomState.ended) return;
@@ -2791,10 +2883,6 @@ function checkAll16WordsCompletedAutoAdvance() {
       startMathQueue("all_words_16", STAGE_MATH_COUNT, "16 palavras encontradas! Resolva 3 questões de matemática (3 tentativas cada; errar 3 abre repescagem).");
     }
   }
-}
-
-function checkStageTransitionMathTrigger() {
-  // Não abre questões extras apenas por mudança de fase fora da regra das 16 palavras / cronômetro
 }
 
 function scheduleArenaUiUpdate() {
@@ -3183,10 +3271,6 @@ function triggerRecompositionQueue(reasonMsg = "Repescagem: resolva 3 questões 
   startMathQueue("recomposition", RECOMP_MATH_COUNT, reasonMsg);
 }
 
-function startRecompositionFromBanner() {
-  triggerRecompositionQueue("Repescagem: resolva 3 questões de matemática para voltar ao jogo. Se errar as 3 tentativas, será eliminado.");
-}
-
 function renderMathSessionModal() {
   const modal = document.getElementById("twoMinMathModal");
   if (!mathSessionState.active || !mathSessionState.task) {
@@ -3229,7 +3313,7 @@ function renderMathSessionModal() {
     if (mathSessionState.mode === "all_words_16") {
       contextLine.textContent = `16 palavras encontradas • Questão ${doneIdx} de ${mathSessionState.totalCount} (${MAX_MATH_ATTEMPTS_PER_QUESTION} tentativas; errar 3 abre repescagem):`;
     } else if (mathSessionState.mode === "recomposition") {
-      contextLine.textContent = `Repescagem (${doneIdx} de ${mathSessionState.totalCount}) • ${MAX_MATH_ATTEMPTS_PER_QUESTION} tentativas (errar 3 elimina):`;
+      contextLine.textContent = `Repescagem (${doneIdx} de ${mathSessionState.totalCount}) • ${MAX_MATH_ATTEMPTS_PER_QUESTION} tentativas (errar 3 elimina você):`;
     } else {
       contextLine.textContent = `Tempo do cronômetro encerrado • 1 questão (${MAX_MATH_ATTEMPTS_PER_QUESTION} tentativas; errar 3 abre repescagem):`;
     }
@@ -3299,7 +3383,7 @@ async function resolveTwoMinMath(choice) {
         points: 50
       });
 
-      toast("🎉 Repescagem concluída (3/3)! Você voltou ao jogo!");
+      toast("🎉 Repescagem concluída (3/3)! Você voltou à partida!");
       syncEliminationPenaltyUi();
       return;
     }
@@ -3377,12 +3461,20 @@ async function resolveTwoMinMath(choice) {
       });
 
       syncEliminationPenaltyUi();
-      toast("⛔ Você errou as 3 questões da repescagem e foi eliminado!");
+      openEliminatedPlayerModal("Você errou 3 vezes nas contas da recomposição e foi eliminado da partida.");
       return;
     }
 
-    toast("⛔ Você errou 3 vezes! Abrindo 3 questões de matemática da repescagem.");
-    triggerRecompositionQueue("Repescagem: você errou 3 vezes. Resolva 3 questões de matemática (se errar as 3, será eliminado).");
+    mathSessionState.active = false;
+    mathSessionState.mode = null;
+    mathSessionState.task = null;
+    clearPendingMathSession();
+    document.getElementById("twoMinMathModal")?.classList.add("hidden");
+
+    me.eliminated = true;
+    me.penaltyUntilMs = Date.now() + PENALTY_DEFAULT_MS;
+    syncEliminationPenaltyUi();
+    openRecompositionChoiceModal();
     return;
   }
 
@@ -3522,12 +3614,23 @@ async function checkGrammarChoice(cls) {
       fb.textContent = `Incorreto. Dica: ${activeQuizItem.hint}`;
       fb.classList.remove("hidden");
     }
-    if (quizTries >= 3) closeGrammarQuizModal();
+    if (quizTries >= 3) {
+      closeGrammarQuizModal();
+      const me = getCurrentPlayerRecord();
+      if (me) {
+        me.eliminated = true;
+        me.penaltyUntilMs = Date.now() + PENALTY_DEFAULT_MS;
+      }
+      syncEliminationPenaltyUi();
+      openRecompositionChoiceModal();
+    }
   }
 }
 
 function leaveCurrentMatchToHub() {
   closeMatchFocusMode();
+  closeRecompositionChoiceModal();
+  closeEliminatedPlayerModal();
   if (twoMinTimerInterval) clearInterval(twoMinTimerInterval);
   if (offlineBotInterval) {
     clearInterval(offlineBotInterval);
@@ -3915,7 +4018,7 @@ async function teacherSetRoomOpenState(allowEntries) {
     entriesLocked: !allowEntries,
     closed: false,
     ended: false,
-    started: activeRoomState.started ?? true
+    started: activeRoomState.started ?? false
   });
   if (!ok) return;
   renderTeacherConsole();
@@ -4076,11 +4179,11 @@ async function adminRevivePlayer(playerKey) {
   toast(`${pl.name} recolocado na disputa!`);
 }
 
-async function adminEliminatePlayer(playerKey, penaltyMinutes = 1) {
+async function adminEliminatePlayer(playerKey, penaltyMinutes = 2) {
   if (!(await assertRoomActionAllowed())) return;
   const pl = activeRoomState.players?.[playerKey];
   if (!pl) return;
-  const penaltyMs = Math.max(0, Number(penaltyMinutes ?? 1)) * 60000;
+  const penaltyMs = Math.max(0, Number(penaltyMinutes ?? 2)) * 60000;
   await publishRoomEvent({
     room_pin: activeRoomPin,
     event_type: "ADMIN_ELIMINATE_PLAYER",
@@ -4090,7 +4193,7 @@ async function adminEliminatePlayer(playerKey, penaltyMinutes = 1) {
     player_class: pl.cls || "Geral",
     bonus_points: penaltyMs
   });
-  toast(`${pl.name} enviado para recomposição/eliminação.`);
+  toast(`${pl.name} enviado para recomposição.`);
 }
 
 async function adminRemovePlayerFromRoom(playerKey) {
@@ -4207,7 +4310,7 @@ function buildModerationRowsHtml(entries) {
     const leftSec = inPenalty ? Math.ceil((p.penaltyUntilMs - Date.now()) / 1000) : 0;
     let statusLabel = '<span class="status-pill-active">Na Disputa</span>';
     if (p.eliminatedPermanent) {
-      statusLabel = '<span class="status-pill-elim">Eliminado Definitivo</span>';
+      statusLabel = '<span class="status-pill-elim">Eliminado</span>';
     } else if (p.eliminated) {
       statusLabel = inPenalty
         ? `<span class="status-pill-elim">Recomposição (${leftSec}s)</span>`
@@ -4234,7 +4337,7 @@ function buildModerationRowsHtml(entries) {
               <button type="button" class="btn-primary btn-xs" onclick="adminSendHintToPlayer('${p.key}')">💡 Dica</button>
             </div>
             <div class="mod-btn-row">
-              <button type="button" class="btn-danger btn-xs" onclick="adminEliminatePlayer('${p.key}', 1)">Eliminar</button>
+              <button type="button" class="btn-danger btn-xs" onclick="adminEliminatePlayer('${p.key}', 2)">Eliminar</button>
               <button type="button" class="btn-ghost btn-xs" onclick="adminRemovePlayerFromRoom('${p.key}')">Remover</button>
             </div>
           </div>
