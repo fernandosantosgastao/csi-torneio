@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#020817">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>Educação SP • CSI Torneio Morfológico &amp; Matemático</title>
+  <title>Educação SP • CSI Torneio</title>
   <link rel="manifest" href="/manifest.json">
   <link rel="stylesheet" href="/style.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -363,17 +363,6 @@
       margin-top: 12px;
       padding-top: 12px;
       border-top: 1px solid rgba(148, 163, 184, 0.2);
-    }
-
-    .breadcrumb-path-bar {
-      font-size: 0.78rem;
-      font-weight: 800;
-      color: #94a3b8;
-      background: rgba(15, 36, 76, 0.55);
-      border: 1px solid rgba(148, 163, 184, 0.2);
-      border-radius: 10px;
-      padding: 8px 14px;
-      margin-bottom: 14px;
     }
 
     .waiting-match-card {
@@ -759,12 +748,6 @@
       border: none;
     }
 
-    .duo-btn-teacher-panel {
-      background: #ffcc00;
-      color: #020412;
-      border: none;
-    }
-
     .hero-panel {
       background: linear-gradient(145deg, rgba(13, 37, 79, 0.92), rgba(7, 22, 51, 0.96));
       border: 1.5px solid rgba(56, 189, 248, 0.35);
@@ -1054,7 +1037,7 @@
     </div>
 
     <div class="nav-group-item">
-      <button type="button" class="nav-pill-btn active" id="navLoginBtn" onclick="navigateToRoute('/entrar')">Entrar</button>
+      <button type="button" class="nav-pill-btn active" id="navLoginBtn" onclick="navigateToRoute('/entrar')">Entrar na conta</button>
     </div>
 
     <div class="nav-group-item">
@@ -1065,10 +1048,10 @@
       <button type="button" class="nav-pill-btn" id="navSalas24hBtn" onclick="handleNavGroupClick('/salas/online-24h', 'subSalas')">Salas ▾</button>
       <div class="mobile-submenu-list" id="subSalas">
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/salas/online-24h')">🌐 Salas Online 24h</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/salas/offline')">🤖 Salas Offline (Bot)</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/salas/salas-escolares')">🏫 Salas Escolares (Código)</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/salas/online-24h/a24h01-arena-24h-alfa')">• Arena 24h • Alfa (A24H01)</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/salas/online-24h/b24h02-arena-24h-beta')">• Arena 24h • Beta (B24H02)</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/salas/offline')">🤖 Salas Offline</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/salas/salas-escolares')">🏫 Salas Escolares</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/salas/online-24h/a24h01-arena-24h-alfa')">• Arena Alfa (A24H01)</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/salas/online-24h/b24h02-arena-24h-beta')">• Arena Beta (B24H02)</button>
       </div>
     </div>
 
@@ -1079,21 +1062,21 @@
     <div class="nav-group-item hidden" id="navGroupAdmin">
       <button type="button" class="nav-pill-btn admin-pill" id="navControlPanelBtn" onclick="handleNavGroupClick('/painel-de-controle', 'subAdmin')">🛡️ Painel de Controle ▾</button>
       <div class="mobile-submenu-list" id="subAdmin">
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle')">📊 Visão Geral ADM</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle')">📊 Visão Geral</button>
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/salas-e-atribuicoes')">🏫 Salas e Atribuições</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/escolas')">🔎 Escolas (Busca)</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/escolas')">🔎 Escolas</button>
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/cargos-e-convites')">👥 Cargos e Convites</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/servidores-e-testes')">🤖 Servidores e Bot Test</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/servidores-e-testes')">🖥️ Servidores e Testes</button>
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/mensagens')">📩 Mensagens</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/historico')">🕒 Histórico (ADM)</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/historico')">🕒 Histórico</button>
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/lixeira')">🗑️ Lixeira</button>
       </div>
     </div>
   </nav>
 
   <div class="header-actions">
-    <button type="button" class="online-counter-pill hidden" id="headerOnlineCounterBtn" onclick="openOnlineBreakdownModal()" title="Ver detalhamento de usuários online">👥 <span id="headerOnlineCount">0</span> online</button>
-    <div class="single-status-pill" id="systemHealthPill" title="Status de conexão do sistema">🟢 ONLINE</div>
+    <button type="button" class="online-counter-pill hidden" id="headerOnlineCounterBtn" onclick="openOnlineBreakdownModal()" title="Usuários online">👥 <span id="headerOnlineCount">0</span> online</button>
+    <div class="single-status-pill" id="systemHealthPill" title="Status de conexão">🟢 ONLINE</div>
     <button type="button" class="btn-ghost btn-sm" id="btnFullscreenToggle" onclick="toggleFullscreenMode()" title="Tela cheia">⛶ Tela Cheia</button>
     <button type="button" class="btn-ghost btn-sm hidden" id="btnLeaveActiveRoom" onclick="leaveCurrentMatchToHub()">Sair</button>
   </div>
@@ -1101,12 +1084,10 @@
 
 <div class="container">
 
-  <!-- ROTA EXCLUSIVA: /entrar -->
   <section id="routeEntrar" class="route-view">
     <div class="standalone-page-card">
-      <div style="font-size:0.78rem; color:var(--accent); font-weight:800; text-transform:uppercase;">Rota Exclusiva • /entrar</div>
-      <h1 style="font-size:1.55rem; font-weight:900; margin-top:4px;">🔐 Entrar na Conta</h1>
-      <p style="color:#cbd5e1; font-size:0.88rem; margin-top:4px;">Acesse sua conta salva de Usuário, Operador, GM, Professor, QA, Bot Test ou ADM.</p>
+      <h1 style="font-size:1.55rem; font-weight:900; margin-top:4px;">🔐 Entrar na conta</h1>
+      <p style="color:#cbd5e1; font-size:0.88rem; margin-top:4px;">Acesse sua conta</p>
 
       <div class="form-group" style="margin-top:14px;">
         <label>E-mail</label>
@@ -1116,89 +1097,86 @@
         <label>Senha</label>
         <input type="password" id="entrarSenhaInput" placeholder="Sua senha">
       </div>
-      <button type="button" class="btn-primary" style="width:100%;" onclick="submitEntrarPage()">Entrar Agora</button>
+      <button type="button" class="btn-primary" style="width:100%;" onclick="submitEntrarPage()">Entrar na conta</button>
 
       <div class="duo-actions-stack">
-        <button type="button" class="duo-btn duo-btn-signup" onclick="navigateToRoute('/cadastro')">🪪 Ir para Cadastro (/cadastro)</button>
-        <button type="button" class="duo-btn duo-btn-home" onclick="navigateToRoute('/')">🏠 Ir para Início (/)</button>
-        <button type="button" class="duo-btn duo-btn-offline-bot" id="entrarBtnOffline" onclick="navigateToRoute('/salas/offline')">🤖 Modo Offline (/salas/offline)</button>
-        <button type="button" class="duo-btn duo-btn-student-code" id="entrarBtnEscolar" onclick="navigateToRoute('/salas/salas-escolares')">🏫 Entrar com Código Escolar (Sem Conta)</button>
+        <button type="button" class="duo-btn duo-btn-signup" onclick="navigateToRoute('/cadastro')">🪪 Criar conta</button>
+        <button type="button" class="duo-btn duo-btn-home" onclick="navigateToRoute('/')">🏠 Início</button>
+        <button type="button" class="duo-btn duo-btn-offline-bot" id="entrarBtnOffline" onclick="navigateToRoute('/salas/offline')">🤖 Salas Offline</button>
+        <button type="button" class="duo-btn duo-btn-student-code" id="entrarBtnEscolar" onclick="navigateToRoute('/salas/salas-escolares')">🏫 Salas Escolares</button>
       </div>
     </div>
   </section>
 
-  <!-- ROTA EXCLUSIVA: /cadastro -->
   <section id="routeCadastro" class="route-view hidden">
     <div class="standalone-page-card">
-      <div style="font-size:0.78rem; color:var(--accent); font-weight:800; text-transform:uppercase;">Rota Exclusiva • /cadastro</div>
-      <h1 style="font-size:1.55rem; font-weight:900; margin-top:4px;">🪪 Criar Conta de Usuário</h1>
-      <p style="color:#cbd5e1; font-size:0.88rem; margin-top:4px;">Salva pontos, conquistas e ranking. Estudantes entram sem conta pelo código escolar e não podem usar e-mail estudantil aqui.</p>
+      <h1 style="font-size:1.55rem; font-weight:900; margin-top:4px;">🪪 Criar conta</h1>
+      <p style="color:#cbd5e1; font-size:0.88rem; margin-top:4px;">Salve seu progresso, pontos e conquistas. Estudantes entram pelo código escolar sem conta.</p>
 
       <div class="form-group" style="margin-top:14px;">
-        <label>Nome Completo</label>
+        <label>Nome</label>
         <input type="text" id="cadastroNomeInput" placeholder="Seu nome">
       </div>
       <div class="form-group">
-        <label>E-mail Pessoal</label>
+        <label>E-mail</label>
         <input type="email" id="cadastroEmailInput" placeholder="seuemail@exemplo.com">
       </div>
       <div class="form-group">
         <label>Senha (mínimo 6 caracteres)</label>
         <input type="password" id="cadastroSenhaInput" placeholder="Crie uma senha">
       </div>
-      <button type="button" class="btn-gold" style="width:100%;" onclick="submitCadastroPage()">Criar Conta</button>
+      <button type="button" class="btn-gold" style="width:100%;" onclick="submitCadastroPage()">Criar conta</button>
 
       <div class="duo-actions-stack">
-        <button type="button" class="duo-btn duo-btn-login" onclick="navigateToRoute('/entrar')">↪ Já Tenho Conta (/entrar)</button>
-        <button type="button" class="duo-btn duo-btn-home" onclick="navigateToRoute('/')">🏠 Ir para Início (/)</button>
+        <button type="button" class="duo-btn duo-btn-login" onclick="navigateToRoute('/entrar')">↪ Entrar na conta</button>
+        <button type="button" class="duo-btn duo-btn-home" onclick="navigateToRoute('/')">🏠 Início</button>
       </div>
     </div>
   </section>
 
-  <!-- ROTA EXCLUSIVA: / -->
   <section id="routeHome" class="route-view hidden">
     <div class="hero-panel">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-        <div style="font-size:0.8rem; color:var(--accent); font-weight:800; text-transform:uppercase;">Rota Exclusiva • / • Cargo: <span id="homeRoleBadge">Sem Conta</span></div>
+        <div style="font-size:0.8rem; color:var(--accent); font-weight:800; text-transform:uppercase;">Perfil: <span id="homeRoleBadge">Sem conta</span></div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
           <button type="button" class="btn-success btn-sm" onclick="navigateToRoute('/salas/offline')">🤖 Salas Offline</button>
-          <button type="button" class="btn-ghost btn-sm" onclick="navigateToRoute('/entrar')">🔐 Entrar</button>
-          <button type="button" class="btn-ghost btn-sm hidden" id="homeBtnLogout" onclick="logoutAccountSession()">Sair da Conta</button>
+          <button type="button" class="btn-ghost btn-sm" onclick="navigateToRoute('/entrar')">🔐 Entrar na conta</button>
+          <button type="button" class="btn-ghost btn-sm hidden" id="homeBtnLogout" onclick="logoutAccountSession()">Sair da conta</button>
         </div>
       </div>
       <h1 style="font-size:1.7rem; font-weight:900; margin-top:6px;">Investigação Morfológica &amp; Desafios Matemáticos em Tempo Real</h1>
-      <p style="color:#cbd5e1; margin-top:6px;">Cada área abre em sua própria rota em PT-BR sem sobrepor painéis na mesma tela.</p>
+      <p style="color:#cbd5e1; margin-top:6px;">Jogue online, treine offline ou entre em uma sala escolar com o código da turma.</p>
 
       <div class="hero-actions-grid">
         <div class="action-tile">
           <div>
-            <div style="font-weight:900; font-size:1.1rem; color:var(--accent);">🌐 Salas Online 24h (/salas/online-24h)</div>
-            <p style="font-size:0.88rem; color:#cbd5e1; margin-top:6px;">Partidas públicas 24h. Salas escolares/professores nunca aparecem aqui.</p>
+            <div style="font-weight:900; font-size:1.1rem; color:var(--accent);">🌐 Salas Online 24h</div>
+            <p style="font-size:0.88rem; color:#cbd5e1; margin-top:6px;">Partidas abertas a qualquer hora.</p>
           </div>
           <button type="button" class="btn-primary" onclick="navigateToRoute('/salas/online-24h')">Abrir Salas Online 24h</button>
         </div>
 
         <div class="action-tile" id="homeTeacherCard">
           <div>
-            <div style="font-weight:900; font-size:1.1rem; color:var(--gold);">🧑‍🏫 Portal do Professor (/portal-do-professor)</div>
-            <p style="font-size:0.88rem; color:#cbd5e1; margin-top:6px;">Gerencie exclusivamente suas próprias turmas e partidas com alunos.</p>
+            <div style="font-weight:900; font-size:1.1rem; color:var(--gold);">🧑‍🏫 Portal do Professor</div>
+            <p style="font-size:0.88rem; color:#cbd5e1; margin-top:6px;">Gerencie suas turmas e partidas com os alunos.</p>
           </div>
-          <button type="button" class="btn-gold" onclick="navigateToRoute('/portal-do-professor')">Abrir Portal do Professor</button>
+          <button type="button" class="btn-gold" onclick="navigateToRoute('/portal-do-professor')">Portal do Professor</button>
         </div>
 
         <div class="action-tile" id="homeAdminCard" style="display:none; border-color: rgba(192, 132, 252, 0.55);">
           <div>
-            <div style="font-weight:900; font-size:1.1rem; color:#e9d5ff;">🛡️ Painel de Controle (/painel-de-controle)</div>
-            <p style="font-size:0.88rem; color:#cbd5e1; margin-top:6px;">Salas e atribuições, escolas, cargos, convites, Bot Server Test, histórico e lixeira.</p>
+            <div style="font-weight:900; font-size:1.1rem; color:#e9d5ff;">🛡️ Painel de Controle</div>
+            <p style="font-size:0.88rem; color:#cbd5e1; margin-top:6px;">Gerencie salas, escolas, equipes, mensagens, histórico e lixeira.</p>
           </div>
-          <button type="button" class="btn-purple" onclick="navigateToRoute('/painel-de-controle')">Abrir Painel de Controle</button>
+          <button type="button" class="btn-purple" onclick="navigateToRoute('/painel-de-controle')">Painel de Controle</button>
         </div>
       </div>
     </div>
 
     <div class="card card-ranking">
       <h2>🏆 Ranking Global</h2>
-      <p style="margin-bottom:12px;">Pontuação acumulada de contas cadastradas.</p>
+      <p style="margin-bottom:12px;">Pontuação acumulada em partidas.</p>
       <div style="overflow-x:auto;">
         <table>
           <thead>
@@ -1219,52 +1197,47 @@
     </div>
   </section>
 
-  <!-- ROTA EXCLUSIVA: /salas/online-24h -->
   <section id="routeSalasOnline24h" class="route-view hidden">
     <div class="card">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
         <div>
-          <h2 style="margin-bottom:4px;">🌐 Salas Online 24h (/salas/online-24h)</h2>
-          <p style="margin-bottom:0;">Sessão: <strong id="salas24hLoggedUser" style="color:var(--gold);">Sem Conta</strong>. Salas escolares não aparecem aqui.</p>
+          <h2 style="margin-bottom:4px;">🌐 Salas Online 24h</h2>
+          <p style="margin-bottom:0;">Sessão: <strong id="salas24hLoggedUser" style="color:var(--gold);">Sem conta</strong>.</p>
         </div>
-        <button type="button" class="btn-success btn-sm" onclick="navigateToRoute('/salas/offline')">🤖 Ir para Salas Offline</button>
+        <button type="button" class="btn-success btn-sm" onclick="navigateToRoute('/salas/offline')">🤖 Salas Offline</button>
       </div>
 
       <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:10px; margin-top:14px;">
         <input type="text" id="playerNick24h" placeholder="Seu nome no jogo (Ex: Lucas)">
         <input type="text" id="playerClass24h" placeholder="Sua turma (Ex: 9º Ano A)">
-        <input type="text" id="customPinJoin24h" maxlength="8" placeholder="Código da sala 24h (opcional)" style="text-transform:uppercase; letter-spacing:2px;">
-        <button type="button" class="btn-gold btn-sm" onclick="joinRoom24hByCustomPin()">Entrar por Código</button>
+        <input type="text" id="customPinJoin24h" maxlength="8" placeholder="Código da sala (opcional)" style="text-transform:uppercase; letter-spacing:2px;">
+        <button type="button" class="btn-gold btn-sm" onclick="joinRoom24hByCustomPin()">Entrar na sala</button>
       </div>
 
       <div class="rooms-24h-grid" id="rooms24hCardsGrid"></div>
     </div>
   </section>
 
-  <!-- ROTA EXCLUSIVA: /salas/offline -->
   <section id="routeSalasOffline" class="route-view hidden">
     <div class="standalone-page-card">
-      <div style="font-size:0.78rem; color:var(--success); font-weight:800; text-transform:uppercase;">Rota Exclusiva • /salas/offline</div>
-      <h1 style="font-size:1.55rem; font-weight:900; margin-top:4px;">🤖 Salas Offline com Bot</h1>
-      <p style="color:#cbd5e1; font-size:0.88rem; margin-top:6px;">Treine contra o bot. Se estiver sem conta, nenhum dado fica salvo ao sair ou por inatividade.</p>
+      <h1 style="font-size:1.55rem; font-weight:900; margin-top:4px;">🤖 Salas Offline</h1>
+      <p style="color:#cbd5e1; font-size:0.88rem; margin-top:6px;">Jogue contra o bot. Sem conta, os dados não ficam salvos ao sair.</p>
       <div class="duo-actions-stack">
-        <button type="button" class="duo-btn duo-btn-offline-bot" onclick="startOfflineBotSoloMatch()">▶ Iniciar Partida Offline com Bot Agora</button>
-        <button type="button" class="duo-btn duo-btn-home" onclick="navigateToRoute('/')">← Voltar ao Início</button>
+        <button type="button" class="duo-btn duo-btn-offline-bot" onclick="startOfflineBotSoloMatch()">▶ Jogar com bot</button>
+        <button type="button" class="duo-btn duo-btn-home" onclick="navigateToRoute('/')">🏠 Início</button>
       </div>
     </div>
   </section>
 
-  <!-- ROTA EXCLUSIVA: /salas/salas-escolares -->
   <section id="routeSalasEscolares" class="route-view hidden">
     <div class="standalone-page-card">
-      <div style="font-size:0.78rem; color:#ff0055; font-weight:800; text-transform:uppercase;">Rota Exclusiva • /salas/salas-escolares</div>
-      <h1 style="font-size:1.55rem; font-weight:900; margin-top:4px;">🏫 Salas Escolares (Estudante Sem Conta)</h1>
-      <p style="color:#cbd5e1; font-size:0.88rem; margin-top:6px;">Estudantes entram sem conta usando o código da sala do professor. Nada fica salvo ao sair ou por inatividade.</p>
+      <h1 style="font-size:1.55rem; font-weight:900; margin-top:4px;">🏫 Salas Escolares</h1>
+      <p style="color:#cbd5e1; font-size:0.88rem; margin-top:6px;">Entre com o código da turma informado pelo professor.</p>
 
       <div id="escolarBlockedLoggedNotice" class="teacher-guide-banner hidden">
-        ⚠️ Você está logado em uma conta cadastrada. Usuários com conta não entram como estudante sem conta: clique em <strong>Sair da Conta</strong> primeiro.
+        ⚠️ Você está conectado a uma conta. Para entrar com código escolar sem conta, saia da conta primeiro.
         <div style="margin-top:8px;">
-          <button type="button" class="btn-danger btn-xs" onclick="logoutAccountSession()">Sair da Conta Agora</button>
+          <button type="button" class="btn-danger btn-xs" onclick="logoutAccountSession()">Sair da conta</button>
         </div>
       </div>
 
@@ -1278,15 +1251,14 @@
           <input type="text" id="escolarTurmaInput" placeholder="Ex: 8º Ano B">
         </div>
         <div class="form-group">
-          <label>Código da Sala Escolar</label>
+          <label>Código da Sala</label>
           <input type="text" id="escolarCodigoInput" maxlength="10" placeholder="Ex: TESTE01" style="text-transform:uppercase; letter-spacing:2px; font-weight:800;">
         </div>
-        <button type="button" class="btn-success" style="width:100%;" onclick="submitEscolarCodePage()">Entrar na Sala Escolar</button>
+        <button type="button" class="btn-success" style="width:100%;" onclick="submitEscolarCodePage()">Entrar na sala</button>
       </div>
     </div>
   </section>
 
-  <!-- ARENA ATIVA DA PARTIDA -->
   <section id="activeArenaSection" class="hidden" style="margin-top:16px;">
     <div class="room-banner" style="padding:12px 18px;">
       <div>
@@ -1303,8 +1275,8 @@
     <div id="arenaWaitingStartCard" class="waiting-match-card hidden">
       <div class="waiting-hourglass-ring">⏳</div>
       <h2 style="margin:0 0 8px 0; font-size:1.45rem; font-weight:900; color:#f8fafc;">Aguardando início da partida...</h2>
-      <p id="arenaWaitingDesc" style="color:#cbd5e1; margin:0; font-size:0.95rem;">Você já está conectado na sala! O jogo começará automaticamente assim que o responsável apertar <strong>Iniciar Partida</strong>.</p>
-      <div style="margin-top:12px; font-size:0.82rem; color:#34d399; font-weight:700;">✓ Conectado à sala ao vivo!</div>
+      <p id="arenaWaitingDesc" style="color:#cbd5e1; margin:0; font-size:0.95rem;">Você já está conectado na sala. A partida começará em instantes.</p>
+      <div style="margin-top:12px; font-size:0.82rem; color:#34d399; font-weight:700;">✓ Conectado à sala ao vivo</div>
       <div class="waiting-participants-box">
         <div id="arenaWaitingParticipantsTitle" style="font-size:0.78rem; font-weight:900; letter-spacing:0.8px; text-transform:uppercase; color:#94a3b8;">PARTICIPANTES NA SALA (0):</div>
         <div class="waiting-participants-list" id="arenaWaitingParticipantsList"></div>
@@ -1321,17 +1293,17 @@
 
     <div id="arenaElimPenaltyBanner" class="elim-penalty-banner hidden">
       <div>
-        <strong style="font-size:1rem;">⛔ Recomposição / recuperação ativa!</strong>
-        <div id="arenaElimPenaltyDesc" style="font-size:0.86rem; margin-top:3px;">Escolha esperar 2 minutos ou resolver 3 questões de matemática para voltar ao jogo.</div>
+        <strong style="font-size:1rem;">⛔ Recomposição ativa</strong>
+        <div id="arenaElimPenaltyDesc" style="font-size:0.86rem; margin-top:3px;">Espere 2 minutos ou resolva 3 contas de matemática para voltar.</div>
       </div>
       <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-        <button type="button" class="btn-gold btn-sm" id="btnOpenRecompChoice" onclick="openRecompositionChoiceModal()">🛠️ Abrir Recomposição</button>
+        <button type="button" class="btn-gold btn-sm" id="btnOpenRecompChoice" onclick="openRecompositionChoiceModal()">🛠️ Recomposição</button>
         <div class="math-timer-clock" id="arenaElimClock">02:00</div>
       </div>
     </div>
 
     <div class="math-timer-banner" id="arenaMathBanner">
-      <span>🧮 Matemática a cada <strong>2 minutos</strong> no cronômetro e <strong>3 questões</strong> ao achar as <strong>16 palavras</strong>.</span>
+      <span>🧮 Matemática a cada <strong>2 minutos</strong> e <strong>3 questões</strong> ao concluir as <strong>16 palavras</strong>.</span>
       <span>Próxima questão em: <strong class="math-timer-clock" id="arenaMathClock">02:00</strong></span>
     </div>
 
@@ -1357,44 +1329,43 @@
     </div>
   </section>
 
-  <!-- ROTA EXCLUSIVA: /portal-do-professor -->
   <section id="routePortalProfessor" class="route-view hidden">
     <div id="teacherLoginCard" class="card card-teacher" style="max-width:520px; margin:0 auto;">
-      <h2>🧑‍🏫 Portal do Professor (/portal-do-professor)</h2>
-      <p>Faça login com sua conta de professor para abrir e gerenciar somente suas próprias salas com os alunos.</p>
+      <h2>🧑‍🏫 Portal do Professor</h2>
+      <p>Acesse sua conta para abrir e gerenciar suas turmas.</p>
       <div class="form-group">
-        <label>E-mail do Professor</label>
+        <label>E-mail</label>
         <input type="email" id="teacherLoginEmail" placeholder="professor@escola.com.br">
       </div>
       <div class="form-group">
         <label>Senha</label>
         <input type="password" id="teacherLoginPassword" placeholder="Sua senha">
       </div>
-      <button type="button" class="btn-gold" style="width:100%;" onclick="loginFromTeacherRoute()">Entrar no Portal do Professor</button>
+      <button type="button" class="btn-gold" style="width:100%;" onclick="loginFromTeacherRoute()">Entrar na conta</button>
     </div>
 
     <div id="teacherGeneratorBox" class="hidden">
       <div class="card card-teacher" style="margin-bottom:18px;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
           <div>
-            <h2 style="margin-bottom:4px;">⚡ Minhas Salas • Portal do Professor</h2>
-            <p style="margin-bottom:0;">Professor: <strong id="teacherActiveName" style="color:var(--gold);">---</strong> • Acesso exclusivo às suas próprias salas.</p>
+            <h2 style="margin-bottom:4px;">⚡ Minhas Salas</h2>
+            <p style="margin-bottom:0;">Professor: <strong id="teacherActiveName" style="color:var(--gold);">---</strong></p>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="btn-primary btn-sm" onclick="loadTeacherOwnRooms()">↻ Atualizar Minhas Salas</button>
-            <button type="button" class="btn-ghost btn-sm" onclick="logoutAccountSession()">Sair</button>
+            <button type="button" class="btn-primary btn-sm" onclick="loadTeacherOwnRooms()">↻ Atualizar</button>
+            <button type="button" class="btn-ghost btn-sm" onclick="logoutAccountSession()">Sair da conta</button>
           </div>
         </div>
 
         <div id="teacherCreateClassPrompt" class="teacher-guide-banner hidden">
-          <strong>📌 Crie a sala com o nome da turma:</strong> informe o <strong>Nome da turma</strong> e o <strong>Nº de alunos</strong> abaixo para gerar o código da sala.
+          <strong>📌 Crie sua turma:</strong> informe o <strong>Nome da turma</strong> e o <strong>Nº de alunos</strong> para gerar o código da sala.
         </div>
 
         <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap:12px; margin-top:14px;">
-          <input type="text" id="newClassLabelInput" placeholder="Nome da turma (obrigatório)">
-          <input type="number" id="newClassMaxStudentsInput" min="1" max="200" placeholder="Nº de alunos (obrigatório)">
-          <input type="number" id="newClassAutoRecompInput" min="1" max="15" value="2" placeholder="Qtd. recomposição ao fechar fase">
-          <button type="button" class="btn-gold" onclick="createManagedClassRoom()">🚀 Gerar Sala</button>
+          <input type="text" id="newClassLabelInput" placeholder="Nome da turma">
+          <input type="number" id="newClassMaxStudentsInput" min="1" max="200" placeholder="Nº de alunos">
+          <input type="number" id="newClassAutoRecompInput" min="1" max="15" value="2" placeholder="Recomposição ao fechar fase">
+          <button type="button" class="btn-gold" onclick="createManagedClassRoom()">🚀 Gerar sala</button>
         </div>
 
         <div style="margin-top:16px; overflow-x:auto;">
@@ -1405,11 +1376,11 @@
                 <th>TURMA / SALA</th>
                 <th>ALUNOS</th>
                 <th>ESTADO</th>
-                <th>AÇÕES DO PROFESSOR</th>
+                <th>AÇÕES</th>
               </tr>
             </thead>
             <tbody id="teacherOwnRoomsBody">
-              <tr><td colspan="5" style="text-align:center; color:var(--text-muted);">Carregando suas salas...</td></tr>
+              <tr><td colspan="5" style="text-align:center; color:var(--text-muted);">Carregando salas...</td></tr>
             </tbody>
           </table>
         </div>
@@ -1419,7 +1390,7 @@
         <div class="room-banner">
           <div style="display:flex; align-items:center; gap:16px; flex-wrap:wrap;">
             <div>
-              <div style="font-size:0.74rem; color:var(--accent); font-weight:800; letter-spacing:0.6px;">CÓDIGO DA TURMA:</div>
+              <div style="font-size:0.74rem; color:var(--accent); font-weight:800; letter-spacing:0.6px;">CÓDIGO DA SALA:</div>
               <div class="pin-display" id="consolePinDisplay">------</div>
             </div>
             <div>
@@ -1430,32 +1401,32 @@
           </div>
 
           <div style="display:flex; gap:8px; flex-wrap:wrap;" id="teacherConsoleActionButtons">
-            <button type="button" class="btn-success btn-sm" id="btnConsoleOpenRoom" onclick="teacherSetRoomOpenState(true)">🔓 Abrir Sala</button>
-            <button type="button" class="btn-danger btn-sm" id="btnConsoleCloseRoom" onclick="teacherSetRoomOpenState(false)">🔒 Fechar Sala</button>
-            <button type="button" class="btn-success btn-sm" id="btnConsoleStartMatch" onclick="consoleStartMatch()">🚀 Iniciar Partida</button>
-            <button type="button" class="btn-gold btn-sm" id="btnConsoleStartOrNext" onclick="consoleFinishAndClassifyMatch()">🏁 Encerrar Fase e Classificar</button>
-            <button type="button" class="btn-primary btn-sm" id="btnConsoleNewMatch" onclick="consoleNewMatch()">🔄 Nova Partida</button>
-            <button type="button" class="btn-primary btn-sm" id="btnConsoleWordHint" onclick="consoleSendWordHint()">💡 Dica de Palavra</button>
+            <button type="button" class="btn-success btn-sm" id="btnConsoleOpenRoom" onclick="teacherSetRoomOpenState(true)">🔓 Abrir sala</button>
+            <button type="button" class="btn-danger btn-sm" id="btnConsoleCloseRoom" onclick="teacherSetRoomOpenState(false)">🔒 Fechar sala</button>
+            <button type="button" class="btn-success btn-sm" id="btnConsoleStartMatch" onclick="consoleStartMatch()">🚀 Iniciar partida</button>
+            <button type="button" class="btn-gold btn-sm" id="btnConsoleStartOrNext" onclick="consoleFinishAndClassifyMatch()">🏁 Encerrar partida</button>
+            <button type="button" class="btn-primary btn-sm" id="btnConsoleNewMatch" onclick="consoleNewMatch()">🔄 Nova partida</button>
+            <button type="button" class="btn-primary btn-sm" id="btnConsoleWordHint" onclick="consoleSendWordHint()">💡 Dica</button>
             <button type="button" class="btn-success btn-sm" onclick="exportRoomCsv()">📥 Exportar CSV</button>
           </div>
         </div>
 
         <div class="console-split-grid">
           <div class="card">
-            <h2 style="margin-bottom:14px;">🏆 Participantes &amp; Classificação ao Vivo</h2>
+            <h2 style="margin-bottom:14px;">🏆 Participantes</h2>
             <div class="podium-grid-3" id="consolePodiumGrid"></div>
             <div style="overflow-x:auto;">
               <table>
                 <thead>
                   <tr>
                     <th>POS.</th>
-                    <th>INVESTIGADOR</th>
+                    <th>JOGADOR</th>
                     <th>STATUS</th>
                     <th>PTS FASE</th>
                     <th>PTS TOTAL</th>
                     <th>PALAVRAS</th>
                     <th>MAT.</th>
-                    <th>MODERAÇÃO</th>
+                    <th>AÇÕES</th>
                   </tr>
                 </thead>
                 <tbody id="consoleScoreTableBody">
@@ -1466,8 +1437,7 @@
           </div>
 
           <div class="card">
-            <h2 id="consoleEvidenceTitle" style="margin-bottom:6px;">📋 Evidências da Fase (0/16)</h2>
-            <p style="font-size:0.82rem; color:var(--text-muted); margin-bottom:10px;">Fechar sala bloqueia novas entradas mantendo quem já entrou.</p>
+            <h2 id="consoleEvidenceTitle" style="margin-bottom:6px;">📋 Palavras (0/16)</h2>
             <div class="evidence-chips-wrap" id="consoleEvidenceChips"></div>
             <div class="grammar-legend-box" id="consoleGrammarLegend"></div>
           </div>
@@ -1476,21 +1446,20 @@
     </div>
   </section>
 
-  <!-- ROTAS EXCLUSIVAS: /painel-de-controle/... -->
   <section id="routeControlPanel" class="route-view hidden">
-    <div class="breadcrumb-path-bar" id="adminBreadcrumbBar">Rota atual: /painel-de-controle</div>
+    <div class="breadcrumb-path-bar" id="adminBreadcrumbBar">Painel de Controle</div>
 
     <div class="hero-panel" style="border-color: rgba(192, 132, 252, 0.55);">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
         <div>
           <span class="brand-pill" id="controlRoleBadge">ADMIN</span>
           <h1 style="font-size:1.5rem; font-weight:900; margin-top:6px;">Painel de Controle</h1>
-          <p style="color:#cbd5e1; font-size:0.88rem; margin-top:4px;">Operador: <strong id="controlOperatorEmail" style="color:var(--gold);">---</strong> • Rota: <strong id="controlCurrentSubRoute" style="color:var(--accent);">/painel-de-controle</strong></p>
+          <p style="color:#cbd5e1; font-size:0.88rem; margin-top:4px;">Conta: <strong id="controlOperatorEmail" style="color:var(--gold);">---</strong> • Área: <strong id="controlCurrentSubRoute" style="color:var(--accent);">Visão Geral</strong></p>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
-          <button type="button" class="closed-rooms-light-btn" id="btnClosedRoomsAlertLight" onclick="openClosedRoomsAlertModal()">🟡 Salas Fechadas: <strong id="closedRoomsAlertCount">0</strong></button>
+          <button type="button" class="closed-rooms-light-btn" id="btnClosedRoomsAlertLight" onclick="openClosedRoomsAlertModal()">🟡 Salas fechadas: <strong id="closedRoomsAlertCount">0</strong></button>
           <button type="button" class="btn-primary btn-sm" onclick="refreshControlPanel()">↻ Atualizar</button>
-          <button type="button" class="btn-danger btn-sm" id="btnControlNukeAll" onclick="controlCloseAllRoomsAndClearRanking()">🧨 Fechar Salas e Limpar Ranking</button>
+          <button type="button" class="btn-danger btn-sm" id="btnControlNukeAll" onclick="controlCloseAllRoomsAndClearRanking()">🧨 Fechar salas e limpar ranking</button>
         </div>
       </div>
 
@@ -1502,17 +1471,16 @@
     </div>
 
     <div class="sub-nav-tabs" id="adminSubRoutesNav">
-      <button type="button" class="sub-tab-btn active" id="subTabOverview" onclick="navigateAdminSubRoute('/painel-de-controle')">📊 Visão Geral</button>
-      <button type="button" class="sub-tab-btn" id="subTabRoomsAssign" onclick="navigateAdminSubRoute('/painel-de-controle/salas-e-atribuicoes')">🏫 Salas e Atribuições</button>
+      <button type="button" class="sub-tab-btn active" id="subTabOverview" onclick="navigateAdminSubRoute('/painel-de-controle')">📊 Visão geral</button>
+      <button type="button" class="sub-tab-btn" id="subTabRoomsAssign" onclick="navigateAdminSubRoute('/painel-de-controle/salas-e-atribuicoes')">🏫 Salas e atribuições</button>
       <button type="button" class="sub-tab-btn" id="subTabSchools" onclick="navigateAdminSubRoute('/painel-de-controle/escolas')">🔎 Escolas</button>
-      <button type="button" class="sub-tab-btn" id="subTabRoles" onclick="navigateAdminSubRoute('/painel-de-controle/cargos-e-convites')">👥 Cargos e Convites</button>
-      <button type="button" class="sub-tab-btn" id="subTabServers" onclick="navigateAdminSubRoute('/painel-de-controle/servidores-e-testes')">🤖 Servidores e Bot Test</button>
+      <button type="button" class="sub-tab-btn" id="subTabRoles" onclick="navigateAdminSubRoute('/painel-de-controle/cargos-e-convites')">👥 Cargos e convites</button>
+      <button type="button" class="sub-tab-btn" id="subTabServers" onclick="navigateAdminSubRoute('/painel-de-controle/servidores-e-testes')">🖥️ Servidores e testes</button>
       <button type="button" class="sub-tab-btn" id="subTabMessages" onclick="navigateAdminSubRoute('/painel-de-controle/mensagens')">📩 Mensagens</button>
-      <button type="button" class="sub-tab-btn" id="subTabHistory" onclick="navigateAdminSubRoute('/painel-de-controle/historico')">🕒 Histórico (ADM)</button>
+      <button type="button" class="sub-tab-btn" id="subTabHistory" onclick="navigateAdminSubRoute('/painel-de-controle/historico')">🕒 Histórico</button>
       <button type="button" class="sub-tab-btn" id="subTabTrash" onclick="navigateAdminSubRoute('/painel-de-controle/lixeira')">🗑️ Lixeira</button>
     </div>
 
-    <!-- PÁGINA EXCLUSIVA: /painel-de-controle -->
     <div id="adminPageOverview" class="admin-subpage">
       <div class="kpi-strip">
         <div class="kpi-box">
@@ -1520,15 +1488,15 @@
           <div class="kpi-num" id="ctrlKpiOnlineTotal">0</div>
         </div>
         <div class="kpi-box">
-          <div style="font-size:0.76rem; color:var(--text-muted); font-weight:800;">TODAS AS SALAS</div>
+          <div style="font-size:0.76rem; color:var(--text-muted); font-weight:800;">SALAS</div>
           <div class="kpi-num" id="ctrlKpiRooms">0</div>
         </div>
         <div class="kpi-box">
-          <div style="font-size:0.76rem; color:var(--text-muted); font-weight:800;">CONTAS / CARGOS</div>
+          <div style="font-size:0.76rem; color:var(--text-muted); font-weight:800;">CONTAS</div>
           <div class="kpi-num" id="ctrlKpiUsers">0</div>
         </div>
         <div class="kpi-box">
-          <div style="font-size:0.76rem; color:var(--text-muted); font-weight:800;">BOT SERVER TEST</div>
+          <div style="font-size:0.76rem; color:var(--text-muted); font-weight:800;">VERIFICAÇÃO</div>
           <div class="kpi-num" id="ctrlKpiBots" style="font-size:1.2rem;">ATIVO</div>
         </div>
       </div>
@@ -1536,53 +1504,52 @@
       <div class="hero-actions-grid">
         <div class="action-tile">
           <div>
-            <div style="font-weight:900; color:var(--gold);">🏫 Salas e Atribuições</div>
-            <p style="font-size:0.84rem; color:#cbd5e1; margin-top:4px;">Crie salas com código livre, atribua a responsáveis e controle estados.</p>
+            <div style="font-weight:900; color:var(--gold);">🏫 Salas e atribuições</div>
+            <p style="font-size:0.84rem; color:#cbd5e1; margin-top:4px;">Crie salas, defina código e atribua responsáveis.</p>
           </div>
-          <button type="button" class="btn-gold btn-sm" onclick="navigateAdminSubRoute('/painel-de-controle/salas-e-atribuicoes')">Abrir Salas e Atribuições</button>
+          <button type="button" class="btn-gold btn-sm" onclick="navigateAdminSubRoute('/painel-de-controle/salas-e-atribuicoes')">Abrir salas</button>
         </div>
         <div class="action-tile">
           <div>
-            <div style="font-weight:900; color:var(--accent);">🔎 Escolas, Professores e Usuários</div>
-            <p style="font-size:0.84rem; color:#cbd5e1; margin-top:4px;">Pesquise escolas e abra cada escola e usuário em rotas próprias.</p>
+            <div style="font-weight:900; color:var(--accent);">🔎 Escolas</div>
+            <p style="font-size:0.84rem; color:#cbd5e1; margin-top:4px;">Busque escolas, turmas e usuários cadastrados.</p>
           </div>
-          <button type="button" class="btn-primary btn-sm" onclick="navigateAdminSubRoute('/painel-de-controle/escolas')">Abrir Escolas</button>
+          <button type="button" class="btn-primary btn-sm" onclick="navigateAdminSubRoute('/painel-de-controle/escolas')">Abrir escolas</button>
         </div>
         <div class="action-tile">
           <div>
-            <div style="font-weight:900; color:#e9d5ff;">🤖 Servidores &amp; Bot Server Test</div>
-            <p style="font-size:0.84rem; color:#cbd5e1; margin-top:4px;">Execute testes detalhados e copie relatórios prontos para o chat.</p>
+            <div style="font-weight:900; color:#e9d5ff;">🖥️ Servidores e testes</div>
+            <p style="font-size:0.84rem; color:#cbd5e1; margin-top:4px;">Verifique o sistema e copie relatórios de diagnóstico.</p>
           </div>
-          <button type="button" class="btn-purple btn-sm" onclick="navigateAdminSubRoute('/painel-de-controle/servidores-e-testes')">Abrir Servidores e Bot Test</button>
+          <button type="button" class="btn-purple btn-sm" onclick="navigateAdminSubRoute('/painel-de-controle/servidores-e-testes')">Abrir testes</button>
         </div>
       </div>
     </div>
 
-    <!-- PÁGINA EXCLUSIVA: /painel-de-controle/salas-e-atribuicoes -->
     <div id="adminPageRoomsAssign" class="admin-subpage hidden">
       <div class="card card-teacher" style="margin-bottom:16px;">
-        <h2>➕ Criar Sala com Código Livre e Atribuir Responsável (ADM)</h2>
+        <h2>➕ Criar sala e atribuir responsável</h2>
         <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap:10px; margin-top:10px;">
           <input type="text" id="adminCustomRoomPinInput" maxlength="10" placeholder="Código (Ex: TURMA9A)" style="text-transform:uppercase; font-weight:800;">
-          <input type="text" id="adminCustomRoomLabelInput" placeholder="Nome da sala / turma">
-          <input type="number" id="adminCustomRoomMaxInput" min="1" max="200" value="40" placeholder="Nº máx. alunos">
+          <input type="text" id="adminCustomRoomLabelInput" placeholder="Nome da sala ou turma">
+          <input type="number" id="adminCustomRoomMaxInput" min="1" max="200" value="40" placeholder="Limite de alunos">
           <input type="text" id="adminAssignOwnerEmailInput" placeholder="E-mail do responsável (opcional)">
-          <button type="button" class="btn-gold" onclick="adminCreateAndAssignCustomRoom()">🚀 Criar e Atribuir Sala</button>
+          <button type="button" class="btn-gold" onclick="adminCreateAndAssignCustomRoom()">🚀 Criar sala</button>
         </div>
       </div>
 
       <div class="card card-ranking">
-        <h2>🏫 Salas da Plataforma</h2>
+        <h2>🏫 Salas</h2>
         <div style="overflow-x:auto;">
           <table>
             <thead>
               <tr>
-                <th>PIN</th>
-                <th>Sala / Responsável</th>
-                <th>Modo</th>
-                <th>Jogadores</th>
-                <th>Estado</th>
-                <th>Ações</th>
+                <th>CÓDIGO</th>
+                <th>SALA</th>
+                <th>TIPO</th>
+                <th>JOGADORES</th>
+                <th>ESTADO</th>
+                <th>AÇÕES</th>
               </tr>
             </thead>
             <tbody id="ctrlRoomsBody">
@@ -1593,10 +1560,9 @@
       </div>
     </div>
 
-    <!-- PÁGINA EXCLUSIVA: /painel-de-controle/escolas (e subrotas /[escola] e /[escola]/[usuario]) -->
     <div id="adminPageSchools" class="admin-subpage hidden">
       <div class="card card-teacher" style="margin-bottom:16px;">
-        <h2>🔎 Pesquisar Escolas</h2>
+        <h2>🔎 Pesquisar escolas</h2>
         <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:10px;">
           <input type="text" id="adminSchoolSearchInput" oninput="renderSchoolsListView()" placeholder="Digite o nome da escola ou turma..." style="flex:1;">
           <button type="button" class="btn-primary btn-sm" onclick="renderSchoolsListView()">Buscar</button>
@@ -1604,14 +1570,14 @@
       </div>
 
       <div id="adminSchoolsSearchResultsCard" class="card">
-        <h2>🏫 Escolas Encontradas</h2>
+        <h2>🏫 Escolas</h2>
         <div style="overflow-x:auto;">
           <table>
             <thead>
               <tr>
                 <th>ESCOLA / TURMA</th>
-                <th>CÓDIGO SALA</th>
-                <th>PROFESSOR / RESPONSÁVEL</th>
+                <th>CÓDIGO</th>
+                <th>RESPONSÁVEL</th>
                 <th>ALUNOS</th>
                 <th>AÇÃO</th>
               </tr>
@@ -1626,20 +1592,20 @@
       <div id="adminSchoolDetailCard" class="card card-student hidden">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
           <div>
-            <div style="font-size:0.75rem; color:var(--accent); font-weight:800;">ROTA DA ESCOLA: <span id="schoolDetailRouteLabel">---</span></div>
+            <div style="font-size:0.75rem; color:var(--accent); font-weight:800;" id="schoolDetailRouteLabel">Escola</div>
             <h2 id="schoolDetailTitle" style="margin-top:2px;">Escola</h2>
           </div>
-          <button type="button" class="btn-ghost btn-sm" onclick="navigateAdminSubRoute('/painel-de-controle/escolas')">← Voltar à Busca de Escolas</button>
+          <button type="button" class="btn-ghost btn-sm" onclick="navigateAdminSubRoute('/painel-de-controle/escolas')">← Voltar</button>
         </div>
 
         <div style="overflow-x:auto;">
           <table>
             <thead>
               <tr>
-                <th>USUÁRIO / PROFESSOR</th>
-                <th>CARGO</th>
+                <th>NOME</th>
+                <th>PERFIL</th>
                 <th>STATUS</th>
-                <th>AÇÕES</th>
+                <th>AÇÃO</th>
               </tr>
             </thead>
             <tbody id="schoolDetailUsersBody"></tbody>
@@ -1650,30 +1616,29 @@
       <div id="adminSchoolUserDetailCard" class="card card-teacher hidden">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
           <div>
-            <div style="font-size:0.75rem; color:var(--gold); font-weight:800;">ROTA DO USUÁRIO: <span id="schoolUserRouteLabel">---</span></div>
+            <div style="font-size:0.75rem; color:var(--gold); font-weight:800;" id="schoolUserRouteLabel">Usuário</div>
             <h2 id="schoolUserTitle" style="margin-top:2px;">Usuário</h2>
           </div>
-          <button type="button" class="btn-ghost btn-sm" id="btnBackToSchoolFromUser">← Voltar para a Escola</button>
+          <button type="button" class="btn-ghost btn-sm" id="btnBackToSchoolFromUser">← Voltar</button>
         </div>
         <p id="schoolUserDetailsText" style="color:#cbd5e1; font-size:0.9rem;"></p>
       </div>
     </div>
 
-    <!-- PÁGINA EXCLUSIVA: /painel-de-controle/cargos-e-convites -->
     <div id="adminPageRolesInvites" class="admin-subpage hidden">
       <div class="game-layout">
         <div class="card card-teacher">
-          <h2>👥 Contas &amp; Cargos</h2>
+          <h2>👥 Contas</h2>
           <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
             <input type="email" id="ctrlResetEmailInput" placeholder="E-mail para redefinir senha" style="flex:1;">
-            <button type="button" class="btn-gold btn-sm" onclick="controlSendPasswordReset()">🔑 Enviar Redefinição</button>
+            <button type="button" class="btn-gold btn-sm" onclick="controlSendPasswordReset()">🔑 Redefinir senha</button>
           </div>
           <div style="overflow-x:auto;">
             <table>
               <thead>
                 <tr>
                   <th>Usuário</th>
-                  <th>Cargo (Role)</th>
+                  <th>Perfil</th>
                   <th>Assinatura</th>
                   <th>Ações</th>
                 </tr>
@@ -1686,122 +1651,117 @@
         </div>
 
         <div class="card card-student">
-          <h2>🎟️ Convidar Operador / Criar GM Moderador / Cargos</h2>
+          <h2>🎟️ Convites e acessos</h2>
           <div style="display:grid; grid-template-columns: 1fr auto; gap:8px; margin-bottom:10px;">
-            <input type="email" id="ctrlNewModInput" placeholder="e-mail para convite/cargo@exemplo.com">
+            <input type="email" id="ctrlNewModInput" placeholder="e-mail@exemplo.com">
             <select id="ctrlInviteRoleSelect" style="padding:8px; border-radius:8px; background:#0b1c3d; color:#f8fafc; border:1px solid rgba(148,163,184,0.35);">
-              <option value="operator">Operador (Convite)</option>
-              <option value="moderator">Moderador / GM</option>
-              <option value="qa_tester">QA Tester</option>
+              <option value="user">Usuário</option>
+              <option value="operator">Operador</option>
+              <option value="moderator">Moderador</option>
               <option value="teacher">Professor</option>
-              <option value="bot_server_test">Bot Server Test</option>
-              <option value="admin">Admin (ADM)</option>
+              <option value="admin">Administrador</option>
             </select>
           </div>
-          <button type="button" class="btn-success btn-sm" style="width:100%; margin-bottom:12px;" id="btnCtrlAddMod" onclick="controlAddModerator()">+ Enviar Convite / Atribuir Cargo</button>
+          <button type="button" class="btn-success btn-sm" style="width:100%; margin-bottom:12px;" id="btnCtrlAddMod" onclick="controlAddModerator()">+ Adicionar</button>
           <div id="ctrlModsTags" class="mod-list-tags" style="margin-bottom:14px;"></div>
 
           <div class="admin-control-box" style="margin-bottom:12px;">
             <div>
-              <strong>🤖 Bot Server Test</strong>
+              <strong>Verificação do sistema</strong>
               <div id="ctrlBotDesc" style="font-size:0.8rem; color:#cbd5e1;">Ativo</div>
             </div>
             <button type="button" class="btn-purple btn-sm" id="btnCtrlToggleBot" onclick="controlToggleBotFlag()">Alternar</button>
           </div>
 
-          <button type="button" class="btn-ghost btn-sm" id="btnCtrlClearRanking" onclick="controlClearRankingOnly()">🧹 Limpar Ranking Global</button>
+          <button type="button" class="btn-ghost btn-sm" id="btnCtrlClearRanking" onclick="controlClearRankingOnly()">🧹 Limpar ranking</button>
         </div>
       </div>
     </div>
 
-    <!-- PÁGINA EXCLUSIVA: /painel-de-controle/servidores-e-testes -->
     <div id="adminPageServersTests" class="admin-subpage hidden">
       <div class="card" style="border-color: rgba(56, 189, 248, 0.45);">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
           <div>
-            <h2 style="margin-bottom:2px;">🤖 Bot Server Test • Diagnóstico &amp; Testes Profundos</h2>
-            <p style="margin-bottom:0; font-size:0.84rem; color:#cbd5e1;">Rode os testes e copie o relatório para colar no chat.</p>
+            <h2 style="margin-bottom:2px;">🖥️ Servidores e diagnóstico</h2>
+            <p style="margin-bottom:0; font-size:0.84rem; color:#cbd5e1;">Execute testes e copie o relatório para colar aqui.</p>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="btn-primary btn-sm" onclick="runSystemHealthCheck(true)">🔎 Testar Site Completo</button>
-            <button type="button" class="btn-purple btn-sm" onclick="runFocusedBotSuite('routes_menus')">🧭 Testar Rotas &amp; Menus</button>
-            <button type="button" class="btn-purple btn-sm" onclick="runFocusedBotSuite('rooms_realtime')">📡 Testar Salas &amp; Tempo Real</button>
-            <button type="button" class="btn-purple btn-sm" onclick="runFocusedBotSuite('roles_security')">🛡️ Testar Cargos &amp; Segurança</button>
-            <button type="button" class="btn-gold btn-sm" onclick="copyDiagnosticsReport()">📋 Copiar Relatório</button>
-            <button type="button" class="btn-ghost btn-sm" onclick="clearDiagnosticsHistory()">🧹 Limpar Logs</button>
+            <button type="button" class="btn-primary btn-sm" onclick="runSystemHealthCheck(true)">🔎 Testar tudo</button>
+            <button type="button" class="btn-purple btn-sm" onclick="runFocusedBotSuite('routes_menus')">🧭 Testar menus</button>
+            <button type="button" class="btn-purple btn-sm" onclick="runFocusedBotSuite('rooms_realtime')">📡 Testar salas</button>
+            <button type="button" class="btn-purple btn-sm" onclick="runFocusedBotSuite('roles_security')">🛡️ Testar acessos</button>
+            <button type="button" class="btn-gold btn-sm" onclick="copyDiagnosticsReport()">📋 Copiar relatório</button>
+            <button type="button" class="btn-ghost btn-sm" onclick="clearDiagnosticsHistory()">🧹 Limpar</button>
           </div>
         </div>
-        <div class="diag-report-box" id="adminDiagnosticsBox">Coletando diagnóstico do sistema...</div>
+        <div class="diag-report-box" id="adminDiagnosticsBox">Coletando diagnóstico...</div>
       </div>
     </div>
 
-    <!-- PÁGINA EXCLUSIVA: /painel-de-controle/mensagens -->
     <div id="adminPageMessages" class="admin-subpage hidden">
       <div class="game-layout">
         <div class="card card-teacher">
-          <h2>💬 Pop-up ao Abrir / Entrar na Sala</h2>
+          <h2>💬 Aviso ao abrir a sala</h2>
           <div class="form-group">
-            <label>PIN da Sala</label>
+            <label>Código da sala</label>
             <input type="text" id="adminRoomPopupPin" placeholder="Ex: A24H01" style="text-transform:uppercase;">
           </div>
           <div class="form-group">
-            <label>Frequência de exibição</label>
+            <label>Frequência</label>
             <select id="adminRoomPopupFreq" style="width:100%; padding:8px; border-radius:8px; background:#0b1c3d; color:#f8fafc; border:1px solid rgba(148,163,184,0.35);">
-              <option value="always">Sempre que abrir/entrar na sala</option>
-              <option value="1">1 vez ao abrir/entrar na sala</option>
-              <option value="2">2 vezes ao abrir/entrar na sala</option>
-              <option value="3">3 vezes ao abrir/entrar na sala</option>
+              <option value="always">Sempre que abrir a sala</option>
+              <option value="1">1 vez</option>
+              <option value="2">2 vezes</option>
+              <option value="3">3 vezes</option>
             </select>
           </div>
           <div class="form-group">
-            <label>Mensagem do Pop-up</label>
+            <label>Mensagem</label>
             <textarea id="adminRoomPopupText" rows="3" placeholder="Escreva a mensagem..." style="width:100%; padding:10px; border-radius:8px; background:#0b1c3d; color:#f8fafc; border:1px solid rgba(148,163,184,0.35);"></textarea>
           </div>
-          <button type="button" class="btn-gold" onclick="saveAdminRoomPopupMessage()">✨ Salvar Pop-up da Sala</button>
+          <button type="button" class="btn-gold" onclick="saveAdminRoomPopupMessage()">✨ Salvar aviso</button>
         </div>
 
         <div class="card card-student">
-          <h2>📢 Enviar Notificação</h2>
+          <h2>📢 Enviar notificação</h2>
           <div class="form-group">
             <label>Destino</label>
             <select id="adminNotifyTargetType" onchange="toggleAdminNotifyTargetInput()" style="width:100%; padding:8px; border-radius:8px; background:#0b1c3d; color:#f8fafc; border:1px solid rgba(148,163,184,0.35);">
-              <option value="all_teachers">Todos os professores</option>
+              <option value="all_teachers">Professores</option>
               <option value="all_users">Todos os usuários</option>
-              <option value="specific_email">E-mail ou nome específico</option>
+              <option value="specific_email">E-mail específico</option>
             </select>
           </div>
           <div class="form-group hidden" id="adminNotifySpecificWrap">
-            <label>E-mail ou Nome específico</label>
-            <input type="text" id="adminNotifySpecificValue" placeholder="ex.: usuario@exemplo.com">
+            <label>E-mail</label>
+            <input type="text" id="adminNotifySpecificValue" placeholder="usuario@exemplo.com">
           </div>
           <div class="form-group">
-            <label>Texto da Notificação</label>
-            <textarea id="adminNotifyMessageText" rows="3" placeholder="Digite a notificação..." style="width:100%; padding:10px; border-radius:8px; background:#0b1c3d; color:#f8fafc; border:1px solid rgba(148,163,184,0.35);"></textarea>
+            <label>Mensagem</label>
+            <textarea id="adminNotifyMessageText" rows="3" placeholder="Digite a mensagem..." style="width:100%; padding:10px; border-radius:8px; background:#0b1c3d; color:#f8fafc; border:1px solid rgba(148,163,184,0.35);"></textarea>
           </div>
-          <button type="button" class="btn-success" onclick="sendAdminBroadcastNotification()">📨 Enviar Notificação</button>
+          <button type="button" class="btn-success" onclick="sendAdminBroadcastNotification()">📨 Enviar</button>
         </div>
       </div>
     </div>
 
-    <!-- PÁGINA EXCLUSIVA: /painel-de-controle/historico -->
     <div id="adminPageHistory" class="admin-subpage hidden">
       <div class="card">
-        <h2>🕒 Histórico de Ações (Registrado como ADM)</h2>
+        <h2>🕒 Histórico</h2>
         <div class="diag-report-box" id="adminHistoryBox">Nenhum registro no histórico ainda.</div>
       </div>
     </div>
 
-    <!-- PÁGINA EXCLUSIVA: /painel-de-controle/lixeira -->
     <div id="adminPageTrash" class="admin-subpage hidden">
       <div class="card card-teacher">
-        <h2>🗑️ Lixeira de Salas &amp; Restauração</h2>
+        <h2>🗑️ Lixeira</h2>
         <div style="overflow-x:auto;">
           <table>
             <thead>
               <tr>
-                <th>PIN</th>
+                <th>CÓDIGO</th>
                 <th>SALA</th>
-                <th>EXCLUÍDA EM</th>
+                <th>DATA</th>
                 <th>AÇÕES</th>
               </tr>
             </thead>
@@ -1813,11 +1773,10 @@
       </div>
     </div>
 
-    <!-- INSPETOR DEDICADO DE SALA -->
     <div id="adminRoomInspector" class="card card-teacher hidden">
       <div class="room-banner" style="margin-bottom:16px;">
         <div>
-          <div style="font-size:0.74rem; color:var(--accent); font-weight:800;">PÁGINA DEDICADA DA SALA:</div>
+          <div style="font-size:0.74rem; color:var(--accent); font-weight:800;">SALA SELECIONADA:</div>
           <div style="display:flex; align-items:center; gap:14px; margin-top:4px; flex-wrap:wrap;">
             <div class="pin-display" id="inspRoomPin">------</div>
             <div>
@@ -1827,16 +1786,16 @@
           </div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          <button type="button" class="btn-success btn-sm" onclick="teacherSetRoomOpenState(true)">🔓 Abrir Sala</button>
-          <button type="button" class="btn-danger btn-sm" onclick="teacherSetRoomOpenState(false)">🔒 Fechar Sala</button>
-          <button type="button" class="btn-success btn-sm" onclick="consoleStartMatch()">🚀 Iniciar Partida</button>
-          <button type="button" class="btn-gold btn-sm" onclick="consoleFinishAndClassifyMatch()">🏁 Encerrar Fase e Classificar</button>
-          <button type="button" class="btn-primary btn-sm" onclick="consoleNewMatch()">🔄 Nova Partida</button>
-          <button type="button" class="btn-primary btn-sm" onclick="consoleSendWordHint()">💡 Dica de Palavra</button>
+          <button type="button" class="btn-success btn-sm" onclick="teacherSetRoomOpenState(true)">🔓 Abrir sala</button>
+          <button type="button" class="btn-danger btn-sm" onclick="teacherSetRoomOpenState(false)">🔒 Fechar sala</button>
+          <button type="button" class="btn-success btn-sm" onclick="consoleStartMatch()">🚀 Iniciar partida</button>
+          <button type="button" class="btn-gold btn-sm" onclick="consoleFinishAndClassifyMatch()">🏁 Encerrar partida</button>
+          <button type="button" class="btn-primary btn-sm" onclick="consoleNewMatch()">🔄 Nova partida</button>
+          <button type="button" class="btn-primary btn-sm" onclick="consoleSendWordHint()">💡 Dica</button>
           <button type="button" class="btn-ghost btn-sm" onclick="exportRoomCsv()">📥 Exportar CSV</button>
           <button type="button" class="btn-purple btn-sm" onclick="adminToggleLockRoom(activeRoomPin)">🔐 Bloquear/Liberar</button>
-          <button type="button" class="btn-gold btn-sm" onclick="openQuickMessageForCurrentInspectedRoom()">💬 Msg Sala</button>
-          <button type="button" class="btn-ghost btn-sm" onclick="navigateAdminSubRoute('/painel-de-controle/salas-e-atribuicoes')">← Voltar às Salas</button>
+          <button type="button" class="btn-gold btn-sm" onclick="openQuickMessageForCurrentInspectedRoom()">💬 Aviso</button>
+          <button type="button" class="btn-ghost btn-sm" onclick="navigateAdminSubRoute('/painel-de-controle/salas-e-atribuicoes')">← Voltar</button>
         </div>
       </div>
 
@@ -1847,13 +1806,13 @@
           <thead>
             <tr>
               <th>POS.</th>
-              <th>INVESTIGADOR</th>
+              <th>JOGADOR</th>
               <th>STATUS</th>
               <th>PTS FASE</th>
               <th>PTS TOTAL</th>
               <th>PALAVRAS</th>
               <th>MAT.</th>
-              <th>MODERAÇÃO</th>
+              <th>AÇÕES</th>
             </tr>
           </thead>
           <tbody id="inspPlayersBody">
@@ -1869,11 +1828,11 @@
 <div id="recompositionChoiceModal" class="modal-backdrop hidden">
   <div class="recomp-choice-card">
     <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
-      <span style="color:#facc15; font-size:0.8rem; font-weight:900; letter-spacing:0.6px;">🛠️ RECOMPOSIÇÃO ANTI-CHUTE</span>
+      <span style="color:#facc15; font-size:0.8rem; font-weight:900; letter-spacing:0.6px;">🛠️ RECOMPOSIÇÃO</span>
       <span id="recompChoiceBadgeClock" style="background:#facc15; color:#091836; font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; font-size:0.8rem; font-weight:900; padding:4px 10px; border-radius:999px;">ESPERA: 02:00</span>
     </div>
-    <h2 style="margin:0 0 8px 0; font-size:1.5rem; font-weight:900; color:#f8fafc;">Você atingiu o limite de 3 erros!</h2>
-    <p style="margin:0; font-size:0.95rem; color:#cbd5e1; line-height:1.45;">Espere <strong>2 minutos</strong> ou acerte <strong>3 contas</strong> para voltar (errar 3 vezes nas contas elimina você):</p>
+    <h2 style="margin:0 0 8px 0; font-size:1.5rem; font-weight:900; color:#f8fafc;">Limite de 3 erros atingido</h2>
+    <p style="margin:0; font-size:0.95rem; color:#cbd5e1; line-height:1.45;">Espere <strong>2 minutos</strong> ou acerte <strong>3 contas</strong> para voltar:</p>
 
     <div class="recomp-choice-btns">
       <button type="button" class="recomp-wait-btn" onclick="chooseRecompWaitTwoMinutes()">⏳ Esperar 2 minutos</button>
@@ -1881,9 +1840,8 @@
     </div>
 
     <div class="recomp-countdown-box">
-      <div style="font-size:0.86rem; color:#cbd5e1; font-weight:700;">Contagem regressiva de recomposição:</div>
+      <div style="font-size:0.86rem; color:#cbd5e1; font-weight:700;">Tempo restante:</div>
       <div class="recomp-countdown-num" id="recompChoiceCountdownNum">02:00</div>
-      <div style="font-size:0.82rem; color:#94a3b8;">Aguarde os 2 minutos ou clique em "Resolver 3 contas" para voltar imediatamente.</div>
     </div>
   </div>
 </div>
@@ -1891,20 +1849,19 @@
 <div id="eliminatedPlayerModal" class="modal-backdrop hidden">
   <div class="eliminated-modal-card">
     <div class="eliminated-icon-circle">⊘</div>
-    <h2 style="margin:0 0 8px 0; font-size:1.65rem; font-weight:900; color:#fb7185;">Você foi Eliminado da Partida!</h2>
-    <p id="eliminatedModalSubtitle" style="margin:0; font-size:0.95rem; color:#cbd5e1;">Você foi eliminado da partida.</p>
+    <h2 style="margin:0 0 8px 0; font-size:1.65rem; font-weight:900; color:#fb7185;">Você foi eliminado da partida</h2>
+    <p id="eliminatedModalSubtitle" style="margin:0; font-size:0.95rem; color:#cbd5e1;">Acompanhe até o próximo torneio.</p>
     <div class="eliminated-score-box">
-      <div style="font-size:1rem; font-weight:900; color:#f8fafc;">Sua Pontuação Acumulada: <span id="eliminatedModalScore" style="color:#facc15;">0 pts</span></div>
-      <div style="font-size:0.84rem; color:#94a3b8; margin-top:6px;">Acompanhe até o início de um novo torneio.</div>
+      <div style="font-size:1rem; font-weight:900; color:#f8fafc;">Pontuação: <span id="eliminatedModalScore" style="color:#facc15;">0 pts</span></div>
     </div>
-    <button type="button" class="btn-ghost btn-sm" style="margin-top:16px; width:100%;" onclick="closeEliminatedPlayerModal()">Fechar Aviso</button>
+    <button type="button" class="btn-ghost btn-sm" style="margin-top:16px; width:100%;" onclick="closeEliminatedPlayerModal()">Fechar</button>
   </div>
 </div>
 
 <div id="matchFocusModeOverlay" class="focus-mode-overlay hidden">
   <div class="focus-mode-topbar">
     <div>
-      <strong style="color:var(--gold); font-size:1.05rem;">🎯 MODO FOCO • CAÇA-PALAVRAS</strong>
+      <strong style="color:var(--gold); font-size:1.05rem;">🎯 MODO FOCO</strong>
       <div style="font-size:0.82rem; color:#cbd5e1;" id="focusStorySub">Conto ativo</div>
     </div>
     <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
@@ -1914,7 +1871,7 @@
   </div>
   <div class="focus-mode-grid-wrap">
     <div class="card">
-      <h2 style="margin-bottom:8px;">📋 Palavras a Encontrar</h2>
+      <h2 style="margin-bottom:8px;">📋 Palavras</h2>
       <div class="word-chips" id="focusWordChips"></div>
     </div>
     <div class="card">
@@ -1928,22 +1885,22 @@
 <div id="closedRoomsAlertModal" class="modal-backdrop hidden">
   <div class="beautiful-popup-card">
     <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
-      <span style="background:rgba(250,204,21,0.2); color:#fde047; border:1px solid rgba(250,204,21,0.5); font-size:0.75rem; font-weight:900; padding:4px 10px; border-radius:999px;">💡 ALERTA DE SALAS FECHADAS</span>
+      <span style="background:rgba(250,204,21,0.2); color:#fde047; border:1px solid rgba(250,204,21,0.5); font-size:0.75rem; font-weight:900; padding:4px 10px; border-radius:999px;">💡 SALAS FECHADAS</span>
       <button type="button" class="btn-ghost btn-xs" onclick="closeClosedRoomsAlertModal()">✕ Fechar</button>
     </div>
-    <h2 style="margin:0 0 10px 0; font-size:1.15rem; color:#facc15;">Salas Fechadas ou Encerradas</h2>
+    <h2 style="margin:0 0 10px 0; font-size:1.15rem; color:#facc15;">Salas fechadas ou encerradas</h2>
     <p id="closedRoomsAlertBody" style="margin:0 0 16px 0; font-size:0.92rem; line-height:1.5; color:#f1f5f9;">Nenhuma sala fechada no momento.</p>
-    <button type="button" class="btn-primary" style="width:100%;" onclick="closeClosedRoomsAlertModal()">Fechar Aviso</button>
+    <button type="button" class="btn-primary" style="width:100%;" onclick="closeClosedRoomsAlertModal()">Fechar</button>
   </div>
 </div>
 
 <div id="beautifulPopupModal" class="modal-backdrop hidden">
   <div class="beautiful-popup-card">
     <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
-      <span id="beautifulPopupBadge" style="background:linear-gradient(135deg,#38bdf8,#a855f7); color:#020817; font-size:0.75rem; font-weight:900; padding:4px 10px; border-radius:999px;">✨ AVISO DO SISTEMA</span>
+      <span id="beautifulPopupBadge" style="background:linear-gradient(135deg,#38bdf8,#a855f7); color:#020817; font-size:0.75rem; font-weight:900; padding:4px 10px; border-radius:999px;">✨ AVISO</span>
       <button type="button" class="btn-ghost btn-xs" onclick="closeBeautifulPopupModal()">✕ Fechar</button>
     </div>
-    <h2 id="beautifulPopupTitle" style="margin:0 0 10px 0; font-size:1.2rem; color:#facc15;">Mensagem Importante</h2>
+    <h2 id="beautifulPopupTitle" style="margin:0 0 10px 0; font-size:1.2rem; color:#facc15;">Aviso</h2>
     <p id="beautifulPopupBody" style="margin:0 0 16px 0; font-size:0.95rem; line-height:1.5; color:#f1f5f9;"></p>
     <button type="button" class="btn-primary" style="width:100%;" onclick="closeBeautifulPopupModal()">Entendido</button>
   </div>
@@ -1952,29 +1909,17 @@
 <div id="onlineBreakdownModal" class="modal-backdrop hidden">
   <div class="beautiful-popup-card">
     <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
-      <span style="background:rgba(56,189,248,0.2); color:#7dd3fc; border:1px solid rgba(56,189,248,0.45); font-size:0.75rem; font-weight:900; padding:4px 10px; border-radius:999px;">👥 MONITOR ONLINE EM TEMPO REAL</span>
+      <span style="background:rgba(56,189,248,0.2); color:#7dd3fc; border:1px solid rgba(56,189,248,0.45); font-size:0.75rem; font-weight:900; padding:4px 10px; border-radius:999px;">👥 ONLINE</span>
       <button type="button" class="btn-ghost btn-xs" onclick="closeOnlineBreakdownModal()">✕ Fechar</button>
     </div>
-    <h2 style="margin:0 0 12px 0; font-size:1.15rem; color:#f8fafc;">Distribuição de Usuários Online</h2>
+    <h2 style="margin:0 0 12px 0; font-size:1.15rem; color:#f8fafc;">Usuários online</h2>
     <div style="display:grid; grid-template-columns: repeat(2, minmax(120px, 1fr)); gap:10px; margin-bottom:14px;">
-      <div class="kpi-box">
-        <div style="font-size:0.72rem; color:var(--text-muted); font-weight:800;">ONLINE TOTAL</div>
-        <div class="kpi-num" id="bdOnlineTotal">0</div>
-      </div>
-      <div class="kpi-box">
-        <div style="font-size:0.72rem; color:var(--text-muted); font-weight:800;">NO LOBBY</div>
-        <div class="kpi-num" id="bdOnlineLobby">0</div>
-      </div>
-      <div class="kpi-box">
-        <div style="font-size:0.72rem; color:var(--text-muted); font-weight:800;">JOGANDO</div>
-        <div class="kpi-num" id="bdOnlinePlaying">0</div>
-      </div>
-      <div class="kpi-box">
-        <div style="font-size:0.72rem; color:var(--text-muted); font-weight:800;">AGUARDANDO SUPORTE</div>
-        <div class="kpi-num" id="bdOnlineSupport">0</div>
-      </div>
+      <div class="kpi-box"><div style="font-size:0.72rem; color:var(--text-muted); font-weight:800;">TOTAL</div><div class="kpi-num" id="bdOnlineTotal">0</div></div>
+      <div class="kpi-box"><div style="font-size:0.72rem; color:var(--text-muted); font-weight:800;">NO INÍCIO</div><div class="kpi-num" id="bdOnlineLobby">0</div></div>
+      <div class="kpi-box"><div style="font-size:0.72rem; color:var(--text-muted); font-weight:800;">JOGANDO</div><div class="kpi-num" id="bdOnlinePlaying">0</div></div>
+      <div class="kpi-box"><div style="font-size:0.72rem; color:var(--text-muted); font-weight:800;">SUPORTE</div><div class="kpi-num" id="bdOnlineSupport">0</div></div>
     </div>
-    <button type="button" class="btn-primary" style="width:100%;" onclick="closeOnlineBreakdownModal()">Fechar Detalhamento</button>
+    <button type="button" class="btn-primary" style="width:100%;" onclick="closeOnlineBreakdownModal()">Fechar</button>
   </div>
 </div>
 
@@ -1992,10 +1937,10 @@
 <div id="twoMinMathModal" class="modal-backdrop hidden">
   <div class="modal-card math-lock">
     <div style="display:flex; justify-content:space-between; align-items:center;">
-      <span style="font-size:0.8rem; color:#d8b4fe; font-weight:800;">🔒 PORTAL MATEMÁTICO</span>
-      <span id="twoMinMathOp" style="background:var(--purple); color:#fff; font-size:0.75rem; font-weight:800; padding:3px 9px; border-radius:999px;">OPERAÇÃO</span>
+      <span style="font-size:0.8rem; color:#d8b4fe; font-weight:800;">🔒 DESAFIO MATEMÁTICO</span>
+      <span id="twoMinMathOp" style="background:var(--purple); color:#fff; font-size:0.75rem; font-weight:800; padding:3px 9px; border-radius:999px;">CONTA</span>
     </div>
-    <h2 style="margin:8px 0 6px 0; color:#f3e8ff;">Resolva para liberar o tabuleiro!</h2>
+    <h2 style="margin:8px 0 6px 0; color:#f3e8ff;">Resolva para continuar</h2>
     <p id="twoMinMathQuestion" style="background:var(--bg-panel); padding:14px; border-radius:12px; font-size:1.05rem; margin-bottom:12px; border-left:4px solid var(--purple); color:#fff; font-weight:700;"></p>
     <div class="math-options" id="twoMinMathOptions"></div>
   </div>
@@ -2052,7 +1997,7 @@
           adminGroup.classList.toggle("hidden", !(isLogged && (isAdm || role === "moderator" || role === "operator" || role === "qa_tester" || role === "bot_server_test")));
         }
         if (teacherGroup) {
-          teacherGroup.classList.toggle("hidden", !isLogged || isAdm);
+          teacherGroup.classList.toggle("hidden", !isLogged || isAdm || role === "bot_server_test" || role === "qa_tester");
         }
         if (!labelEl || !avatarEl) return;
         const displayName = parsed?.user?.user_metadata?.full_name || parsed?.user?.email || "ENTRAR";
@@ -2064,6 +2009,6 @@
     window.addEventListener("storage", updateDrawerUser);
   })();
 </script>
-<script src="/app.js?v=49"></script>
+<script src="/app.js?v=50"></script>
 </body>
 </html>
