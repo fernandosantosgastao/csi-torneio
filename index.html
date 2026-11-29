@@ -72,7 +72,7 @@
       align-items: center;
       justify-content: space-between;
       gap: 14px;
-      z-index: 90;
+      z-index: 100;
     }
 
     .brand {
@@ -88,18 +88,19 @@
 
     .mobile-menu-toggle {
       display: none;
-      min-width: 42px;
-      min-height: 40px;
-      border-radius: 6px;
-      border: 1px solid rgba(255, 255, 255, 0.22);
-      background: transparent;
+      min-width: 44px;
+      min-height: 42px;
+      border-radius: 8px;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      background: rgba(15, 36, 76, 0.75);
       color: #ffffff;
-      font-size: 1.3rem;
+      font-size: 1.35rem;
       font-weight: 900;
       cursor: pointer;
       align-items: center;
       justify-content: center;
-      padding: 0 8px;
+      padding: 0 10px;
+      touch-action: manipulation;
     }
 
     .nav-pills {
@@ -193,8 +194,8 @@
       display: none;
       position: fixed;
       inset: 0;
-      background: rgba(2, 6, 23, 0.68);
-      z-index: 110;
+      background: rgba(2, 6, 23, 0.72);
+      z-index: 115;
     }
 
     .mobile-nav-backdrop.open {
@@ -557,8 +558,8 @@
         display: none;
         position: fixed;
         top: 0;
-        right: 0;
-        width: min(86vw, 340px);
+        left: 0;
+        width: min(86vw, 320px);
         height: 100vh;
         height: 100dvh;
         flex-direction: column;
@@ -567,11 +568,11 @@
         flex-wrap: nowrap;
         gap: 0;
         background: #07193d;
-        border-left: 1px solid rgba(148, 163, 184, 0.22);
-        box-shadow: -14px 0 36px rgba(2, 6, 23, 0.85);
+        border-right: 1px solid rgba(148, 163, 184, 0.22);
+        box-shadow: 14px 0 36px rgba(2, 6, 23, 0.85);
         overflow-y: auto;
         padding: 0;
-        z-index: 120;
+        z-index: 130;
       }
 
       .nav-pills.mobile-open {
@@ -885,6 +886,20 @@
       border: 1px solid rgba(251, 191, 36, 0.45);
     }
 
+    .elim-penalty-banner {
+      background: rgba(244, 63, 94, 0.16);
+      border: 1.5px solid rgba(244, 63, 94, 0.65);
+      border-radius: 14px;
+      padding: 14px 18px;
+      margin-bottom: 14px;
+      color: #ffe4e6;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
     .arena-locked-overlay {
       opacity: 0.45;
       pointer-events: none;
@@ -1013,19 +1028,19 @@
 <div class="mobile-nav-backdrop" id="mobileNavBackdrop" onclick="toggleMobileNavDrawer(true)"></div>
 
 <header>
-  <button type="button" class="mobile-menu-toggle" id="btnMobileMenuToggle" onclick="toggleMobileNavDrawer()" aria-label="Abrir menu">☰</button>
+  <button type="button" class="mobile-menu-toggle" id="btnMobileMenuToggle" onclick="event.stopPropagation(); toggleMobileNavDrawer();" aria-label="Abrir menu">☰</button>
 
   <div class="brand" style="cursor:pointer;" onclick="navigateToRoute('/login')">
     🏆 CSI TORNEIO <span class="brand-pill">REALTIME</span>
   </div>
 
-  <nav class="nav-pills" id="mainNavPills">
+  <nav class="nav-pills" id="mainNavPills" onclick="event.stopPropagation()">
     <div class="mobile-drawer-head">
       <div class="mobile-drawer-user">
         <span class="mobile-drawer-avatar" id="mobileDrawerAvatar">CSI</span>
         <span class="mobile-drawer-name" id="mobileDrawerUserLabel">ENTRAR</span>
       </div>
-      <button type="button" class="mobile-drawer-close" onclick="toggleMobileNavDrawer(true)" aria-label="Fechar menu">✕</button>
+      <button type="button" class="mobile-drawer-close" onclick="event.stopPropagation(); toggleMobileNavDrawer(true);" aria-label="Fechar menu">✕</button>
     </div>
     <button type="button" class="nav-pill-btn active" id="navLoginBtn" onclick="navigateToRoute('/login')">Login</button>
     <button type="button" class="nav-pill-btn" id="navHomeBtn" onclick="navigateToRoute('/')">Home</button>
@@ -1842,6 +1857,20 @@
 </div>
 
 <script>
+  if (typeof window.toggleMobileNavDrawer !== "function") {
+    window.toggleMobileNavDrawer = function(forceClose) {
+      var nav = document.getElementById("mainNavPills");
+      var backdrop = document.getElementById("mobileNavBackdrop");
+      if (!nav) return;
+      if (forceClose) {
+        nav.classList.remove("mobile-open");
+        if (backdrop) backdrop.classList.remove("open");
+      } else {
+        var open = nav.classList.toggle("mobile-open");
+        if (backdrop) backdrop.classList.toggle("open", open);
+      }
+    };
+  }
   (function syncMobileDrawerUser() {
     function updateDrawerUser() {
       try {
@@ -1859,6 +1888,6 @@
     window.addEventListener("storage", updateDrawerUser);
   })();
 </script>
-<script src="/app.js?v=43"></script>
+<script src="/app.js?v=44"></script>
 </body>
 </html>
