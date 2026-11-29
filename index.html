@@ -237,7 +237,7 @@
     #orientationReviewModal, #recompositionChoiceModal { z-index: 320; }
     #twoMinMathModal { z-index: 330; }
     #eliminatedPlayerModal, #podiumClassificationModal { z-index: 340; }
-    #beautifulPopupModal, #forgotPasswordModal, #closedRoomsAlertModal, #onlineBreakdownModal { z-index: 350; }
+    #beautifulPopupModal, #forgotPasswordModal, #closedRoomsAlertModal, #onlineBreakdownModal, #editMemberModal, #schoolRequestModal { z-index: 350; }
 
     .modal-card {
       background: linear-gradient(145deg, #0c214a, #061229);
@@ -1548,9 +1548,11 @@
       <button type="button" class="nav-pill-btn admin-pill" id="navControlPanelBtn" onclick="handleNavGroupClick('/painel-de-controle', 'subAdmin')">🛡️ Painel de Controle ▾</button>
       <div class="mobile-submenu-list" id="subAdmin">
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle')">📊 VISÃO GERAL</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/salas-e-atribuicoes')">🏫 SALAS E ATRIBUIÇÕES</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/salas')">🏫 SALAS</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/salas/24h-online')">🌐 SALAS 24H ONLINE</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/salas/offline')">🤖 SALAS OFFLINE</button>
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/escolas')">🏛️ ESCOLAS</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/cargos-e-convites')">🔑 CARGOS E CONVITES</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/cargos-e-convites')">👥 MEMBROS E CARGOS</button>
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/servidores-e-testes')">🛠️ SERVIDORES E DIAGNÓSTICO</button>
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/mensagens')">💬 MENSAGENS</button>
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/historico')">🕒 HISTÓRICO</button>
@@ -1572,6 +1574,11 @@
 </header>
 
 <div class="container">
+
+  <div id="offlineModeBanner" class="teacher-guide-banner hidden" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:0; margin-bottom:14px;">
+    <div>📡 <strong>Modo Offline ativo:</strong> você está sem internet. O jogo funciona normalmente nas <strong>Salas Offline (Bots)</strong>.</div>
+    <button type="button" class="btn-success btn-xs" onclick="navigateToRoute('/salas/offline')">🤖 Ir para Salas Offline</button>
+  </div>
 
   <section id="routeEntrar" class="route-view hidden">
     <div class="standalone-page-card">
@@ -1642,6 +1649,7 @@
         <div style="font-size:0.8rem; color:var(--accent); font-weight:800; text-transform:uppercase;">PERFIL: <span id="homeRoleBadge">Sem conta</span></div>
         <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
           <button type="button" class="btn-purple btn-sm hidden" id="homeTopControlPanelBtn" onclick="navigateToRoute('/painel-de-controle')">🎮 Painel de Controle</button>
+          <button type="button" class="btn-success btn-sm hidden" id="homeBtnRequestSchool" onclick="openSchoolRequestModal()">🏫 Cadastrar minha escola</button>
           <button type="button" class="btn-primary btn-sm" id="homeTopLoginBtn" onclick="navigateToRoute('/entrar')">🔐 ENTRAR</button>
           <button type="button" class="btn-gold btn-sm" id="homeTopSignupBtn" onclick="navigateToRoute('/cadastro')">🪪 CADASTRE-SE</button>
           <button type="button" class="btn-ghost btn-sm hidden" id="homeBtnLogout" onclick="logoutAccountSession()">🚪 Sair da conta</button>
@@ -1877,6 +1885,7 @@
             <p style="margin-bottom:0;">Professor: <strong id="teacherActiveName" style="color:var(--gold);">---</strong></p>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-gold btn-sm" id="btnOpenTeacherSchoolRequest" onclick="openSchoolRequestModal()">🏫 Cadastrar minha escola</button>
             <button type="button" class="btn-primary btn-sm" onclick="loadTeacherOwnRooms()">🔄 Atualizar</button>
             <button type="button" class="btn-ghost btn-sm" onclick="logoutAccountSession()">🚪 Sair da conta</button>
           </div>
@@ -2000,9 +2009,9 @@
 
     <div class="sub-nav-tabs" id="adminSubRoutesNav">
       <button type="button" class="sub-tab-btn active" id="subTabOverview" onclick="navigateAdminSubRoute('/painel-de-controle')">📊 Visão geral</button>
-      <button type="button" class="sub-tab-btn" id="subTabRoomsAssign" onclick="navigateAdminSubRoute('/painel-de-controle/salas-e-atribuicoes')">🏫 Salas e atribuições</button>
-      <button type="button" class="sub-tab-btn" id="subTabSchools" onclick="navigateAdminSubRoute('/painel-de-controle/escolas')">🔎 Escolas</button>
-      <button type="button" class="sub-tab-btn" id="subTabRoles" onclick="navigateAdminSubRoute('/painel-de-controle/cargos-e-convites')">👥 Cargos e convites</button>
+      <button type="button" class="sub-tab-btn" id="subTabRoomsAssign" onclick="navigateAdminSubRoute('/painel-de-controle/salas')">🏫 Salas</button>
+      <button type="button" class="sub-tab-btn" id="subTabSchools" onclick="navigateAdminSubRoute('/painel-de-controle/escolas')">🏛️ Escolas</button>
+      <button type="button" class="sub-tab-btn" id="subTabRoles" onclick="navigateAdminSubRoute('/painel-de-controle/cargos-e-convites')">👥 Membros e cargos</button>
       <button type="button" class="sub-tab-btn" id="subTabServers" onclick="navigateAdminSubRoute('/painel-de-controle/servidores-e-testes')">🖥️ Servidores e diagnóstico</button>
       <button type="button" class="sub-tab-btn" id="subTabMessages" onclick="navigateAdminSubRoute('/painel-de-controle/mensagens')">📩 Mensagens</button>
       <button type="button" class="sub-tab-btn" id="subTabHistory" onclick="navigateAdminSubRoute('/painel-de-controle/historico')">🕒 Histórico</button>
@@ -2033,16 +2042,23 @@
         <div class="action-tile">
           <div>
             <div style="font-weight:900; color:var(--gold);">🏫 Salas e atribuições</div>
-            <p style="font-size:0.84rem; color:#cbd5e1; margin-top:4px;">Crie salas, defina código e atribua responsáveis.</p>
+            <p style="font-size:0.84rem; color:#cbd5e1; margin-top:4px;">Crie salas, abra 24h Online, Offline (Bots) e atribua responsáveis.</p>
           </div>
-          <button type="button" class="btn-gold btn-sm" onclick="navigateAdminSubRoute('/painel-de-controle/salas-e-atribuicoes')">🏫 Abrir salas</button>
+          <button type="button" class="btn-gold btn-sm" onclick="navigateAdminSubRoute('/painel-de-controle/salas')">🏫 Abrir salas</button>
         </div>
         <div class="action-tile">
           <div>
-            <div style="font-weight:900; color:var(--accent);">🔎 Escolas</div>
-            <p style="font-size:0.84rem; color:#cbd5e1; margin-top:4px;">Busque escolas, turmas e usuários cadastrados.</p>
+            <div style="font-weight:900; color:var(--accent);">🏛️ Escolas e CIE</div>
+            <p style="font-size:0.84rem; color:#cbd5e1; margin-top:4px;">Cadastre escolas, analise solicitações e navegue por professores e salas.</p>
           </div>
           <button type="button" class="btn-primary btn-sm" onclick="navigateAdminSubRoute('/painel-de-controle/escolas')">🏛️ Abrir escolas</button>
+        </div>
+        <div class="action-tile">
+          <div>
+            <div style="font-weight:900; color:var(--success);">👥 Membros e cargos</div>
+            <p style="font-size:0.84rem; color:#cbd5e1; margin-top:4px;">Gerencie contas, edite nome, e-mail, telefone, escola CIE e permissões.</p>
+          </div>
+          <button type="button" class="btn-success btn-sm" onclick="navigateAdminSubRoute('/painel-de-controle/cargos-e-convites')">👥 Abrir membros</button>
         </div>
         <div class="action-tile">
           <div>
@@ -2062,12 +2078,20 @@
           <input type="text" id="adminCustomRoomLabelInput" placeholder="Nome da sala ou turma">
           <input type="number" id="adminCustomRoomMaxInput" min="1" max="200" value="40" placeholder="Limite de alunos">
           <input type="text" id="adminAssignOwnerEmailInput" placeholder="E-mail do responsável (opcional)">
+          <input type="text" id="adminCustomRoomSchoolCieInput" maxlength="40" placeholder="Código CIE da escola (opcional)" style="text-transform:uppercase;">
           <button type="button" class="btn-gold" onclick="adminCreateAndAssignCustomRoom()">🚀 Criar sala</button>
         </div>
       </div>
 
       <div class="card card-ranking">
-        <h2>🏫 Salas</h2>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <h2 style="margin:0;">🏫 Salas</h2>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-primary btn-xs" onclick="navigateAdminSubRoute('/painel-de-controle/salas/24h-online')">🌐 Abrir Sala 24h Online</button>
+            <button type="button" class="btn-success btn-xs" onclick="navigateAdminSubRoute('/painel-de-controle/salas/offline')">🤖 Abrir Sala Offline (Bots)</button>
+            <button type="button" class="btn-ghost btn-xs" onclick="refreshControlPanel()">🔄 Atualizar Salas</button>
+          </div>
+        </div>
         <div style="overflow-x:auto;">
           <table>
             <thead>
@@ -2089,25 +2113,88 @@
     </div>
 
     <div id="adminPageSchools" class="admin-subpage hidden">
+      <div class="card card-teacher" id="adminSchoolCreateCard" style="margin-bottom:16px;">
+        <h2>🏫 Cadastrar / Editar Escola (Código CIE)</h2>
+        <form id="adminSchoolCreateForm" onsubmit="event.preventDefault(); submitAdminSchoolForm();">
+          <input type="hidden" id="adminSchoolEditId" value="">
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap:10px; margin-top:10px;">
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="adminSchoolCieInput">Código CIE</label>
+              <input type="text" id="adminSchoolCieInput" maxlength="40" placeholder="Ex: 123456" style="text-transform:uppercase; font-weight:800;">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="adminSchoolNameInput">Nome da escola</label>
+              <input type="text" id="adminSchoolNameInput" placeholder="Ex: E.E. Prof. João da Silva">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="adminSchoolAddressInput">Endereço completo</label>
+              <input type="text" id="adminSchoolAddressInput" placeholder="Rua, número, bairro">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="adminSchoolCityInput">Cidade / UF</label>
+              <input type="text" id="adminSchoolCityInput" placeholder="Ex: São Paulo / SP">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="adminSchoolPhoneInput">Telefone</label>
+              <input type="text" id="adminSchoolPhoneInput" placeholder="(11) 0000-0000">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="adminSchoolNotesInput">Observações</label>
+              <input type="text" id="adminSchoolNotesInput" placeholder="Observações opcionais">
+            </div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
+            <button type="submit" class="btn-gold btn-sm" id="btnAdminSaveSchool">💾 Salvar escola</button>
+            <button type="button" class="btn-ghost btn-sm" onclick="resetAdminSchoolForm()">🧹 Limpar</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card card-student" id="adminSchoolRequestsCard" style="margin-bottom:16px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+          <h2 style="margin:0;">📩 Solicitações ("Cadastrar minha escola")</h2>
+          <button type="button" class="btn-primary btn-xs" onclick="loadAdminSchoolsAndRequests()">🔄 Atualizar solicitações</button>
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>SOLICITANTE</th>
+                <th>ESCOLA / ENDEREÇO</th>
+                <th>CÓDIGO CIE</th>
+                <th>STATUS</th>
+                <th>AÇÕES</th>
+              </tr>
+            </thead>
+            <tbody id="ctrlSchoolRequestsBody">
+              <tr><td colspan="5" style="text-align:center; color:var(--text-muted);">Nenhuma solicitação pendente.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
       <div class="card card-teacher" style="margin-bottom:16px;">
         <h2>🔎 Pesquisar escolas</h2>
         <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:10px;">
-          <input type="text" id="adminSchoolSearchInput" oninput="renderSchoolsListView()" placeholder="Digite o nome da escola ou turma..." style="flex:1;">
+          <input type="text" id="adminSchoolSearchInput" oninput="renderSchoolsListView()" placeholder="Digite o nome da escola, endereço ou código CIE..." style="flex:1;">
           <button type="button" class="btn-primary btn-sm" onclick="renderSchoolsListView()">🔍 Buscar</button>
         </div>
       </div>
 
       <div id="adminSchoolsSearchResultsCard" class="card">
-        <h2>🏫 Escolas</h2>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+          <h2 style="margin:0;">🏫 Escolas</h2>
+          <button type="button" class="btn-gold btn-xs" onclick="openSchoolRequestModal()">🏫 Cadastrar minha escola</button>
+        </div>
         <div style="overflow-x:auto;">
           <table>
             <thead>
               <tr>
-                <th>ESCOLA / TURMA</th>
-                <th>CÓDIGO</th>
-                <th>RESPONSÁVEL</th>
-                <th>ALUNOS</th>
-                <th>AÇÃO</th>
+                <th>ESCOLA / ENDEREÇO</th>
+                <th>CÓDIGO CIE</th>
+                <th>RESPONSÁVEL / PROFESSORES</th>
+                <th>SALAS / ALUNOS</th>
+                <th>AÇÕES</th>
               </tr>
             </thead>
             <tbody id="ctrlSchoolsSearchBody">
@@ -2123,8 +2210,12 @@
             <div style="font-size:0.75rem; color:var(--accent); font-weight:800;" id="schoolDetailRouteLabel">Escola</div>
             <h2 id="schoolDetailTitle" style="margin-top:2px;">Escola</h2>
           </div>
-          <button type="button" class="btn-ghost btn-sm" onclick="navigateAdminSubRoute('/painel-de-controle/escolas')">⬅️ Voltar</button>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-gold btn-sm" id="btnSchoolViewTeachers" onclick="openCurrentSchoolTeachersRoute()">🧑‍🏫 Ver Professores</button>
+            <button type="button" class="btn-ghost btn-sm" onclick="navigateAdminSubRoute('/painel-de-controle/escolas')">⬅️ Voltar</button>
+          </div>
         </div>
+        <div id="schoolDetailMetaBox" style="margin-bottom:12px; padding:12px; border-radius:10px; background:rgba(7,20,46,0.75); border:1px solid rgba(148,163,184,0.22); font-size:0.86rem; color:#cbd5e1;"></div>
 
         <div style="overflow-x:auto;">
           <table>
@@ -2137,6 +2228,55 @@
               </tr>
             </thead>
             <tbody id="schoolDetailUsersBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="adminSchoolTeachersCard" class="card card-teacher hidden">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <div>
+            <div style="font-size:0.75rem; color:var(--gold); font-weight:800;" id="schoolTeachersRouteLabel">Professores</div>
+            <h2 id="schoolTeachersTitle" style="margin-top:2px;">🧑‍🏫 Professores da Escola</h2>
+          </div>
+          <button type="button" class="btn-ghost btn-sm" id="btnBackToSchoolDetail">⬅️ Voltar para Escola</button>
+        </div>
+
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>PROFESSOR / CONTATO</th>
+                <th>ESCOLA / CIE</th>
+                <th>SALAS</th>
+                <th>AÇÃO</th>
+              </tr>
+            </thead>
+            <tbody id="schoolTeachersBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div id="adminSchoolTeacherRoomsCard" class="card card-student hidden">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <div>
+            <div style="font-size:0.75rem; color:var(--accent); font-weight:800;" id="schoolTeacherRoomsRouteLabel">Salas do Professor</div>
+            <h2 id="schoolTeacherRoomsTitle" style="margin-top:2px;">🏫 Salas do Professor</h2>
+          </div>
+          <button type="button" class="btn-ghost btn-sm" id="btnBackToSchoolTeachers">⬅️ Voltar para Professores</button>
+        </div>
+
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>CÓDIGO</th>
+                <th>SALA</th>
+                <th>JOGADORES</th>
+                <th>ESTADO</th>
+                <th>AÇÕES</th>
+              </tr>
+            </thead>
+            <tbody id="schoolTeacherRoomsBody"></tbody>
           </table>
         </div>
       </div>
@@ -2156,7 +2296,8 @@
     <div id="adminPageRolesInvites" class="admin-subpage hidden">
       <div class="game-layout">
         <div class="card card-teacher">
-          <h2>👥 Contas</h2>
+          <h2>👥 Membros e Contas</h2>
+          <input type="text" id="ctrlMemberSearchInput" oninput="renderAdminMembersTable()" placeholder="🔎 Pesquisar membro por nome, e-mail, telefone ou CIE..." style="width:100%; margin-bottom:10px; box-sizing:border-box;">
           <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
             <input type="email" id="ctrlResetEmailInput" placeholder="E-mail para redefinir senha" style="flex:1;">
             <button type="button" class="btn-gold btn-sm" onclick="controlSendPasswordReset()">🔑 Redefinir senha</button>
@@ -2165,9 +2306,9 @@
             <table>
               <thead>
                 <tr>
-                  <th>Usuário</th>
-                  <th>Perfil</th>
-                  <th>Assinatura</th>
+                  <th>Membro / Contato</th>
+                  <th>Perfil / Escola</th>
+                  <th>Status / Assinatura</th>
                   <th>Ações</th>
                 </tr>
               </thead>
@@ -2559,6 +2700,142 @@
   </div>
 </div>
 
-<script src="/app.js?v=62"></script>
+<div id="editMemberModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+  <div class="modal-card" style="max-width:620px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
+      <span style="background:rgba(56,189,248,0.2); color:#7dd3fc; border:1px solid rgba(56,189,248,0.45); font-size:0.75rem; font-weight:900; padding:4px 10px; border-radius:999px;">✏️ EDITAR MEMBRO</span>
+      <button type="button" class="btn-ghost btn-xs" onclick="closeEditMemberModal()">✖️ Fechar</button>
+    </div>
+    <h2 style="margin:0 0 12px 0; font-size:1.25rem; font-weight:900; color:#facc15;">Dados Cadastrais do Membro</h2>
+    <form onsubmit="event.preventDefault(); saveEditedMemberProfile();">
+      <input type="hidden" id="editMemberIdInput" value="">
+      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:10px;">
+        <div class="form-group">
+          <label for="editMemberNameInput">Nome completo</label>
+          <input type="text" id="editMemberNameInput" placeholder="Nome do membro">
+        </div>
+        <div class="form-group">
+          <label for="editMemberEmailInput">E-mail</label>
+          <input type="email" id="editMemberEmailInput" placeholder="email@exemplo.com">
+        </div>
+        <div class="form-group">
+          <label for="editMemberPhoneInput">Telefone</label>
+          <input type="text" id="editMemberPhoneInput" placeholder="(11) 99999-9999">
+        </div>
+        <div class="form-group">
+          <label for="editMemberBirthInput">Data de nascimento</label>
+          <input type="text" id="editMemberBirthInput" placeholder="AAAA-MM-DD">
+        </div>
+        <div class="form-group">
+          <label for="editMemberRoleSelect">Perfil / Cargo</label>
+          <select id="editMemberRoleSelect">
+            <option value="user">Usuário</option>
+            <option value="teacher">Professor</option>
+            <option value="operator">Operador</option>
+            <option value="moderator">Moderador</option>
+            <option value="qa_tester">Equipe de testes</option>
+            <option value="admin">Administrador</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="editMemberSchoolCieInput">Código CIE da Escola</label>
+          <input type="text" id="editMemberSchoolCieInput" maxlength="40" placeholder="Ex: 123456" style="text-transform:uppercase;">
+        </div>
+        <div class="form-group">
+          <label for="editMemberSchoolNameInput">Nome da Escola</label>
+          <input type="text" id="editMemberSchoolNameInput" placeholder="Ex: E.E. Modelo">
+        </div>
+        <div class="form-group">
+          <label for="editMemberStatusSelect">Status do membro</label>
+          <select id="editMemberStatusSelect">
+            <option value="active">Ativo</option>
+            <option value="inactive">Inativo</option>
+            <option value="suspended">Suspenso</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="editMemberSubStatusSelect">Status da assinatura</label>
+          <select id="editMemberSubStatusSelect">
+            <option value="active">Ativa</option>
+            <option value="trial">Período de teste</option>
+            <option value="expired">Expirada</option>
+            <option value="exempt">Isenta</option>
+          </select>
+        </div>
+      </div>
+      <div class="form-group">
+        <label for="editMemberNotesInput">Observações internas</label>
+        <textarea id="editMemberNotesInput" rows="2" placeholder="Observações administrativas..."></textarea>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
+        <button type="submit" class="btn-success" style="flex:1;">💾 Salvar alterações</button>
+        <button type="button" class="btn-ghost" onclick="closeEditMemberModal()">❌ Cancelar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<div id="schoolRequestModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+  <div class="modal-card">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
+      <span style="background:rgba(250,204,21,0.2); color:#fde047; border:1px solid rgba(250,204,21,0.5); font-size:0.75rem; font-weight:900; padding:4px 10px; border-radius:999px;">🏫 CADASTRAR MINHA ESCOLA</span>
+      <button type="button" class="btn-ghost btn-xs" onclick="closeSchoolRequestModal()">✖️ Fechar</button>
+    </div>
+    <h2 style="margin:0 0 6px 0; font-size:1.25rem; font-weight:900; color:#facc15;">Solicitar Cadastro de Escola</h2>
+    <p style="margin:0 0 14px 0; font-size:0.86rem; color:#cbd5e1; line-height:1.45;">
+      Informe o nome, código CIE e endereço da sua escola para validação no Painel de Controle.
+    </p>
+    <form onsubmit="event.preventDefault(); submitMySchoolRequest();">
+      <div class="form-group">
+        <label for="reqSchoolNameInput">Nome da escola</label>
+        <input type="text" id="reqSchoolNameInput" placeholder="Ex: E.E. Prof. Maria Oliveira" required>
+      </div>
+      <div class="form-group">
+        <label for="reqSchoolCieInput">Código CIE</label>
+        <input type="text" id="reqSchoolCieInput" maxlength="40" placeholder="Ex: 123456" style="text-transform:uppercase; font-weight:800;" required>
+      </div>
+      <div class="form-group">
+        <label for="reqSchoolAddressInput">Endereço completo</label>
+        <input type="text" id="reqSchoolAddressInput" placeholder="Rua, número, bairro">
+      </div>
+      <div class="form-group">
+        <label for="reqSchoolCityInput">Cidade / UF</label>
+        <input type="text" id="reqSchoolCityInput" placeholder="Ex: São Paulo / SP">
+      </div>
+      <div class="form-group">
+        <label for="reqSchoolPhoneInput">Telefone da escola</label>
+        <input type="text" id="reqSchoolPhoneInput" placeholder="(11) 0000-0000">
+      </div>
+      <div class="form-group">
+        <label for="reqSchoolNotesInput">Observações</label>
+        <textarea id="reqSchoolNotesInput" rows="2" placeholder="Informações adicionais..."></textarea>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:12px;">
+        <button type="submit" class="btn-gold" style="flex:1;">📨 Enviar solicitação</button>
+        <button type="button" class="btn-ghost" onclick="closeSchoolRequestModal()">❌ Cancelar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script>
+  (function () {
+    function syncOfflineModeBanner() {
+      const banner = document.getElementById("offlineModeBanner");
+      if (!banner) return;
+      banner.classList.toggle("hidden", navigator.onLine !== false);
+    }
+    window.addEventListener("online", syncOfflineModeBanner);
+    window.addEventListener("offline", syncOfflineModeBanner);
+    window.addEventListener("DOMContentLoaded", syncOfflineModeBanner);
+
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", function () {
+        navigator.serviceWorker.register("/sw.js").catch(function () {});
+      });
+    }
+  })();
+</script>
+<script src="/app.js?v=63"></script>
 </body>
 </html>
