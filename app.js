@@ -194,6 +194,7 @@ let pseudoFullscreenActive = false;
 
 const systemIssuesLog = [];
 const auditFindings = [];
+const workingChecksList = [];
 const closedRoomsReportList = [];
 let lastMeasuredLatencyMs = 0;
 let lastHealthLevel = "online";
@@ -845,10 +846,16 @@ function openSchoolUserDetailRoute(schoolSlug, userSlug) {
 }
 
 /* ============================================================================
-   FUNÇÕES BASE, SUPABASE, JOGO E PAINEL DE CONTROLE
+   PAINEL DE DIAGNÓSTICO INTELIGENTE (O QUE FUNCIONA E O QUE FALHA)
    ============================================================================ */
 function addUniqueFinding(targetList, finding) {
   if (!targetList.some(item => item.area === finding.area && item.title === finding.title)) targetList.push(finding);
+}
+
+function addWorkingCheck(checkName, detail = "") {
+  if (!workingChecksList.some(item => item.area === checkName)) {
+    workingChecksList.push({ area: checkName, detail });
+  }
 }
 
 function recordSystemIssue(category, summary, detail = "", severity = "error") {
@@ -1076,9 +1083,11 @@ function testFocusModeRuntimeCheck() {
   const fClock = document.getElementById("focusMathClock");
 
   if (!btnFocus || !overlay || !fGrid || !fChips || !fClock) {
-    problems.push({ severity: "FALHA", area: "Modo Foco", title: "Elementos do Modo Foco não encontrados", explanation: "Verifique os componentes do Modo Foco." });
+    problems.push({ severity: "FALHA", area: "Modo Foco", title: "Elementos do Modo Foco não encontrados", explanation: "Verifique os componentes do Modo Foco na tela." });
     return problems;
   }
+
+  addWorkingCheck("Modo Foco (Estrutura)", "Botão, grade e cronômetro presentes na tela.");
 
   if (activeRoomState && Array.isArray(activeRoomState.grid) && activeRoomState.grid.length === GRID_SIZE) {
     try {
@@ -1086,6 +1095,8 @@ function testFocusModeRuntimeCheck() {
       btnFocus.click();
       if (fGrid.children.length !== GRID_SIZE * GRID_SIZE) {
         problems.push({ severity: "FALHA", area: "Grade", title: `Grade exibiu ${fGrid.children.length} células em vez de ${GRID_SIZE * GRID_SIZE}`, explanation: "Quantidade diferente do esperado." });
+      } else {
+        addWorkingCheck("Grade 14x14 do Modo Foco", `${fGrid.children.length} células renderizadas.`);
       }
       if (wasHidden) closeMatchFocusMode();
     } catch (err) {
@@ -1097,28 +1108,57 @@ function testFocusModeRuntimeCheck() {
 
 async function runFocusedBotSuite(suiteKey = "full") {
   auditFindings.length = 0;
+  workingChecksList.length = 0;
 
   if (suiteKey === "routes_menus") {
     const requiredIds = ["btnMobileMenuToggle", "mainNavPills", "navLoginBtn", "navHomeBtn", "navSalas24hBtn", "navCreateClassBtn", "navControlPanelBtn"];
     const missing = requiredIds.filter(id => !document.getElementById(id));
-    if (missing.length) addUniqueFinding(auditFindings, { severity: "FALHA", area: "Menus", title: `Itens ausentes: ${missing.join(", ")}`, explanation: "Botões não encontrados." });
+    if (missing.length) {
+      addUniqueFinding(auditFindings, { severity: "FALHA", area: "Menus", title: `Itens ausentes: ${missing.join(", ")}`, explanation: "Botões não encontrados no DOM." });
+    } else {
+      addWorkingCheck("Menus e Navegação", "Todos os botões principais e menu mobile estão presentes.");
+    }
+    const pageIds = ["routeEntrar", "routeCadastro", "routeHome", "routeSalasOnline24h", "routeSalasOffline", "routeSalasEscolares", "routePortalProfessor", "routeControlPanel"];
+    const missingPages = pageIds.filter(id => !document.getElementById(id));
+    if (missingPages.length) {
+      addUniqueFinding(auditFindings, { severity: "FALHA", area: "Rotas", title: `Páginas ausentes: ${missingPages.join(", ")}`, explanation: "Uma ou mais rotas não possuem seção exclusiva." });
+    } else {
+      addWorkingCheck("Páginas Exclusivas PT-BR", "Todas as 8 rotas principais existem na interface.");
+    }
     renderDiagnosticsBox(); toast("🧭 Verificação de menus concluída."); return;
   }
+
   if (suiteKey === "rooms_realtime") {
     await runFullSiteAuditBot(); renderDiagnosticsBox(); toast("📡 Verificação de salas concluída."); return;
   }
+
   if (suiteKey === "roles_security") {
     if (isAdminUser() && canAccessTeacherGenerator()) {
       addUniqueFinding(auditFindings, { severity: "AVISO", area: "Perfis", title: "Acesso de professor ativo para conta administrativa", explanation: "Perfis devem ficar separados." });
+    } else {
+      addWorkingCheck("Separação de Perfis", `Perfil ativo identificado como ${getActionActorLabel()}.`);
+    }
+    if (authSession && !document.getElementById("entrarBtnEscolar")?.classList.contains("hidden")) {
+      addUniqueFinding(auditFindings, { severity: "AVISO", area: "Acesso Sem Conta", title: "Botão de entrada sem conta visível com conta conectada", explanation: "Usuários logados devem usar a conta." });
+    } else {
+      addWorkingCheck("Bloqueio de Entrada Sem Conta", "Regra de sessão conectada vs. sem conta ativa.");
     }
     renderDiagnosticsBox(); toast("🛡️ Verificação de acessos concluída."); return;
   }
+
   await runSystemHealthCheck(true);
 }
 
 async function runFullSiteAuditBot() {
   const findings = [];
+  workingChecksList.length = 0;
   closedRoomsReportList.length = 0;
+
+  if (navigator.onLine) {
+    addWorkingCheck("Rede do Dispositivo", "Navegador conectado à internet.");
+  } else {
+    addUniqueFinding(findings, { severity: "FALHA", area: "Rede", title: "Dispositivo sem conexão com a internet", explanation: "Verifique o Wi-Fi ou dados móveis." });
+  }
 
   const requiredDomIds = [
     "routeEntrar", "routeCadastro", "routeHome", "routeSalasOnline24h", "routeSalasOffline",
@@ -1128,24 +1168,43 @@ async function runFullSiteAuditBot() {
     "recompositionChoiceModal", "eliminatedPlayerModal", "toastStackContainer"
   ];
   const missingDom = requiredDomIds.filter(id => !document.getElementById(id));
-  if (missingDom.length) addUniqueFinding(findings, { severity: "FALHA", area: "Interface", title: `Componentes ausentes: ${missingDom.join(", ")}`, explanation: "Elementos não localizados." });
+  if (missingDom.length) {
+    addUniqueFinding(findings, { severity: "FALHA", area: "Interface", title: `Componentes ausentes: ${missingDom.join(", ")}`, explanation: "Elementos não localizados." });
+  } else {
+    addWorkingCheck("Interface e Modais", "Todos os componentes principais e notificações estão carregados.");
+  }
 
   testFocusModeRuntimeCheck().forEach(f => addUniqueFinding(findings, f));
+
+  if (window.supabase?.createClient) {
+    addWorkingCheck("SDK Tempo Real", "Biblioteca de tempo real carregada no navegador.");
+  } else {
+    addUniqueFinding(findings, { severity: "FALHA", area: "Tempo Real", title: "SDK de tempo real não carregado", explanation: "Atualizações ao vivo podem falhar." });
+  }
 
   const t0 = performance.now();
   try {
     const cfgRes = await fetch(`${SUPABASE_URL}/rest/v1/platform_config?id=eq.global&select=bot_test_enabled`, { cache: "no-store", headers: { "apikey": SUPABASE_KEY } });
     lastMeasuredLatencyMs = Math.round(performance.now() - t0);
-    if (!cfgRes.ok) addUniqueFinding(findings, { severity: "FALHA", area: "Conexão", title: `Resposta ${cfgRes.status}`, explanation: "Falha ao verificar status." });
+    if (!cfgRes.ok) {
+      const errTxt = await cfgRes.text().catch(() => "");
+      addUniqueFinding(findings, { severity: "FALHA", area: "Banco / Config", title: `Falha ${cfgRes.status} em platform_config`, explanation: errTxt || "Não foi possível ler platform_config." });
+    } else {
+      addWorkingCheck("Conexão com Banco", `Resposta em ${lastMeasuredLatencyMs} ms.`);
+    }
   } catch (err) {
     lastMeasuredLatencyMs = Math.round(performance.now() - t0);
-    addUniqueFinding(findings, { severity: "FALHA", area: "Rede", title: `Falha de conexão: ${err?.message || "sem rede"}`, explanation: "Verifique a internet." });
+    addUniqueFinding(findings, { severity: "FALHA", area: "Rede", title: `Falha de conexão: ${err?.message || "sem rede"}`, explanation: "Sem comunicação com o servidor de dados." });
     return findings;
   }
 
   try {
     const roomsRes = await fetch(`${SUPABASE_URL}/rest/v1/salas?select=pin,owner_id,state,deleted_at,admin_locked,admin_deleted&limit=50`, { cache: "no-store", headers: getHeaders(false) });
-    if (roomsRes.ok) {
+    if (!roomsRes.ok) {
+      const errTxt = await roomsRes.text().catch(() => "");
+      addUniqueFinding(findings, { severity: "FALHA", area: "Tabela Salas", title: `Erro ${roomsRes.status} ao consultar salas`, explanation: errTxt || "Falha ao ler salas." });
+    } else {
+      addWorkingCheck("Tabela de Salas", "Leitura de salas funcionando.");
       const rRows = await roomsRes.json().catch(() => []);
       if (Array.isArray(rRows)) {
         rRows.forEach(r => {
@@ -1154,7 +1213,23 @@ async function runFullSiteAuditBot() {
         });
       }
     }
-  } catch (e) {}
+  } catch (e) {
+    addUniqueFinding(findings, { severity: "FALHA", area: "Tabela Salas", title: e?.message || "Erro ao consultar salas", explanation: "Falha de leitura nas salas." });
+  }
+
+  const sessionErrors = systemIssuesLog.filter(item => item.severity === "error");
+  if (sessionErrors.length) {
+    sessionErrors.slice(0, 8).forEach(errItem => {
+      addUniqueFinding(findings, {
+        severity: "ERRO CAPTURADO",
+        area: errItem.category || "Sessão",
+        title: errItem.summary,
+        explanation: errItem.detail || `Registrado às ${errItem.time}.`
+      });
+    });
+  } else {
+    addWorkingCheck("Logs da Sessão", "Nenhum erro de script ou requisição capturado nesta sessão.");
+  }
 
   syncClosedRoomsAlertLight();
   return findings;
@@ -1164,24 +1239,47 @@ function buildDiagnosticsText() {
   const isStaff = canAccessControlPanel();
   const combined = isStaff ? [...auditFindings] : [];
   const lines = [
-    "=== RELATÓRIO DE DIAGNÓSTICO — CSI TORNEIO ===",
+    "=== DIAGNÓSTICO COMPLETO DO SISTEMA — CSI TORNEIO ===",
     `Data/Hora: ${new Date().toLocaleString("pt-BR")}`,
     `Área atual: ${window.location.pathname || "/"}`,
-    `Status: ${lastHealthLevel.toUpperCase()} (${lastHealthSummary})`,
+    `Status atual: ${lastHealthLevel.toUpperCase()} (${lastHealthSummary})`,
     `Tempo de resposta: ${lastMeasuredLatencyMs ? `${lastMeasuredLatencyMs} ms` : "não medido"}`,
     `Salas fechadas: ${closedRoomsReportList.length}`,
     `Conta: ${authSession?.user?.email || "Sem conta"} • Perfil: ${getActionActorLabel()}`,
     ""
   ];
-  lines.push(`--- RESULTADOS (${combined.length}) ---`);
-  if (!combined.length) lines.push("Nenhum problema encontrado na verificação atual.");
-  else combined.forEach((f, idx) => { lines.push(`${idx + 1}. [${f.severity}] (${f.area}) ${f.title}`); lines.push(`   Detalhe: ${f.explanation}`); });
+
+  lines.push(`--- ❌ O QUE NÃO ESTÁ FUNCIONANDO / FALHAS (${combined.length}) ---`);
+  if (!combined.length) {
+    lines.push("Nenhuma falha encontrada nos testes ativos nem nos logs desta sessão.");
+  } else {
+    combined.forEach((f, idx) => {
+      lines.push(`${idx + 1}. [${f.severity}] (${f.area}) ${f.title}`);
+      lines.push(`   Detalhe / Causa: ${f.explanation}`);
+    });
+  }
+
+  lines.push("", `--- ✅ O QUE ESTÁ FUNCIONANDO (${workingChecksList.length}) ---`);
+  if (!workingChecksList.length) {
+    lines.push("Execute 'Testar tudo' para gerar a lista completa de itens verificados.");
+  } else {
+    workingChecksList.forEach((w, idx) => {
+      lines.push(`${idx + 1}. [OK] (${w.area}) ${w.detail || "Funcionando normalmente."}`);
+    });
+  }
 
   if (isStaff) {
-    lines.push("", `--- REGISTROS DA SESSÃO (${systemIssuesLog.length}) ---`);
-    if (!systemIssuesLog.length) lines.push("Nenhum registro na sessão.");
-    else systemIssuesLog.forEach((iss, i) => { lines.push(`[${i + 1}] ${iss.time} | ${iss.actor || getActionActorLabel()} | ${iss.summary}`); if (iss.detail) lines.push(`    ${iss.detail}`); });
+    lines.push("", `--- 🕒 HISTÓRICO COMPLETO DA SESSÃO (${systemIssuesLog.length}) ---`);
+    if (!systemIssuesLog.length) {
+      lines.push("Nenhum registro na sessão.");
+    } else {
+      systemIssuesLog.forEach((iss, i) => {
+        lines.push(`[${i + 1}] ${iss.time} | ${iss.actor || getActionActorLabel()} | ${iss.summary}`);
+        if (iss.detail) lines.push(`    ${iss.detail}`);
+      });
+    }
   }
+
   return lines.join("\n");
 }
 
@@ -1197,8 +1295,23 @@ async function runSystemHealthCheck(showFeedbackToast = false) {
     auditFindings.length = 0;
     const botFindings = await runFullSiteAuditBot();
     botFindings.forEach(item => addUniqueFinding(auditFindings, item));
-    updateSystemHealthIndicator(lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS ? "slow" : "online");
-    if (showFeedbackToast) toast(`🔎 Verificação concluída (${lastMeasuredLatencyMs || 120} ms).`);
+
+    const hasError = auditFindings.some(f => f.severity.includes("FALHA") || f.severity.includes("ERRO"));
+    const hasWarn = auditFindings.some(f => f.severity.includes("AVISO"));
+
+    if (!navigator.onLine || lastMeasuredLatencyMs >= VERY_SLOW_LATENCY_THRESHOLD_MS) {
+      updateSystemHealthIndicator("error", !navigator.onLine ? "Sem conexão com a internet." : `Conexão lenta (${lastMeasuredLatencyMs} ms).`);
+      if (showFeedbackToast) toast("🔴 Sem rede ou conexão muito lenta.");
+    } else if (hasError && canAccessControlPanel()) {
+      updateSystemHealthIndicator("error", `${auditFindings.length} falha(s) encontrada(s) — veja o diagnóstico.`);
+      if (showFeedbackToast) toast("🔴 Falha encontrada — relatório atualizado.");
+    } else if (hasWarn || lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS) {
+      updateSystemHealthIndicator("slow", lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS ? `Conexão lenta (${lastMeasuredLatencyMs} ms).` : "Aviso detectado.");
+      if (showFeedbackToast) toast("🟡 Aviso ou conexão lenta detectada.");
+    } else {
+      updateSystemHealthIndicator("online", `Online (${lastMeasuredLatencyMs || 120} ms).`);
+      if (showFeedbackToast) toast(`🟢 Tudo verificado (${lastMeasuredLatencyMs || 120} ms).`);
+    }
   } finally {
     healthCheckInFlight = false;
   }
@@ -1215,7 +1328,7 @@ async function copyDiagnosticsReport() {
 }
 
 function clearDiagnosticsHistory() {
-  systemIssuesLog.length = 0; auditFindings.length = 0;
+  systemIssuesLog.length = 0; auditFindings.length = 0; workingChecksList.length = 0;
   renderDiagnosticsBox(); renderAdminHistoryView(); toast("Histórico limpo.");
 }
 
@@ -1275,10 +1388,7 @@ function openMatchFocusMode() {
   story.words.forEach(w => { wordClsMap[w.word] = w.cls; });
   const foundCoords = {};
   (activeRoomState.wordPlacements || []).forEach(pl => {
-    if (claimed[pl.word]) {
-      const col = CLASS_COLORS[wordClsMap[pl.word]] || "#10b981";
-      pl.coords.forEach(coord => { foundCoords[coord] = col; });
-    }
+    if (claimed[pl.word]) { const col = CLASS_COLORS[wordClsMap[pl.word]] || "#10b981"; pl.coords.forEach(coord => { foundCoords[coord] = col; }); }
   });
   for (let r = 0; r < GRID_SIZE; r++) for (let c = 0; c < GRID_SIZE; c++) {
     const cell = document.createElement("div");
