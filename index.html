@@ -1486,21 +1486,27 @@
   <section id="routeCadastro" class="route-view hidden">
     <div class="standalone-page-card">
       <h1 style="font-size:1.55rem; font-weight:900; margin-top:4px;">🪪 CADASTRE-SE</h1>
-      <p style="color:#cbd5e1; font-size:0.88rem; margin-top:4px;">Salve seu progresso, pontos e conquistas. Estudantes entram pelo código escolar sem conta.</p>
+      <p style="color:#cbd5e1; font-size:0.88rem; margin-top:4px;">Crie sua conta. E-mails institucionais de professores da rede (<strong>@prof.educacao.sp.gov.br</strong> ou <strong>@professor.educacao.sp.gov.br</strong>) ativam o Portal do Professor.</p>
 
       <div class="form-group" style="margin-top:14px;">
-        <label>Nome</label>
-        <input type="text" id="cadastroNomeInput" placeholder="Seu nome">
+        <label>Nome completo</label>
+        <input type="text" id="cadastroNomeInput" placeholder="Seu nome completo" autocomplete="name">
       </div>
       <div class="form-group">
         <label>E-mail</label>
-        <input type="email" id="cadastroEmailInput" placeholder="seuemail@exemplo.com">
+        <input type="email" id="cadastroEmailInput" placeholder="seuemail@exemplo.com" autocomplete="email">
+      </div>
+      <div class="form-group">
+        <label>Data de nascimento</label>
+        <input type="date" id="cadastroNascimentoInput">
       </div>
       <div class="form-group">
         <label>Senha (mínimo 6 caracteres)</label>
-        <input type="password" id="cadastroSenhaInput" placeholder="Crie uma senha">
+        <input type="password" id="cadastroSenhaInput" placeholder="Crie uma senha" autocomplete="new-password">
       </div>
       <button type="button" class="btn-gold" style="width:100%;" onclick="submitCadastroPage()">CADASTRE-SE</button>
+
+      <div id="cadastroInstitutionalNotice" class="teacher-guide-banner hidden" style="margin-top:14px;"></div>
 
       <div class="duo-actions-stack">
         <button type="button" class="duo-btn duo-btn-login" onclick="navigateToRoute('/entrar')">↪ ENTRAR</button>
@@ -1723,7 +1729,7 @@
       <p>Acesse sua conta de professor para abrir e gerenciar suas turmas.</p>
       <div class="form-group">
         <label>E-mail</label>
-        <input type="email" id="teacherLoginEmail" placeholder="professor@escola.com.br">
+        <input type="email" id="teacherLoginEmail" placeholder="professor@prof.educacao.sp.gov.br">
       </div>
       <div class="form-group">
         <label>Senha</label>
@@ -2367,6 +2373,6 @@
     };
   }
 </script>
-<script src="/app.js?v=55"></script>
+<script src="/app.js?v=56"></script>
 </body>
 </html>
