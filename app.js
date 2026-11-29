@@ -179,6 +179,44 @@ let lastHealthLevel = "online";
 let lastHealthSummary = "Sistema operacional e conectado.";
 
 /* ============================================================================
+   MENU HAMBÚRGUER, SUBMENUS E VISIBILIDADE POR LOGIN / CARGO
+   ============================================================================ */
+function handleNavGroupClick(route, submenuId) {
+  if (window.innerWidth <= 860 && submenuId) {
+    const sub = document.getElementById(submenuId);
+    if (sub) {
+      const wasOpen = sub.classList.contains("open");
+      document.querySelectorAll(".mobile-submenu-list").forEach(el => {
+        el.classList.remove("open");
+      });
+      if (!wasOpen) {
+        sub.classList.add("open");
+        return;
+      }
+    }
+  }
+  navigateToRoute(route);
+}
+
+function syncMenuRoleVisibility() {
+  const isLogged = !!authSession;
+  const canCtrl = canAccessControlPanel();
+
+  const navGroupAdmin = document.getElementById("navGroupAdmin");
+  const navGroupTeacher = document.getElementById("navGroupTeacher");
+  const navControlBtn = document.getElementById("navControlPanelBtn");
+  const homeAdminCard = document.getElementById("homeAdminCard");
+
+  if (navGroupAdmin) navGroupAdmin.classList.toggle("hidden", !canCtrl);
+  if (navControlBtn) navControlBtn.classList.toggle("hidden", !canCtrl);
+  if (homeAdminCard) homeAdminCard.style.display = canCtrl ? "flex" : "none";
+
+  if (navGroupTeacher) {
+    navGroupTeacher.classList.toggle("hidden", !isLogged);
+  }
+}
+
+/* ============================================================================
    TELAS DE ESPERA, RECOMPOSIÇÃO (2 MIN OU 3 CONTAS) E ELIMINAÇÃO
    ============================================================================ */
 function renderWaitingParticipantsList() {
@@ -1111,8 +1149,7 @@ function closeMatchFocusMode() {
 }
 
 /* ============================================================================
-   MOTOR DO JOGO: 1 QUESTÃO NO CRONÔMETRO, 3 QUESTÕES NAS 16 PALAVRAS,
-   REPESCAGEM (2 MIN OU 3 CONTAS) E ELIMINAÇÃO
+   MOTOR DO JOGO, SALAS, PROFESSOR E ADMIN
    ============================================================================ */
 let mathSessionState = {
   active: false,
@@ -1270,9 +1307,8 @@ function toggleMobileNavDrawer(forceClose = false) {
     nav.classList.remove("mobile-open");
     backdrop?.classList.remove("open");
   } else {
-    const nextOpen = !nav.classList.toggle("mobile-open");
-    nav.classList.toggle("mobile-open", nextOpen);
-    backdrop?.classList.toggle("open", nextOpen);
+    const open = nav.classList.toggle("mobile-open");
+    backdrop?.classList.toggle("open", open);
   }
 }
 
@@ -1643,10 +1679,7 @@ function syncEliminationPenaltyUi() {
 }
 
 function updateNavVisibility() {
-  const canCtrl = canAccessControlPanel();
-  document.getElementById("navControlPanelBtn")?.classList.toggle("hidden", !canCtrl);
-  const homeAdminCard = document.getElementById("homeAdminCard");
-  if (homeAdminCard) homeAdminCard.style.display = canCtrl ? "flex" : "none";
+  syncMenuRoleVisibility();
 }
 
 function normalizePath(pathname) {
