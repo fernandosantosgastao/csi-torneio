@@ -846,7 +846,7 @@ function openSchoolUserDetailRoute(schoolSlug, userSlug) {
 }
 
 /* ============================================================================
-   PAINEL DE DIAGNÓSTICO INTELIGENTE (O QUE FUNCIONA E O QUE FALHA)
+   DIAGNÓSTICO PROFUNDO (HTML, ROTAS, JOGABILIDADE, BANCO E SESSÃO)
    ============================================================================ */
 function addUniqueFinding(targetList, finding) {
   if (!targetList.some(item => item.area === finding.area && item.title === finding.title)) targetList.push(finding);
@@ -1074,6 +1074,112 @@ function renderAdminHistoryView() {
     .join("\n");
 }
 
+function runHtmlJsBindingAudit() {
+  const problems = [];
+  const allElements = Array.from(document.querySelectorAll("*"));
+
+  const seenIds = new Set();
+  allElements.forEach(el => {
+    if (!el.id) return;
+    if (seenIds.has(el.id)) {
+      problems.push({
+        severity: "FALHA / HTML",
+        area: "ID Duplicado",
+        title: `ID duplicado no HTML: #${el.id}`,
+        explanation: "Elementos com o mesmo ID podem causar leitura ou atualização no lugar errado."
+      });
+    } else {
+      seenIds.add(el.id);
+    }
+  });
+
+  const fnRegex = /([a-zA-Z0-9_$]+)\s*\(/g;
+  const missingHandlers = new Set();
+
+  allElements.forEach(el => {
+    const onclickCode = el.getAttribute("onclick");
+    if (!onclickCode) return;
+    let match;
+    fnRegex.lastIndex = 0;
+    while ((match = fnRegex.exec(onclickCode)) !== null) {
+      const fnName = match[1];
+      if (["event", "this", "if", "return"].includes(fnName)) continue;
+      if (typeof window[fnName] !== "function") {
+        missingHandlers.add(fnName);
+      }
+    }
+  });
+
+  if (missingHandlers.size > 0) {
+    problems.push({
+      severity: "FALHA / HTML-JS",
+      area: "Ações de Botões",
+      title: `Funções chamadas no HTML não encontradas no JS: ${Array.from(missingHandlers).join(", ")}`,
+      explanation: "Clicar nesses botões não executará a ação esperada."
+    });
+  } else {
+    addWorkingCheck("Vínculo HTML ↔ JS", "Todas as funções ligadas a cliques na interface existem na execução.");
+  }
+
+  return problems;
+}
+
+function runGameplayEngineAudit() {
+  const problems = [];
+
+  if (!Array.isArray(STORIES) || STORIES.length === 0) {
+    problems.push({ severity: "FALHA / JOGO", area: "Contos e Palavras", title: "Lista de contos vazia ou inválida", explanation: "Sem contos não há palavras para jogar." });
+    return problems;
+  }
+
+  let totalWordsChecked = 0;
+  let invalidClassWords = 0;
+  STORIES.forEach((st, sIdx) => {
+    if (!Array.isArray(st.words) || st.words.length === 0) {
+      problems.push({ severity: "FALHA / JOGO", area: "Conto", title: `Conto #${sIdx + 1} sem lista de palavras`, explanation: "O conto não possui palavras configuradas." });
+    } else {
+      st.words.forEach(w => {
+        totalWordsChecked++;
+        if (!GRAMMAR_CLASSES.includes(w.cls)) invalidClassWords++;
+      });
+    }
+  });
+
+  if (invalidClassWords > 0) {
+    problems.push({ severity: "FALHA / JOGO", area: "Classes Gramaticais", title: `${invalidClassWords} palavra(s) com classificação fora da lista`, explanation: "A resposta correta pode não bater com as opções do quiz." });
+  } else {
+    addWorkingCheck("Base de Palavras e Quiz", `${STORIES.length} contos e ${totalWordsChecked} palavras validados.`);
+  }
+
+  try {
+    const sample = buildWordSearchMatrix("audit_check_seed", STORIES[0].words);
+    const validGrid = Array.isArray(sample?.grid) && sample.grid.length === GRID_SIZE && sample.grid.every(row => Array.isArray(row) && row.length === GRID_SIZE);
+    if (!validGrid) {
+      problems.push({ severity: "FALHA / JOGO", area: "Grade 14×14", title: "Gerador da grade não produziu 14×14 células", explanation: "A grade do jogo fica incompleta." });
+    } else {
+      addWorkingCheck("Gerador de Grade 14×14", "Matriz 14×14 e posicionamento de palavras funcionando.");
+    }
+  } catch (err) {
+    problems.push({ severity: "FALHA / JOGO", area: "Gerador de Grade", title: err?.message || "Erro ao gerar grade", explanation: "Falha ao montar o tabuleiro." });
+  }
+
+  try {
+    const prevState = activeRoomState;
+    if (!activeRoomState) activeRoomState = { storyIdx: 0, claimedWords: {} };
+    const mathTask = generateMathProblem();
+    if (!mathTask || !mathTask.question || !Array.isArray(mathTask.options) || mathTask.options.length < 4 || !mathTask.options.includes(mathTask.correct)) {
+      problems.push({ severity: "FALHA / JOGO", area: "Desafios Matemáticos", title: "Gerador de questões matemáticas inválido", explanation: "A pergunta ou opções da conta não foram geradas corretamente." });
+    } else {
+      addWorkingCheck("Desafio Matemático", "Geração de perguntas e alternativas validada.");
+    }
+    activeRoomState = prevState;
+  } catch (err) {
+    problems.push({ severity: "FALHA / JOGO", area: "Desafio Matemático", title: err?.message || "Erro na questão matemática", explanation: "Falha ao gerar cálculo." });
+  }
+
+  return problems;
+}
+
 function testFocusModeRuntimeCheck() {
   const problems = [];
   const btnFocus = document.getElementById("btnEnterFocusMode");
@@ -1096,7 +1202,7 @@ function testFocusModeRuntimeCheck() {
       if (fGrid.children.length !== GRID_SIZE * GRID_SIZE) {
         problems.push({ severity: "FALHA", area: "Grade", title: `Grade exibiu ${fGrid.children.length} células em vez de ${GRID_SIZE * GRID_SIZE}`, explanation: "Quantidade diferente do esperado." });
       } else {
-        addWorkingCheck("Grade 14x14 do Modo Foco", `${fGrid.children.length} células renderizadas.`);
+        addWorkingCheck("Grade 14×14 do Modo Foco", `${fGrid.children.length} células renderizadas.`);
       }
       if (wasHidden) closeMatchFocusMode();
     } catch (err) {
@@ -1125,11 +1231,14 @@ async function runFocusedBotSuite(suiteKey = "full") {
     } else {
       addWorkingCheck("Páginas Exclusivas PT-BR", "Todas as 8 rotas principais existem na interface.");
     }
-    renderDiagnosticsBox(); toast("🧭 Verificação de menus concluída."); return;
+    runHtmlJsBindingAudit().forEach(p => addUniqueFinding(auditFindings, p));
+    renderDiagnosticsBox(); toast("🧭 Verificação completa de menus e rotas concluída."); return;
   }
 
   if (suiteKey === "rooms_realtime") {
-    await runFullSiteAuditBot(); renderDiagnosticsBox(); toast("📡 Verificação de salas concluída."); return;
+    await runFullSiteAuditBot();
+    runGameplayEngineAudit().forEach(p => addUniqueFinding(auditFindings, p));
+    renderDiagnosticsBox(); toast("📡 Verificação completa de salas e jogabilidade concluída."); return;
   }
 
   if (suiteKey === "roles_security") {
@@ -1143,7 +1252,8 @@ async function runFocusedBotSuite(suiteKey = "full") {
     } else {
       addWorkingCheck("Bloqueio de Entrada Sem Conta", "Regra de sessão conectada vs. sem conta ativa.");
     }
-    renderDiagnosticsBox(); toast("🛡️ Verificação de acessos concluída."); return;
+    runHtmlJsBindingAudit().forEach(p => addUniqueFinding(auditFindings, p));
+    renderDiagnosticsBox(); toast("🛡️ Verificação completa de acessos concluída."); return;
   }
 
   await runSystemHealthCheck(true);
@@ -1174,6 +1284,8 @@ async function runFullSiteAuditBot() {
     addWorkingCheck("Interface e Modais", "Todos os componentes principais e notificações estão carregados.");
   }
 
+  runHtmlJsBindingAudit().forEach(f => addUniqueFinding(findings, f));
+  runGameplayEngineAudit().forEach(f => addUniqueFinding(findings, f));
   testFocusModeRuntimeCheck().forEach(f => addUniqueFinding(findings, f));
 
   if (window.supabase?.createClient) {
@@ -1219,7 +1331,7 @@ async function runFullSiteAuditBot() {
 
   const sessionErrors = systemIssuesLog.filter(item => item.severity === "error");
   if (sessionErrors.length) {
-    sessionErrors.slice(0, 8).forEach(errItem => {
+    sessionErrors.slice(0, 12).forEach(errItem => {
       addUniqueFinding(findings, {
         severity: "ERRO CAPTURADO",
         area: errItem.category || "Sessão",
