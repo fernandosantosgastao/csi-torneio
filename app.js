@@ -2237,6 +2237,12 @@ function getCurrentPlayerRecord() {
   return activeRoomState.players?.[makePlayerKey(activePlayerNick, activePlayerClass)] || null;
 }
 
+function isCurrentPlayerPermanentlyEliminated() {
+  const me = getCurrentPlayerRecord();
+  if (!me) return false;
+  return !!(me.eliminatedPermanent || me.removedFromRoom);
+}
+
 function isCurrentPlayerEliminated() {
   const me = getCurrentPlayerRecord();
   if (!me) return false;
@@ -2290,9 +2296,15 @@ function syncEliminationPenaltyUi() {
   if (!me) { banner?.classList.add("hidden"); playable?.classList.remove("arena-locked-overlay"); return; }
 
   if (me.eliminatedPermanent) {
-    closeRecompositionChoiceModal(); banner?.classList.remove("hidden"); playable?.classList.add("arena-locked-overlay");
+    mathSessionState.active = false;
+    mathSessionState.task = null;
+    clearPendingMathSession();
+    document.getElementById("twoMinMathModal")?.classList.add("hidden");
+    closeRecompositionChoiceModal();
+    banner?.classList.remove("hidden");
+    playable?.classList.add("arena-locked-overlay");
     if (clockEl) clockEl.textContent = "ELIMINADO";
-    if (descEl) descEl.textContent = "Você foi eliminado da partida.";
+    if (descEl) descEl.textContent = "Você foi eliminado da partida. Você pode acompanhar o jogo, mas não pode participar até ser recolocado.";
     return;
   }
 
@@ -2310,10 +2322,14 @@ function syncEliminationPenaltyUi() {
   }
 }
 
-function openRecompositionChoiceModal() { document.getElementById("recompositionChoiceModal")?.classList.remove("hidden"); }
+function openRecompositionChoiceModal() {
+  if (isCurrentPlayerPermanentlyEliminated()) return;
+  document.getElementById("recompositionChoiceModal")?.classList.remove("hidden");
+}
 function closeRecompositionChoiceModal() { document.getElementById("recompositionChoiceModal")?.classList.add("hidden"); }
 
 function chooseRecompWaitTwoMinutes() {
+  if (isCurrentPlayerPermanentlyEliminated()) return;
   const me = getCurrentPlayerRecord();
   if (me) { me.eliminated = true; me.penaltyUntilMs = Date.now() + PENALTY_DEFAULT_MS; }
   closeRecompositionChoiceModal();
@@ -2322,14 +2338,25 @@ function chooseRecompWaitTwoMinutes() {
 }
 
 function chooseRecompSolveThreeMath() {
+  if (isCurrentPlayerPermanentlyEliminated()) return;
   closeRecompositionChoiceModal();
   startMathQueue("recomposition", RECOMP_MATH_COUNT, "Resolva 3 contas para voltar à partida.");
 }
 
-function openEliminatedPlayerModal(subMsg = "Você foi eliminado da partida.") {
+function openEliminatedPlayerModal(subMsg = "Você foi eliminado da partida. Você pode acompanhar os outros jogando, mas não pode participar até ser recolocado.") {
   const me = getCurrentPlayerRecord();
   document.getElementById("eliminatedModalSubtitle").textContent = subMsg;
   document.getElementById("eliminatedModalScore").textContent = `${Number(me?.score || 0)} pts`;
+  const card = document.querySelector("#eliminatedPlayerModal .eliminated-modal-card");
+  if (card && !document.getElementById("btnWatchMatchAsSpectator")) {
+    const closeBtn = card.querySelector("button");
+    if (closeBtn) {
+      closeBtn.id = "btnWatchMatchAsSpectator";
+      closeBtn.className = "btn-gold btn-sm";
+      closeBtn.textContent = "👁️ Acompanhar partida";
+      closeBtn.onclick = () => closeEliminatedPlayerModal();
+    }
+  }
   document.getElementById("eliminatedPlayerModal")?.classList.remove("hidden");
 }
 
@@ -2636,7 +2663,11 @@ async function activatePlayerArena(pin, nick, cls, roomRow, skipJoinEvent = fals
   updateOnlineCounterUi(); renderArenaBoard(true); startTwoMinMathLoop();
   await fetchRecentEventsAndSubscribe(cleanPin, skipJoinEvent ? null : pKey, skipJoinEvent ? null : nick, cls);
 
-  if (!restorePendingMathSessionIfAny() && me && !me.eliminatedPermanent && !me.removedFromRoom && me.eliminated) openRecompositionChoiceModal();
+  if (me && me.eliminatedPermanent) {
+    openEliminatedPlayerModal("Você foi eliminado da partida. Você pode acompanhar o jogo, mas não pode participar até ser recolocado.");
+  } else if (!restorePendingMathSessionIfAny() && me && !me.eliminatedPermanent && !me.removedFromRoom && me.eliminated) {
+    openRecompositionChoiceModal();
+  }
 }
 
 async function openRoomBySlugRoute(pin, slugRoute) {
@@ -2810,13 +2841,19 @@ function applyEventToLocalRoom(ev) {
     } else if (ev.event_type === "MATH_SOLVED" && !pl.eliminated && !pl.eliminatedPermanent && !pl.removedFromRoom) {
       const pts = Number(ev.points || 60);
       pl.score = Number(pl.score || 0) + pts; pl.stageScore = Number(pl.stageScore || 0) + pts; pl.mathSolved = Number(pl.mathSolved || 0) + 1;
-    } else if (ev.event_type === "RECOMP_COMPLETED") {
-      pl.eliminated = false; pl.eliminatedPermanent = false; pl.penaltyUntilMs = 0;
+    } else if (ev.event_type === "RECOMP_COMPLETED" && !pl.eliminatedPermanent) {
+      pl.eliminated = false; pl.penaltyUntilMs = 0;
       const pts = Number(ev.points || 50); pl.score = Number(pl.score || 0) + pts; pl.stageScore = Number(pl.stageScore || 0) + pts;
       if (myKey && pk === myKey) closeRecompositionChoiceModal();
     } else if (ev.event_type === "RECOMP_FAILED_ELIMINATED") {
-      pl.eliminated = true; pl.eliminatedPermanent = true;
-      if (myKey && pk === myKey && isStudentInActiveArena()) openEliminatedPlayerModal("Você errou 3 vezes nas contas da recomposição.");
+      pl.eliminated = false; pl.eliminatedPermanent = true; pl.penaltyUntilMs = 0;
+      if (myKey && pk === myKey && isStudentInActiveArena()) {
+        mathSessionState.active = false;
+        mathSessionState.task = null;
+        clearPendingMathSession();
+        document.getElementById("twoMinMathModal")?.classList.add("hidden");
+        openEliminatedPlayerModal("Você errou 3 vezes nas contas da recomposição. Você pode acompanhar a partida sem participar.");
+      }
     }
   }
 
@@ -2832,13 +2869,29 @@ function applyEventToLocalRoom(ev) {
     const tKey = ev.target_player_key || pk;
     if (activeRoomState.players[tKey]) {
       activeRoomState.players[tKey].eliminated = false; activeRoomState.players[tKey].eliminatedPermanent = false; activeRoomState.players[tKey].removedFromRoom = false; activeRoomState.players[tKey].penaltyUntilMs = 0;
-      if (myKey && tKey === myKey) { mathSessionState.active = false; clearPendingMathSession(); document.getElementById("twoMinMathModal")?.classList.add("hidden"); closeRecompositionChoiceModal(); closeEliminatedPlayerModal(); toast("🎉 Você voltou para a partida."); }
+      if (myKey && tKey === myKey) {
+        mathSessionState.active = false;
+        clearPendingMathSession();
+        document.getElementById("twoMinMathModal")?.classList.add("hidden");
+        closeRecompositionChoiceModal();
+        closeEliminatedPlayerModal();
+        toast("🎉 Você foi recolocado e já pode voltar a jogar.");
+      }
     }
   } else if (ev.event_type === "ADMIN_ELIMINATE_PLAYER") {
     const tKey = ev.target_player_key || pk;
     if (activeRoomState.players[tKey]) {
-      activeRoomState.players[tKey].eliminated = true; activeRoomState.players[tKey].eliminatedPermanent = false; activeRoomState.players[tKey].penaltyUntilMs = Date.now() + Number(ev.bonus_points || PENALTY_DEFAULT_MS);
-      if (myKey && tKey === myKey && isStudentInActiveArena()) openRecompositionChoiceModal();
+      activeRoomState.players[tKey].eliminated = false;
+      activeRoomState.players[tKey].eliminatedPermanent = true;
+      activeRoomState.players[tKey].penaltyUntilMs = 0;
+      if (myKey && tKey === myKey && isStudentInActiveArena()) {
+        mathSessionState.active = false;
+        mathSessionState.task = null;
+        clearPendingMathSession();
+        document.getElementById("twoMinMathModal")?.classList.add("hidden");
+        closeRecompositionChoiceModal();
+        openEliminatedPlayerModal("Você foi eliminado da partida. Você pode acompanhar os outros jogando, mas não pode participar até ser recolocado.");
+      }
     }
   } else if (ev.event_type === "ADMIN_REMOVE_PLAYER") {
     const tKey = ev.target_player_key || pk;
@@ -2864,6 +2917,7 @@ function getRankSortedPlayersForStage() {
 
 function checkAll16WordsCompletedAutoAdvance() {
   if (!activeRoomState || !activeRoomPin || autoStageAdvanceInFlight || activeRoomState.closed || activeRoomState.ended) return;
+  if (isCurrentPlayerPermanentlyEliminated()) return;
   const story = STORIES[(activeRoomState.storyIdx || 0) % STORIES.length];
   if (Object.keys(activeRoomState.claimedWords || {}).length >= (story?.words?.length || 16)) {
     const me = getCurrentPlayerRecord();
@@ -2894,6 +2948,17 @@ async function pollRoomEventsIncremental(cleanPin) {
       }
       const prevClock = ensureRoomSharedMathClock();
       const nextClock = Number(snap.state.mathCycleStartMs || 0) > 0 ? Number(snap.state.mathCycleStartMs) : prevClock;
+      const mergedPlayers = { ...(snap.state.players || {}), ...(activeRoomState.players || {}) };
+      Object.keys(snap.state.players || {}).forEach(k => {
+        if (snap.state.players[k]) {
+          mergedPlayers[k] = {
+            ...mergedPlayers[k],
+            ...snap.state.players[k],
+            eliminatedPermanent: !!snap.state.players[k].eliminatedPermanent,
+            removedFromRoom: !!snap.state.players[k].removedFromRoom
+          };
+        }
+      });
       activeRoomState = {
         ...activeRoomState,
         ...snap.state,
@@ -2902,7 +2967,7 @@ async function pollRoomEventsIncremental(cleanPin) {
         ended: snap.state.ended !== undefined ? snap.state.ended : activeRoomState.ended,
         closed: snap.state.closed !== undefined ? snap.state.closed : activeRoomState.closed,
         claimedWords: { ...(snap.state.claimedWords || {}), ...(activeRoomState.claimedWords || {}) },
-        players: { ...(activeRoomState.players || {}), ...(snap.state.players || {}) }
+        players: mergedPlayers
       };
     }
 
@@ -2963,6 +3028,26 @@ async function fetchRecentEventsAndSubscribe(pin, pKey, nick, cls) {
 
   if (liveSyncFallbackInterval) clearInterval(liveSyncFallbackInterval);
   liveSyncFallbackInterval = setInterval(() => { if (activeRoomPin === cleanPin && !isOfflineBotMode) pollRoomEventsIncremental(cleanPin); }, 1800);
+}
+
+async function persistPlayerStatusInRoomState(pin, playerKey, patchPlayerObj) {
+  if (isOfflineBotMode || !pin || !playerKey || !activeRoomState) return;
+  const cleanPin = String(pin).trim().toUpperCase();
+  const snap = await fetchLatestRoomSnapshot(cleanPin).catch(() => null);
+  const baseState = snap?.state || activeRoomState;
+  const players = { ...(baseState.players || {}) };
+  if (players[playerKey]) {
+    players[playerKey] = { ...players[playerKey], ...patchPlayerObj };
+  }
+  const nextState = { ...baseState, players };
+  activeRoomState = { ...activeRoomState, ...nextState };
+  try {
+    await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}`, {
+      method: "PATCH",
+      headers: { ...getHeaders(true), "Prefer": "return=minimal" },
+      body: JSON.stringify({ state: nextState, updated_at: new Date().toISOString() })
+    }).catch(() => {});
+  } catch (e) {}
 }
 
 async function publishRoomEvent(payload) {
@@ -3163,7 +3248,7 @@ async function resolveTwoMinMath(choice) {
     const wasRecomp = mathSessionState.mode === "recomposition";
     mathSessionState.active = false; mathSessionState.task = null; clearPendingMathSession();
     document.getElementById("twoMinMathModal")?.classList.add("hidden");
-    if (wasRecomp && me) {
+    if (wasRecomp && me && !me.eliminatedPermanent) {
       me.eliminated = false; me.penaltyUntilMs = 0;
       await publishRoomEvent({ room_pin: activeRoomPin, event_type: "RECOMP_COMPLETED", player_key: makePlayerKey(activePlayerNick, activePlayerClass), player_name: activePlayerNick, player_class: activePlayerClass, points: 50 });
       toast("🎉 Recomposição concluída.");
@@ -3179,10 +3264,10 @@ async function resolveTwoMinMath(choice) {
     mathSessionState.active = false; mathSessionState.task = null; clearPendingMathSession();
     document.getElementById("twoMinMathModal")?.classList.add("hidden");
     if (mathSessionState.mode === "recomposition" && me) {
-      me.eliminated = true; me.eliminatedPermanent = true;
+      me.eliminated = false; me.eliminatedPermanent = true; me.penaltyUntilMs = 0;
       await publishRoomEvent({ room_pin: activeRoomPin, event_type: "RECOMP_FAILED_ELIMINATED", player_key: makePlayerKey(activePlayerNick, activePlayerClass), player_name: activePlayerNick, player_class: activePlayerClass });
-      openEliminatedPlayerModal("Você errou 3 vezes nas contas da recomposição.");
-    } else if (me) {
+      openEliminatedPlayerModal("Você errou 3 vezes nas contas da recomposição. Você pode acompanhar a partida sem participar.");
+    } else if (me && !me.eliminatedPermanent) {
       me.eliminated = true; me.penaltyUntilMs = Date.now() + PENALTY_DEFAULT_MS; openRecompositionChoiceModal();
     }
     syncEliminationPenaltyUi(); return;
@@ -3196,18 +3281,18 @@ function attachArenaPointerSelection() {
   const gridEl = document.getElementById("arenaWsGrid");
   if (!gridEl) return;
   gridEl.addEventListener("pointerdown", (e) => {
-    if (isCurrentPlayerEliminated() || mathSessionState.active) return; e.preventDefault();
+    if (isCurrentPlayerPermanentlyEliminated() || isCurrentPlayerEliminated() || mathSessionState.active) return; e.preventDefault();
     const cell = e.target.closest(".cell"); if (!cell || !activeRoomState) return;
     isPointerDragging = true; dragStartCoord = { r: Number(cell.dataset.r), c: Number(cell.dataset.c) }; highlightLine(gridEl, dragStartCoord);
   });
   gridEl.addEventListener("pointermove", (e) => {
-    if (!isPointerDragging || !dragStartCoord || isCurrentPlayerEliminated() || mathSessionState.active) return; e.preventDefault();
+    if (!isPointerDragging || !dragStartCoord || isCurrentPlayerPermanentlyEliminated() || isCurrentPlayerEliminated() || mathSessionState.active) return; e.preventDefault();
     const target = document.elementFromPoint(e.clientX, e.clientY)?.closest(".cell");
     if (target) highlightLine(gridEl, { r: Number(target.dataset.r), c: Number(target.dataset.c) });
   });
   window.addEventListener("pointerup", () => {
     if (!isPointerDragging) return; isPointerDragging = false;
-    if (!isCurrentPlayerEliminated() && !mathSessionState.active) evaluateArenaWordSelection();
+    if (!isCurrentPlayerPermanentlyEliminated() && !isCurrentPlayerEliminated() && !mathSessionState.active) evaluateArenaWordSelection();
     document.querySelectorAll("#arenaWsGrid .cell.selected").forEach(c => c.classList.remove("selected"));
   });
 }
@@ -3224,7 +3309,7 @@ function highlightLine(gridEl, endCoord) {
 }
 
 function evaluateArenaWordSelection() {
-  if (isCurrentPlayerEliminated() || mathSessionState.active || !selectedCoords.length || !activeRoomState) return;
+  if (isCurrentPlayerPermanentlyEliminated() || isCurrentPlayerEliminated() || mathSessionState.active || !selectedCoords.length || !activeRoomState) return;
   const wordStr = selectedCoords.map(p => activeRoomState.grid[p.r][p.c]).join(""), revStr = wordStr.split("").reverse().join("");
   const found = STORIES[(activeRoomState.storyIdx || 0) % STORIES.length].words.find(w => w.word === wordStr || w.word === revStr);
   if (!found) return;
@@ -3233,7 +3318,7 @@ function evaluateArenaWordSelection() {
 }
 
 function openGrammarQuiz(item) {
-  if (isCurrentPlayerEliminated() || mathSessionState.active) return;
+  if (isCurrentPlayerPermanentlyEliminated() || isCurrentPlayerEliminated() || mathSessionState.active) return;
   activeQuizItem = item; quizWrongSet = new Set(); quizTries = 0;
   document.getElementById("quizWordLabel").textContent = item.display;
   document.getElementById("quizContextBox").textContent = item.sentence;
@@ -3508,15 +3593,35 @@ async function adminAwardPointsToPlayer(playerKey, bonusPts = 50) {
 async function adminRevivePlayer(playerKey) {
   if (!(await assertRoomActionAllowed())) return;
   const pl = activeRoomState.players?.[playerKey]; if (!pl) return;
+  pl.eliminated = false;
+  pl.eliminatedPermanent = false;
+  pl.removedFromRoom = false;
+  pl.penaltyUntilMs = 0;
+  await persistPlayerStatusInRoomState(activeRoomPin, playerKey, {
+    eliminated: false,
+    eliminatedPermanent: false,
+    removedFromRoom: false,
+    penaltyUntilMs: 0
+  });
   await publishRoomEvent({ room_pin: activeRoomPin, event_type: "ADMIN_REVIVE_PLAYER", player_key: playerKey, target_player_key: playerKey, player_name: pl.name });
-  toast(`${pl.name} recolocado.`);
+  if (isAdminUser()) recordAdminAuditAction(`Recolocou ${pl.name} na sala ${activeRoomPin}`, "", activeRoomPin, "REVIVE_PLAYER");
+  toast(`${pl.name} recolocado na partida.`);
 }
 
 async function adminEliminatePlayer(playerKey, penaltyMinutes = 2) {
   if (!(await assertRoomActionAllowed())) return;
   const pl = activeRoomState.players?.[playerKey]; if (!pl) return;
-  await publishRoomEvent({ room_pin: activeRoomPin, event_type: "ADMIN_ELIMINATE_PLAYER", player_key: playerKey, target_player_key: playerKey, player_name: pl.name, bonus_points: penaltyMinutes * 60000 });
-  toast(`${pl.name} enviado para recomposição.`);
+  pl.eliminated = false;
+  pl.eliminatedPermanent = true;
+  pl.penaltyUntilMs = 0;
+  await persistPlayerStatusInRoomState(activeRoomPin, playerKey, {
+    eliminated: false,
+    eliminatedPermanent: true,
+    penaltyUntilMs: 0
+  });
+  await publishRoomEvent({ room_pin: activeRoomPin, event_type: "ADMIN_ELIMINATE_PLAYER", player_key: playerKey, target_player_key: playerKey, player_name: pl.name, bonus_points: 0 });
+  if (isAdminUser()) recordAdminAuditAction(`Eliminou ${pl.name} da sala ${activeRoomPin}`, "", activeRoomPin, "ELIMINATE_PLAYER");
+  toast(`${pl.name} eliminado da partida (modo espectador ativo).`);
 }
 
 async function adminRemovePlayerFromRoom(playerKey) {
