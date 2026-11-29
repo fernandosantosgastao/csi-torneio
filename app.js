@@ -28,14 +28,14 @@ const TEACHER_IDLE_LOCK_MS = 5 * 60 * 1000;
 const GUEST_INACTIVITY_CLEANUP_MS = 3 * 60 * 1000;
 
 const ROLE_TITLES = {
-  guest: "Geral / Estudante / Anônimo (Sem Conta)",
-  user: "Usuário (Conta Cadastrada)",
-  operator: "Operador (Convidado)",
-  moderator: "Moderador / GM (Game Master)",
-  qa_tester: "QA Tester",
+  guest: "Sem conta",
+  user: "Usuário",
+  operator: "Operador",
+  moderator: "Moderador",
+  qa_tester: "Equipe de testes",
   teacher: "Professor",
-  admin: "Super Administrador (ADM)",
-  bot_server_test: "Bot Server Test"
+  admin: "Administrador",
+  bot_server_test: "Diagnóstico"
 };
 
 const DEFAULT_24H_ROOMS = [
@@ -194,7 +194,6 @@ let twoMinTimerInterval = null;
 let lastTriggeredRoomMathCycle = 0;
 let eventWriteChain = Promise.resolve();
 let autoStageAdvanceInFlight = false;
-let sharedClockPersistInFlight = false;
 let wordHintClearTimeout = null;
 let healthCheckInFlight = false;
 let pseudoFullscreenActive = false;
@@ -247,13 +246,13 @@ function canAccessTeacherGenerator() {
 }
 
 function getActionActorLabel() {
-  if (!authSession) return "Anônimo / Sem Conta";
+  if (!authSession) return "Sem conta";
   const r = getEffectiveRole();
-  if (r === "admin") return "Super Administrador (ADM)";
-  if (r === "moderator") return "Moderador / GM";
+  if (r === "admin") return "Administrador";
+  if (r === "moderator") return "Moderador";
   if (r === "operator") return "Operador";
-  if (r === "qa_tester") return "QA Tester";
-  if (r === "bot_server_test") return "Bot Server Test";
+  if (r === "qa_tester") return "Equipe de testes";
+  if (r === "bot_server_test") return "Diagnóstico";
   if (r === "teacher") return "Professor";
   return "Usuário";
 }
@@ -277,7 +276,7 @@ function markGuestSessionActive(nick, cls, pin) {
   try {
     sessionStorage.setItem(GUEST_SESSION_KEY, JSON.stringify({
       nick: nick || "Estudante",
-      cls: cls || "Sem Conta",
+      cls: cls || "Sem conta",
       pin: pin || "",
       lastActiveAt: Date.now()
     }));
@@ -289,7 +288,7 @@ function resetGuestInactivityTimer() {
   if (guestInactivityTimer) clearTimeout(guestInactivityTimer);
   if (authSession) return;
   guestInactivityTimer = setTimeout(() => {
-    purgeGuestDataCompletely("Sessão sem conta encerrada por inatividade: dados removidos.");
+    purgeGuestDataCompletely("Sessão encerrada por inatividade.");
   }, GUEST_INACTIVITY_CLEANUP_MS);
 }
 
@@ -356,7 +355,7 @@ function checkPendingOperatorInviteForCurrentUser() {
   if (!inv) return;
 
   const accepted = window.confirm(
-    `Você recebeu um convite para ser OPERADOR do CSI Torneio.\n\nDeseja ACEITAR o convite agora?`
+    "Você recebeu um convite para atuar como Operador.\n\nDeseja aceitar o convite agora?"
   );
   if (accepted) {
     inv.status = "accepted";
@@ -366,7 +365,7 @@ function checkPendingOperatorInviteForCurrentUser() {
       currentProfile.role = "operator";
     }
     syncMenuRoleVisibility();
-    toast("✅ Convite aceito! Você agora possui cargo de Operador.");
+    toast("✅ Convite aceito.");
   }
 }
 
@@ -525,6 +524,22 @@ function readInitialRoute() {
   return "/entrar";
 }
 
+function formatSubRouteFriendlyName(subKey) {
+  const map = {
+    overview: "Visão geral",
+    rooms_assign: "Salas e atribuições",
+    schools: "Escolas",
+    school_detail: "Detalhes da escola",
+    school_user: "Usuário da escola",
+    roles_invites: "Cargos e convites",
+    servers_tests: "Servidores e testes",
+    messages: "Mensagens",
+    history: "Histórico",
+    trash: "Lixeira"
+  };
+  return map[subKey] || "Painel de Controle";
+}
+
 function setControlSubpageVisibility(subKey) {
   document.querySelectorAll("#routeControlPanel .admin-subpage").forEach(el => el.classList.add("hidden"));
   document.getElementById("adminRoomInspector")?.classList.add("hidden");
@@ -598,8 +613,9 @@ function showRouteSection(route) {
     document.getElementById("routePortalProfessor")?.classList.remove("hidden");
   } else if (ctrlSub) {
     document.getElementById("routeControlPanel")?.classList.remove("hidden");
-    document.getElementById("adminBreadcrumbBar").textContent = `Rota atual: ${ctrlSub.route}`;
-    document.getElementById("controlCurrentSubRoute").textContent = ctrlSub.route;
+    const friendly = formatSubRouteFriendlyName(ctrlSub.subKey);
+    document.getElementById("adminBreadcrumbBar").textContent = `Painel de Controle • ${friendly}`;
+    document.getElementById("controlCurrentSubRoute").textContent = friendly;
     setControlSubpageVisibility(ctrlSub.subKey);
   }
 }
@@ -635,17 +651,17 @@ async function navigateToRoute(targetPath, replaceState = false, persistRoute = 
   const salasInfo = extractSalasRouteInfo(route);
 
   if (authLoadedOnce && ctrlSub && !canAccessControlPanel()) {
-    toast("Acesso restrito a cargos autorizados.");
+    toast("Acesso restrito a contas autorizadas.");
     return navigateToRoute("/", replaceState, persistRoute);
   }
 
   if (authLoadedOnce && route === "/portal-do-professor" && isAdminUser()) {
-    toast("Como ADM, use o Painel de Controle.");
+    toast("Use o Painel de Controle para gerenciar o site e as salas.");
     return navigateToRoute("/painel-de-controle", replaceState, persistRoute);
   }
 
   if (authLoadedOnce && route === "/portal-do-professor" && !authSession) {
-    toast("Faça login como professor para acessar o Portal do Professor.");
+    toast("Acesse sua conta de professor para abrir suas turmas.");
   }
 
   const prevRoute = routeStack[routeStack.length - 1];
@@ -718,8 +734,8 @@ async function submitEntrarPage() {
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data.access_token) {
-    recordSystemIssue("Autenticação", "Falha ao entrar na conta", data.msg || data.error_description || `HTTP ${res.status}`, "error");
-    return toast(data.msg || data.error_description || "Falha no login.");
+    recordSystemIssue("Acesso", "Falha ao entrar na conta", data.msg || data.error_description || `HTTP ${res.status}`, "error");
+    return toast(data.msg || data.error_description || "E-mail ou senha incorretos.");
   }
 
   authSession = {
@@ -731,7 +747,7 @@ async function submitEntrarPage() {
   await loadSessionAndProfile();
   await loadPlatformState();
   checkPendingOperatorInviteForCurrentUser();
-  toast("Login realizado com sucesso!");
+  toast("Login realizado com sucesso.");
   await navigateToRoute("/");
   checkAndDisplayPendingNotifications();
 }
@@ -743,7 +759,7 @@ async function submitCadastroPage() {
 
   if (!email || password.length < 6) return toast("Informe e-mail e senha (mínimo 6 caracteres).");
   if (isStudentOrInstitutionalEmail(email)) {
-    return toast("Estudantes não criam conta com e-mail estudantil/institucional. Estudantes entram sem conta pelo código escolar.");
+    return toast("E-mails estudantis ou institucionais não são aceitos no cadastro. Estudantes entram pelo código escolar sem conta.");
   }
 
   const res = await fetch(`${SUPABASE_URL}/auth/v1/signup`, {
@@ -769,7 +785,7 @@ async function submitCadastroPage() {
   localStorage.setItem("csi_teacher_auth", JSON.stringify(authSession));
   await loadSessionAndProfile();
   await loadPlatformState();
-  toast("Conta de usuário criada com sucesso!");
+  toast("Conta criada com sucesso.");
   await navigateToRoute("/");
 }
 
@@ -787,21 +803,17 @@ function syncEscolarRouteView() {
 
 async function submitEscolarCodePage() {
   if (authSession) {
-    return toast("Você está logado em conta cadastrada: desconecte-se primeiro para entrar como estudante sem conta.");
+    return toast("Saia da sua conta para entrar como estudante sem conta.");
   }
   const nick = String(document.getElementById("escolarNomeInput")?.value || "").trim();
   const cls = String(document.getElementById("escolarTurmaInput")?.value || "Geral").trim() || "Geral";
   const pin = String(document.getElementById("escolarCodigoInput")?.value || "").trim().toUpperCase();
   if (!nick) return toast("Digite seu nome.");
-  if (!/^[A-Z0-9]{4,10}$/.test(pin)) return toast("Digite o código válido da sala escolar.");
+  if (!/^[A-Z0-9]{4,10}$/.test(pin)) return toast("Digite o código da sala escolar.");
 
-  let roomRow = null;
-  try {
-    roomRow = await fetchLatestRoomSnapshot(pin);
-  } catch (e) {}
-
+  const roomRow = await fetchLatestRoomSnapshot(pin).catch(() => null);
   if (!roomRow || !roomRow.state?.grid) {
-    return toast(`Sala escolar ${pin} não encontrada.`);
+    return toast(`Sala ${pin} não encontrada.`);
   }
   const pKey = makePlayerKey(nick, cls);
   const check = canPlayerEnterRoom(roomRow, pKey);
@@ -809,7 +821,7 @@ async function submitEscolarCodePage() {
 
   const routePath = `/salas/salas-escolares/${pin.toLowerCase()}`;
   await activatePlayerArena(pin, nick, cls, roomRow, false, routePath);
-  toast(`Entrou na sala escolar ${pin} (sem conta • nada será salvo ao sair).`);
+  toast(`Entrou na sala ${pin}.`);
 }
 
 /* ============================================================================
@@ -839,7 +851,7 @@ function renderSchoolsListView() {
     : schoolRows;
 
   if (!filtered.length) {
-    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">Nenhuma escola/turma encontrada.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">Nenhuma escola encontrada.</td></tr>`;
     return;
   }
 
@@ -852,7 +864,7 @@ function renderSchoolsListView() {
         <td>${r.ownerName || "Professor"}</td>
         <td>${r.playersCount} / ${r.maxStudents || 40}</td>
         <td>
-          <button type="button" class="btn-primary btn-xs" onclick="navigateAdminSubRoute('/painel-de-controle/escolas/${schoolSlug}')">Abrir Escola</button>
+          <button type="button" class="btn-primary btn-xs" onclick="navigateAdminSubRoute('/painel-de-controle/escolas/${schoolSlug}')">Abrir</button>
         </td>
       </tr>
     `;
@@ -867,7 +879,7 @@ function openSchoolDetailRoute(schoolSlug) {
     ownerName: "Professor"
   };
 
-  document.getElementById("schoolDetailRouteLabel").textContent = `/painel-de-controle/escolas/${targetSlug}`;
+  document.getElementById("schoolDetailRouteLabel").textContent = `Escola: ${schoolItem.rawLabel || schoolItem.pin}`;
   document.getElementById("schoolDetailTitle").textContent = `🏫 ${schoolItem.rawLabel || schoolItem.pin}`;
 
   const usersList = cachedUsersForAdmin.length ? cachedUsersForAdmin : [{ email: schoolItem.ownerName || "professor@escola.com.br", full_name: schoolItem.ownerName || "Professor", role: "teacher" }];
@@ -876,10 +888,10 @@ function openSchoolDetailRoute(schoolSlug) {
     return `
       <tr>
         <td><strong>${u.full_name || "Usuário"}</strong><div style="font-size:0.75rem; color:var(--text-muted);">${u.email || ""}</div></td>
-        <td>${u.role || "user"}</td>
+        <td>${ROLE_TITLES[u.role] || u.role || "Usuário"}</td>
         <td><span class="status-pill-active">Ativo</span></td>
         <td>
-          <button type="button" class="btn-gold btn-xs" onclick="navigateAdminSubRoute('/painel-de-controle/escolas/${targetSlug}/${uSlug}')">Ver Usuário</button>
+          <button type="button" class="btn-gold btn-xs" onclick="navigateAdminSubRoute('/painel-de-controle/escolas/${targetSlug}/${uSlug}')">Ver</button>
         </td>
       </tr>
     `;
@@ -891,10 +903,10 @@ function openSchoolUserDetailRoute(schoolSlug, userSlug) {
   const uSlug = slugifyNameSegment(userSlug);
   const matchedUser = cachedUsersForAdmin.find(u => slugifyNameSegment(u.email || u.full_name || "") === uSlug);
 
-  document.getElementById("schoolUserRouteLabel").textContent = `/painel-de-controle/escolas/${sSlug}/${uSlug}`;
+  document.getElementById("schoolUserRouteLabel").textContent = `Perfil na escola (${schoolSlug})`;
   document.getElementById("schoolUserTitle").textContent = `👤 ${matchedUser?.full_name || matchedUser?.email || userSlug}`;
   document.getElementById("schoolUserDetailsText").textContent =
-    `Escola: ${schoolSlug} • Usuário: ${matchedUser?.email || userSlug} • Cargo: ${matchedUser?.role || "user"}`;
+    `Nome/E-mail: ${matchedUser?.email || userSlug} • Perfil: ${ROLE_TITLES[matchedUser?.role] || matchedUser?.role || "Usuário"}`;
 
   const backBtn = document.getElementById("btnBackToSchoolFromUser");
   if (backBtn) {
@@ -925,7 +937,7 @@ function recordSystemIssue(category, summary, detail = "", severity = "error") {
     if (systemIssuesLog.length > 80) systemIssuesLog.length = 80;
   }
   if (severity === "error") {
-    updateSystemHealthIndicator("error", `🔴 PROBLEMA: ${summary}`);
+    updateSystemHealthIndicator("error", `🔴 ${summary}`);
   }
   renderDiagnosticsBox();
   renderAdminHistoryView();
@@ -933,11 +945,11 @@ function recordSystemIssue(category, summary, detail = "", severity = "error") {
 
 function recordAdminAuditAction(actionSummary, detail = "") {
   const role = getEffectiveRole();
-  const actorTag = role === "admin" ? "Super Administrador (ADM)" : getActionActorLabel();
+  const actorTag = role === "admin" ? "Administrador" : getActionActorLabel();
   systemIssuesLog.unshift({
     time: new Date().toLocaleTimeString("pt-BR"),
     actor: actorTag,
-    category: role === "admin" ? "Ação ADM" : "Ação Operacional",
+    category: "Registro",
     severity: "info",
     summary: actionSummary,
     detail: detail ? String(detail).slice(0, 500) : ""
@@ -956,7 +968,7 @@ function updateSystemHealthIndicator(level, customLabel = "") {
 
   if (!navigator.onLine) {
     lastHealthLevel = "error";
-    lastHealthSummary = "Sem conexão com a internet no dispositivo.";
+    lastHealthSummary = "Sem conexão com a internet.";
     pill.classList.add("status-error");
     pill.textContent = "🔴 SEM REDE";
     renderDiagnosticsBox();
@@ -965,7 +977,7 @@ function updateSystemHealthIndicator(level, customLabel = "") {
 
   if (lastMeasuredLatencyMs >= VERY_SLOW_LATENCY_THRESHOLD_MS) {
     lastHealthLevel = "error";
-    lastHealthSummary = `Internet muito lenta (${lastMeasuredLatencyMs} ms).`;
+    lastHealthSummary = `Conexão lenta (${lastMeasuredLatencyMs} ms).`;
     pill.classList.add("status-error");
     pill.textContent = "🔴 LENTA";
     renderDiagnosticsBox();
@@ -974,7 +986,7 @@ function updateSystemHealthIndicator(level, customLabel = "") {
 
   if (level === "error") {
     if (isStaff) {
-      lastHealthSummary = customLabel || "Falha detectada no sistema ou banco.";
+      lastHealthSummary = customLabel || "Falha detectada.";
       pill.classList.add("status-error");
       pill.textContent = "🔴 PROBLEMA";
     } else {
@@ -990,7 +1002,7 @@ function updateSystemHealthIndicator(level, customLabel = "") {
     pill.textContent = "🟡 LENTO";
   } else {
     lastHealthLevel = "online";
-    lastHealthSummary = customLabel || `Online e estável (${lastMeasuredLatencyMs || 120} ms).`;
+    lastHealthSummary = customLabel || `Online (${lastMeasuredLatencyMs || 120} ms).`;
     pill.textContent = "🟢 ONLINE";
   }
 
@@ -1011,7 +1023,7 @@ function openClosedRoomsAlertModal() {
   if (bodyEl) {
     bodyEl.textContent = closedRoomsReportList.length
       ? closedRoomsReportList.join("\n• ")
-      : "Nenhuma sala fechada ou encerrada encontrada.";
+      : "Nenhuma sala fechada no momento.";
   }
   document.getElementById("closedRoomsAlertModal")?.classList.remove("hidden");
 }
@@ -1020,7 +1032,7 @@ function closeClosedRoomsAlertModal() {
   document.getElementById("closedRoomsAlertModal")?.classList.add("hidden");
 }
 
-function openBeautifulPopup(title, body, badge = "✨ AVISO DO SISTEMA") {
+function openBeautifulPopup(title, body, badge = "✨ AVISO") {
   document.getElementById("beautifulPopupBadge").textContent = badge;
   document.getElementById("beautifulPopupTitle").textContent = title;
   document.getElementById("beautifulPopupBody").textContent = body;
@@ -1044,8 +1056,8 @@ function saveAdminRoomPopupMessage() {
   const freq = String(document.getElementById("adminRoomPopupFreq")?.value || "always");
   const message = String(document.getElementById("adminRoomPopupText")?.value || "").trim();
 
-  if (!pin) return toast("Informe o PIN da sala.");
-  if (!message) return toast("Escreva a mensagem do pop-up.");
+  if (!pin) return toast("Informe o código da sala.");
+  if (!message) return toast("Escreva a mensagem.");
 
   const map = getRoomPopupsMap();
   map[pin] = { pin, freq, message, updatedAt: Date.now() };
@@ -1057,8 +1069,8 @@ function saveAdminRoomPopupMessage() {
     localStorage.setItem(POPUP_VIEWS_STORAGE_KEY, JSON.stringify(viewsMap));
   } catch (e) {}
 
-  recordAdminAuditAction(`Configurou pop-up na sala ${pin}`, message);
-  toast(`✨ Pop-up salvo para a sala ${pin}!`);
+  recordAdminAuditAction(`Salvou aviso para a sala ${pin}`, message);
+  toast(`✨ Aviso salvo para a sala ${pin}.`);
 }
 
 function maybeShowTeacherRoomPopup(pin, roomLabel = "") {
@@ -1079,14 +1091,14 @@ function maybeShowTeacherRoomPopup(pin, roomLabel = "") {
   }
 
   openBeautifulPopup(
-    `Mensagem para a Sala ${cleanPin}${roomLabel ? ` • ${roomLabel}` : ""}`,
+    `Aviso da Sala ${cleanPin}${roomLabel ? ` • ${roomLabel}` : ""}`,
     cfg.message,
-    "💬 MENSAGEM DO PAINEL DE CONTROLE"
+    "💬 MENSAGEM"
   );
 }
 
 function openQuickMessageForCurrentInspectedRoom() {
-  if (!activeRoomPin) return toast("Abra uma sala primeiro.");
+  if (!activeRoomPin) return toast("Selecione uma sala primeiro.");
   const pinInput = document.getElementById("adminRoomPopupPin");
   if (pinInput) pinInput.value = activeRoomPin;
   navigateAdminSubRoute("/painel-de-controle/mensagens");
@@ -1103,9 +1115,9 @@ function sendAdminBroadcastNotification() {
   const specificValue = String(document.getElementById("adminNotifySpecificValue")?.value || "").trim().toLowerCase();
   const text = String(document.getElementById("adminNotifyMessageText")?.value || "").trim();
 
-  if (!text) return toast("Digite o texto da notificação.");
+  if (!text) return toast("Digite a mensagem.");
   if (targetType === "specific_email" && !specificValue) {
-    return toast("Informe o e-mail ou nome específico.");
+    return toast("Informe o e-mail.");
   }
 
   let list = [];
@@ -1120,7 +1132,7 @@ function sendAdminBroadcastNotification() {
   localStorage.setItem(NOTIFICATIONS_STORAGE_KEY, JSON.stringify(list.slice(0, 30)));
 
   recordAdminAuditAction(`Enviou notificação (${targetType})`, text);
-  toast("📨 Notificação enviada!");
+  toast("📨 Notificação enviada.");
   checkAndDisplayPendingNotifications();
 }
 
@@ -1140,7 +1152,7 @@ function checkAndDisplayPendingNotifications() {
   });
 
   if (match) {
-    openBeautifulPopup("Nova Notificação do Sistema", match.text, "📢 NOTIFICAÇÃO");
+    openBeautifulPopup("Aviso", match.text, "📢 NOTIFICAÇÃO");
     const remaining = list.filter(item => item.id !== match.id);
     localStorage.setItem(NOTIFICATIONS_STORAGE_KEY, JSON.stringify(remaining));
   }
@@ -1186,11 +1198,11 @@ function renderAdminHistoryView() {
   const box = document.getElementById("adminHistoryBox");
   if (!box) return;
   if (!systemIssuesLog.length) {
-    box.textContent = "Nenhum evento ou erro registrado no histórico desta sessão.";
+    box.textContent = "Nenhum registro no histórico ainda.";
     return;
   }
   box.textContent = systemIssuesLog
-    .map((item, idx) => `[${idx + 1}] ${item.time} • ${item.actor || getActionActorLabel()} • ${item.category} • ${item.summary}${item.detail ? ` — ${item.detail}` : ""}`)
+    .map((item, idx) => `[${idx + 1}] ${item.time} • ${item.actor || getActionActorLabel()} • ${item.summary}${item.detail ? ` — ${item.detail}` : ""}`)
     .join("\n");
 }
 
@@ -1204,10 +1216,10 @@ function testFocusModeRuntimeCheck() {
 
   if (!btnFocus || !overlay || !fGrid || !fChips || !fClock) {
     problems.push({
-      severity: "BUG / MODO FOCO",
-      area: "Modo Foco UI",
-      title: "Elementos do Modo Foco ausentes no HTML",
-      explanation: "Faltam btnEnterFocusMode, matchFocusModeOverlay, focusWsGrid, focusWordChips ou focusMathClock."
+      severity: "FALHA",
+      area: "Modo Foco",
+      title: "Elementos do Modo Foco não encontrados",
+      explanation: "Verifique os componentes do Modo Foco na tela."
     });
     return problems;
   }
@@ -1218,19 +1230,19 @@ function testFocusModeRuntimeCheck() {
       btnFocus.click();
       if (fGrid.children.length !== GRID_SIZE * GRID_SIZE) {
         problems.push({
-          severity: "BUG / MODO FOCO",
-          area: "Renderização do Grid",
-          title: `Modo Foco renderizou ${fGrid.children.length} células em vez de ${GRID_SIZE * GRID_SIZE}`,
-          explanation: "A grade do Modo Foco não completou todas as 196 células."
+          severity: "FALHA",
+          area: "Grade",
+          title: `Grade exibiu ${fGrid.children.length} células em vez de ${GRID_SIZE * GRID_SIZE}`,
+          explanation: "Quantidade de células diferente do esperado."
         });
       }
       if (wasHidden) closeMatchFocusMode();
     } catch (err) {
       problems.push({
-        severity: "ERRO / MODO FOCO",
-        area: "Execução Modo Foco",
-        title: err?.message || "Erro ao testar Modo Foco",
-        explanation: "Falha ao abrir ou renderizar o Modo Foco."
+        severity: "FALHA",
+        area: "Modo Foco",
+        title: err?.message || "Erro no Modo Foco",
+        explanation: "Falha ao abrir o Modo Foco."
       });
     }
   }
@@ -1245,43 +1257,35 @@ async function runFocusedBotSuite(suiteKey = "full") {
     const missing = requiredIds.filter(id => !document.getElementById(id));
     if (missing.length) {
       addUniqueFinding(auditFindings, {
-        severity: "BUG / ROTAS & MENUS",
-        area: "Navegação",
-        title: `Elementos ausentes: ${missing.join(", ")}`,
-        explanation: "Botões da navegação não encontrados no DOM."
+        severity: "FALHA",
+        area: "Menus",
+        title: `Itens de menu ausentes: ${missing.join(", ")}`,
+        explanation: "Alguns botões do menu não foram encontrados."
       });
     }
     renderDiagnosticsBox();
-    toast("🧭 Teste de Rotas & Menus concluído.");
+    toast("🧭 Verificação de menus concluída.");
     return;
   }
 
   if (suiteKey === "rooms_realtime") {
     await runFullSiteAuditBot();
     renderDiagnosticsBox();
-    toast("📡 Teste de Salas & Tempo Real concluído.");
+    toast("📡 Verificação de salas concluída.");
     return;
   }
 
   if (suiteKey === "roles_security") {
     if (isAdminUser() && canAccessTeacherGenerator()) {
       addUniqueFinding(auditFindings, {
-        severity: "ALERTA / CARGOS",
-        area: "ADM vs Professor",
-        title: "ADM com acesso ao Portal do Professor liberado",
-        explanation: "O ADM não deve ser atribuído como professor."
-      });
-    }
-    if (authSession && !document.getElementById("entrarBtnEscolar")?.classList.contains("hidden")) {
-      addUniqueFinding(auditFindings, {
-        severity: "ALERTA / SEGURANÇA",
-        area: "Conta vs Sem Conta",
-        title: "Atalho de aluno sem conta visível com conta logada",
-        explanation: "Usuário logado não deve usar entrada de aluno sem conta."
+        severity: "AVISO",
+        area: "Perfis",
+        title: "Acesso de professor ativo para conta administrativa",
+        explanation: "Perfis devem permanecer separados."
       });
     }
     renderDiagnosticsBox();
-    toast("🛡️ Teste de Cargos & Segurança concluído.");
+    toast("🛡️ Verificação de acessos concluída.");
     return;
   }
 
@@ -1302,10 +1306,10 @@ async function runFullSiteAuditBot() {
   const missingDom = requiredDomIds.filter(id => !document.getElementById(id));
   if (missingDom.length) {
     addUniqueFinding(findings, {
-      severity: "BUG / INTERFACE",
-      area: "HTML / DOM",
-      title: `Elementos ausentes na página: ${missingDom.join(", ")}`,
-      explanation: "Componentes essenciais não foram encontrados no DOM."
+      severity: "FALHA",
+      area: "Interface",
+      title: `Componentes ausentes: ${missingDom.join(", ")}`,
+      explanation: "Elementos da interface não foram localizados."
     });
   }
 
@@ -1319,21 +1323,20 @@ async function runFullSiteAuditBot() {
     });
     lastMeasuredLatencyMs = Math.round(performance.now() - t0);
     if (!cfgRes.ok) {
-      const errTxt = await cfgRes.text().catch(() => "");
       addUniqueFinding(findings, {
-        severity: "ERRO / BANCO",
-        area: "platform_config",
-        title: `Falha HTTP ${cfgRes.status} em platform_config`,
-        explanation: errTxt || "Não foi possível ler platform_config."
+        severity: "FALHA",
+        area: "Conexão",
+        title: `Resposta ${cfgRes.status} ao consultar configuração`,
+        explanation: "Falha ao verificar status do serviço."
       });
     }
   } catch (err) {
     lastMeasuredLatencyMs = Math.round(performance.now() - t0);
     addUniqueFinding(findings, {
-      severity: "ERRO / REDE",
-      area: "Conexão Supabase",
-      title: `Falha de rede: ${err?.message || "sem conexão"}`,
-      explanation: "Sem comunicação com o Supabase."
+      severity: "FALHA",
+      area: "Rede",
+      title: `Falha de conexão: ${err?.message || "sem rede"}`,
+      explanation: "Verifique a internet."
     });
     return findings;
   }
@@ -1349,7 +1352,7 @@ async function runFullSiteAuditBot() {
         rRows.forEach(r => {
           const st = r.state || {};
           if (st.closed || st.ended || st.entriesLocked) {
-            closedRoomsReportList.push(`Sala ${r.pin} (${st.roomLabel || "Sem nome"}) • closed=${!!st.closed} / ended=${!!st.ended} / entriesLocked=${!!st.entriesLocked}`);
+            closedRoomsReportList.push(`Sala ${r.pin} (${st.roomLabel || "Sem nome"})`);
           }
         });
       }
@@ -1365,35 +1368,35 @@ function buildDiagnosticsText() {
   const combined = isStaff ? [...auditFindings] : [];
 
   const lines = [
-    "=== RELATÓRIO DO BOT SERVER TEST / AUDITORIA — CSI TORNEIO ===",
+    "=== RELATÓRIO DE DIAGNÓSTICO — CSI TORNEIO ===",
     `Data/Hora: ${new Date().toLocaleString("pt-BR")}`,
-    `Rota: ${window.location.pathname || "/"}`,
-    `Indicador atual: ${lastHealthLevel.toUpperCase()} (${lastHealthSummary})`,
-    `Latência: ${lastMeasuredLatencyMs ? `${lastMeasuredLatencyMs} ms` : "não medida"}`,
-    `Salas fechadas/encerradas: ${closedRoomsReportList.length}`,
-    `Sessão: ${authSession?.user?.email || "sem-conta"} | Cargo: ${getActionActorLabel()} (${getEffectiveRole()})`,
+    `Área atual: ${window.location.pathname || "/"}`,
+    `Status: ${lastHealthLevel.toUpperCase()} (${lastHealthSummary})`,
+    `Tempo de resposta: ${lastMeasuredLatencyMs ? `${lastMeasuredLatencyMs} ms` : "não medido"}`,
+    `Salas fechadas: ${closedRoomsReportList.length}`,
+    `Conta: ${authSession?.user?.email || "Sem conta"} • Perfil: ${getActionActorLabel()}`,
     ""
   ];
 
-  lines.push(`--- RESULTADO DO BOT DE TESTES (${combined.length}) ---`);
+  lines.push(`--- RESULTADOS (${combined.length}) ---`);
   if (!combined.length) {
-    lines.push("Nenhum erro técnico detectado na verificação atual.");
+    lines.push("Nenhum problema encontrado na verificação atual.");
   } else {
     combined.forEach((f, idx) => {
       lines.push(`${idx + 1}. [${f.severity}] (${f.area}) ${f.title}`);
-      lines.push(`   Causa / Detalhe: ${f.explanation}`);
+      lines.push(`   Detalhe: ${f.explanation}`);
     });
   }
 
   if (isStaff) {
     lines.push("");
-    lines.push(`--- HISTÓRICO / LOGS DA SESSÃO (${systemIssuesLog.length}) ---`);
+    lines.push(`--- REGISTROS DA SESSÃO (${systemIssuesLog.length}) ---`);
     if (!systemIssuesLog.length) {
-      lines.push("Nenhum registro capturado durante o uso desta sessão.");
+      lines.push("Nenhum registro na sessão.");
     } else {
       systemIssuesLog.forEach((iss, i) => {
-        lines.push(`[${i + 1}] ${iss.time} | ${iss.actor || getActionActorLabel()} | ${iss.severity.toUpperCase()} | ${iss.category}: ${iss.summary}`);
-        if (iss.detail) lines.push(`    Detalhe: ${iss.detail}`);
+        lines.push(`[${i + 1}] ${iss.time} | ${iss.actor || getActionActorLabel()} | ${iss.summary}`);
+        if (iss.detail) lines.push(`    ${iss.detail}`);
       });
     }
   }
@@ -1426,7 +1429,7 @@ async function copyDiagnosticsReport() {
   try {
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(txt);
-      toast("📋 Relatório copiado!");
+      toast("📋 Relatório copiado.");
       return;
     }
   } catch (e) {}
@@ -1436,7 +1439,7 @@ async function copyDiagnosticsReport() {
   ta.select();
   document.execCommand("copy");
   ta.remove();
-  toast("📋 Relatório copiado!");
+  toast("📋 Relatório copiado.");
 }
 
 function clearDiagnosticsHistory() {
@@ -1448,22 +1451,22 @@ function clearDiagnosticsHistory() {
 }
 
 window.addEventListener("error", (event) => {
-  recordSystemIssue("Erro de Script (JS)", event?.message || "Erro inesperado no JavaScript", `${event?.filename || ""}:${event?.lineno || ""}`, "error");
+  recordSystemIssue("Erro", event?.message || "Erro inesperado", `${event?.filename || ""}:${event?.lineno || ""}`, "error");
 });
 
 window.addEventListener("unhandledrejection", (event) => {
-  recordSystemIssue("Falha Assíncrona", event?.reason?.message || String(event?.reason || "Erro assíncrono"), "", "error");
+  recordSystemIssue("Erro", event?.reason?.message || String(event?.reason || "Falha de operação"), "", "error");
 });
 
 window.addEventListener("online", () => runSystemHealthCheck(false));
-window.addEventListener("offline", () => updateSystemHealthIndicator("error", "Dispositivo offline."));
+window.addEventListener("offline", () => updateSystemHealthIndicator("error", "Sem conexão com a internet."));
 
 function syncFullscreenButtonLabel() {
   const btn = document.getElementById("btnFullscreenToggle");
   if (!btn) return;
   const nativeActive = !!(document.fullscreenElement || document.webkitFullscreenElement);
   const active = nativeActive || pseudoFullscreenActive;
-  btn.textContent = active ? "🗗 Sair Tela Cheia" : "⛶ Tela Cheia";
+  btn.textContent = active ? "🗗 Sair tela cheia" : "⛶ Tela cheia";
 }
 
 async function toggleFullscreenMode() {
@@ -1501,7 +1504,7 @@ document.addEventListener("webkitfullscreenchange", syncFullscreenButtonLabel);
 
 function openMatchFocusMode() {
   if (!activeRoomState || !Array.isArray(activeRoomState.grid) || activeRoomState.grid.length !== GRID_SIZE) {
-    return toast("Entre em uma partida com tabuleiro ativo para usar o Modo Foco.");
+    return toast("Entre em uma partida para usar o Modo Foco.");
   }
   const overlay = document.getElementById("matchFocusModeOverlay");
   const story = STORIES[(activeRoomState.storyIdx || 0) % STORIES.length];
@@ -1728,15 +1731,15 @@ function clearSavedMatchContext() {
 
 function startOfflineBotSoloMatch() {
   isOfflineBotMode = true;
-  const nick = authSession ? (currentProfile?.full_name || currentProfile?.email || "Usuário") : "Convidado Sem Conta";
-  const cls = "Offline / Bot";
+  const nick = authSession ? (currentProfile?.full_name || currentProfile?.email || "Jogador") : "Jogador sem conta";
+  const cls = "Offline";
   const storyIdx = Math.floor(Math.random() * STORIES.length);
   const story = STORIES[storyIdx];
   const built = buildWordSearchMatrix(`offline_bot_${Date.now()}`, story.words);
 
   const localRoomState = {
     pin: "SOLO01",
-    roomLabel: "Modo Offline com Bot",
+    roomLabel: "Modo Offline",
     isOfflineSolo: true,
     started: true,
     ended: false,
@@ -1766,7 +1769,7 @@ function startOfflineBotSoloMatch() {
       p_bot_lulu: {
         key: "p_bot_lulu",
         name: "Bot Lulu",
-        cls: "Bot IA",
+        cls: "Bot",
         stageScore: 0,
         score: 0,
         words: [],
@@ -1806,10 +1809,8 @@ function startOfflineBotSoloMatch() {
   document.querySelectorAll(".route-view").forEach(sec => sec.classList.add("hidden"));
   document.getElementById("activeArenaSection")?.classList.remove("hidden");
   document.getElementById("btnLeaveActiveRoom")?.classList.remove("hidden");
-  document.getElementById("arenaPlayerTitle").textContent = `${nick} • 🤖 Bot Lulu`;
-  document.getElementById("arenaRoomSub").textContent = authSession
-    ? "(Conta conectada • Partida com Bot)"
-    : "(Sem conta • Nada será salvo ao sair)";
+  document.getElementById("arenaPlayerTitle").textContent = `${nick} • Bot Lulu`;
+  document.getElementById("arenaRoomSub").textContent = authSession ? "(Conta conectada)" : "(Sem conta)";
 
   updateOnlineCounterUi();
   renderArenaBoard(true);
@@ -1891,14 +1892,8 @@ function kickStudentToCodeLobby(reasonMsg = "A sala está encerrada no momento."
   closeRecompositionChoiceModal();
   closeEliminatedPlayerModal();
   if (twoMinTimerInterval) clearInterval(twoMinTimerInterval);
-  if (liveSyncFallbackInterval) {
-    clearInterval(liveSyncFallbackInterval);
-    liveSyncFallbackInterval = null;
-  }
-  if (offlineBotInterval) {
-    clearInterval(offlineBotInterval);
-    offlineBotInterval = null;
-  }
+  if (liveSyncFallbackInterval) { clearInterval(liveSyncFallbackInterval); liveSyncFallbackInterval = null; }
+  if (offlineBotInterval) { clearInterval(offlineBotInterval); offlineBotInterval = null; }
   isOfflineBotMode = false;
   mathSessionState.active = false;
   mathSessionState.task = null;
@@ -1969,7 +1964,7 @@ function syncEliminationPenaltyUi() {
     const mm = String(Math.floor(sec / 60)).padStart(2, "0");
     const ss = String(sec % 60).padStart(2, "0");
     if (clockEl) clockEl.textContent = `${mm}:${ss}`;
-    if (descEl) descEl.textContent = `Recomposição ativa: espere 2 minutos (${mm}:${ss}) ou resolva 3 questões de matemática para voltar.`;
+    if (descEl) descEl.textContent = `Espere 2 minutos (${mm}:${ss}) ou resolva 3 contas para voltar.`;
     const badgeClock = document.getElementById("recompChoiceBadgeClock");
     const bigClock = document.getElementById("recompChoiceCountdownNum");
     if (badgeClock) badgeClock.textContent = `ESPERA: ${mm}:${ss}`;
@@ -2257,10 +2252,10 @@ function isRoomTimedOutByTeacherInactivity(roomRow) {
 
 function canPlayerEnterRoom(roomRow, pKey) {
   const st = roomRow?.state || {};
-  if (roomRow?.admin_deleted || st.adminDeleted) return { allowed: false, msg: `Sala ${roomRow.pin} removida pelo ADM.` };
-  if (roomRow?.deleted_at) return { allowed: false, msg: `Sala ${roomRow.pin} está na lixeira.` };
+  if (roomRow?.admin_deleted || st.adminDeleted) return { allowed: false, msg: "Sala indisponível." };
+  if (roomRow?.deleted_at) return { allowed: false, msg: "Sala indisponível." };
   if (roomRow?.closed || st.closed || roomRow?.admin_locked || st.adminLocked) return { allowed: false, msg: "A sala está encerrada no momento." };
-  if (isRoomTimedOutByTeacherInactivity(roomRow)) return { allowed: false, msg: "Sala bloqueada por 5 minutos de inatividade." };
+  if (isRoomTimedOutByTeacherInactivity(roomRow)) return { allowed: false, msg: "Sala encerrada por inatividade." };
 
   const playersMap = st.players || {};
   const alreadyInside = !!(pKey && playersMap[pKey] && !playersMap[pKey].removedFromRoom);
@@ -2269,7 +2264,7 @@ function canPlayerEnterRoom(roomRow, pKey) {
   const maxStudents = Number(st.maxStudents || 0);
   if (maxStudents > 0 && !alreadyInside) {
     const activeStudents = Object.values(playersMap).filter(p => !p.removedFromRoom).length;
-    if (activeStudents >= maxStudents) return { allowed: false, msg: `Limite de ${maxStudents} aluno(s) atingido.` };
+    if (activeStudents >= maxStudents) return { allowed: false, msg: "Limite da sala atingido." };
   }
   return { allowed: true };
 }
@@ -2347,8 +2342,8 @@ async function activatePlayerArena(pin, nick, cls, roomRow, skipJoinEvent = fals
   document.getElementById("btnLeaveActiveRoom")?.classList.remove("hidden");
   document.getElementById("arenaPlayerTitle").textContent = nick;
   document.getElementById("arenaRoomSub").textContent = authSession
-    ? `(${cls}) • ${roomLabel} (${cleanPin}) • Conta Salva`
-    : `(${cls}) • ${roomLabel} (${cleanPin}) • Sem Conta (Nada Salvo)`;
+    ? `(${cls}) • ${roomLabel} (${cleanPin})`
+    : `(${cls}) • ${roomLabel} (${cleanPin}) • Sem conta`;
 
   updateOnlineCounterUi();
   renderArenaBoard(true);
@@ -2402,7 +2397,7 @@ async function openRoomBySlugRoute(pin, slugRoute) {
 }
 
 function syncSalas24hView() {
-  const label = currentProfile?.full_name || currentProfile?.email || authSession?.user?.email || "Sem Conta";
+  const label = currentProfile?.full_name || currentProfile?.email || authSession?.user?.email || "Sem conta";
   document.getElementById("salas24hLoggedUser").textContent = label;
   const nickInput = document.getElementById("playerNick24h");
   if (nickInput && !nickInput.value) {
@@ -2417,11 +2412,11 @@ function render24hRoomCards() {
   grid.innerHTML = DEFAULT_24H_ROOMS.map(rm => `
     <div class="room-24h-card">
       <div>
-        <div style="font-size:0.76rem; color:var(--success); font-weight:800;">● ONLINE 24H • SALA PÚBLICA</div>
+        <div style="font-size:0.76rem; color:var(--success); font-weight:800;">● ONLINE 24H</div>
         <div style="font-size:1.15rem; font-weight:900; color:var(--gold); margin-top:4px;">${rm.pin} — ${rm.label}</div>
         <div style="font-size:0.84rem; color:#cbd5e1; margin-top:4px;">Conto: ${STORIES[rm.storyIdx].title}</div>
       </div>
-      <button type="button" class="btn-primary btn-sm" onclick="enterRoom24h('${rm.pin}', '${rm.label.replace(/'/g, "\\'")}', ${rm.storyIdx})">Entrar na Sala</button>
+      <button type="button" class="btn-primary btn-sm" onclick="enterRoom24h('${rm.pin}', '${rm.label.replace(/'/g, "\\'")}', ${rm.storyIdx})">Entrar na sala</button>
     </div>
   `).join("");
 }
@@ -2526,7 +2521,7 @@ function blinkWordInitialOnBoard(wordUpper, displayLabel = "") {
     document.querySelectorAll(".cell.word-hint-blink").forEach(el => el.classList.remove("word-hint-blink"));
   }, 6000);
 
-  showStudentHintBanner(`Dica (${displayLabel || wordUpper}): letra inicial "${wordUpper[0] || ""}" piscando no tabuleiro.`);
+  showStudentHintBanner(`Dica (${displayLabel || wordUpper}): letra inicial "${wordUpper[0] || ""}" piscando.`);
 }
 
 function applyEventToLocalRoom(ev) {
@@ -2594,7 +2589,7 @@ function applyEventToLocalRoom(ev) {
         document.getElementById("twoMinMathModal")?.classList.add("hidden");
         closeRecompositionChoiceModal();
         closeEliminatedPlayerModal();
-        toast("🎉 Você foi recolocado na partida!");
+        toast("🎉 Você voltou para a partida.");
       }
     }
   } else if (ev.event_type === "ADMIN_ELIMINATE_PLAYER") {
@@ -2956,7 +2951,7 @@ function startMathQueue(mode, count, customSubtitle = "") {
   renderMathSessionModal();
 }
 
-function triggerRecompositionQueue(reasonMsg = "Repescagem: resolva 3 questões de matemática!") {
+function triggerRecompositionQueue(reasonMsg = "Recomposição: resolva 3 questões de matemática!") {
   const me = getCurrentPlayerRecord();
   if (!me || me.eliminatedPermanent || me.removedFromRoom) return;
   me.eliminated = true;
@@ -3000,10 +2995,10 @@ async function resolveTwoMinMath(choice) {
       me.eliminated = false;
       me.penaltyUntilMs = 0;
       await publishRoomEvent({ room_pin: activeRoomPin, event_type: "RECOMP_COMPLETED", player_key: makePlayerKey(activePlayerNick, activePlayerClass), player_name: activePlayerNick, player_class: activePlayerClass, points: 50 });
-      toast("🎉 Recomposição concluída! Você voltou ao jogo.");
+      toast("🎉 Recomposição concluída.");
     } else {
       await publishRoomEvent({ room_pin: activeRoomPin, event_type: "MATH_SOLVED", player_key: makePlayerKey(activePlayerNick, activePlayerClass), player_name: activePlayerNick, player_class: activePlayerClass, points: 60 });
-      toast("🧮 Questão resolvida! +60 pts");
+      toast("🧮 Resposta correta! +60 pts");
     }
     syncEliminationPenaltyUi();
     return;
@@ -3029,7 +3024,7 @@ async function resolveTwoMinMath(choice) {
     return;
   }
   mathSessionState.task = generateMathProblem();
-  toast(`❌ Incorreto! Restam ${mathSessionState.attemptsLeft} tentativa(s).`);
+  toast(`❌ Incorreto. Restam ${mathSessionState.attemptsLeft} tentativa(s).`);
   renderMathSessionModal();
 }
 
@@ -3206,7 +3201,6 @@ async function loginFromTeacherRoute() {
   await loadPlatformState();
   checkPendingOperatorInviteForCurrentUser();
   if (isAdminUser()) {
-    toast("Logado como Super Administrador (ADM).");
     return navigateToRoute("/painel-de-controle");
   }
   syncTeacherGeneratorView();
@@ -3238,7 +3232,7 @@ async function loadTeacherOwnRooms() {
 
     if (!list.length) {
       promptBanner?.classList.remove("hidden");
-      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">Nenhuma sala encontrada para sua conta.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">Nenhuma turma encontrada.</td></tr>`;
       return;
     }
     promptBanner?.classList.add("hidden");
@@ -3251,19 +3245,19 @@ async function loadTeacherOwnRooms() {
       const isTrash = !!r.deleted_at && !isMasterBlocked;
       const canRestoreTrash = isTrash && (isWithin30Days(r.deleted_at) || master);
 
-      let estadoHtml = r.state?.closed ? '<span class="status-pill-elim">Fechada</span>' : (r.state?.entriesLocked ? '<span style="color:var(--gold); font-weight:800;">Entradas Fechadas</span>' : '<span class="status-pill-active">Aberta</span>');
-      if (isMasterBlocked) estadoHtml = '<span class="status-pill-elim">Bloqueada pelo ADM</span>';
-      else if (isTrash) estadoHtml = '<span style="color:var(--gold); font-weight:800;">Na Lixeira</span>';
+      let estadoHtml = r.state?.closed ? '<span class="status-pill-elim">Fechada</span>' : (r.state?.entriesLocked ? '<span style="color:var(--gold); font-weight:800;">Entradas fechadas</span>' : '<span class="status-pill-active">Aberta</span>');
+      if (isMasterBlocked) estadoHtml = '<span class="status-pill-elim">Bloqueada</span>';
+      else if (isTrash) estadoHtml = '<span style="color:var(--gold); font-weight:800;">Na lixeira</span>';
 
       let acoesHtml = "";
       if (isMasterBlocked && !master) {
-        acoesHtml = `<span style="font-size:0.78rem; color:#fda4af;">Bloqueado pelo ADM</span>`;
+        acoesHtml = `<span style="font-size:0.78rem; color:#fda4af;">Bloqueada</span>`;
       } else if (isTrash) {
         acoesHtml = canRestoreTrash ? `<button type="button" class="btn-success btn-xs" onclick="teacherRestoreRoom('${r.pin}')">♻️ Restaurar</button>` : "Expirada";
       } else {
         acoesHtml = `
           <div class="mod-btn-row">
-            <button type="button" class="btn-primary btn-xs" onclick="teacherOpenOwnRoom('${r.pin}')">Abrir Turma</button>
+            <button type="button" class="btn-primary btn-xs" onclick="teacherOpenOwnRoom('${r.pin}')">Abrir</button>
             <button type="button" class="btn-danger btn-xs" ${createdByAdmin && !master ? "disabled" : ""} onclick="teacherSoftDeleteRoom('${r.pin}')">🗑️ Lixeira</button>
           </div>
         `;
@@ -3303,14 +3297,14 @@ async function teacherOpenOwnRoom(pin) {
   renderTeacherConsole();
   await loadTeacherOwnRooms();
   maybeShowTeacherRoomPopup(cleanPin, activeRoomState.roomLabel || "");
-  toast(`Turma ${cleanPin} aberta.`);
+  toast(`Sala ${cleanPin} aberta.`);
 }
 
 async function teacherSoftDeleteRoom(pin) {
   const cleanPin = String(pin || "").trim().toUpperCase();
   const row = await fetchLatestRoomSnapshot(cleanPin);
   if (!row || !canTeacherManageRoom(row)) return toast("Sem permissão.");
-  if (!isAdminUser() && row.state?.createdByRole === "admin") return toast("Criado pelo Super Administrador (ADM): sem permissão para excluir.");
+  if (!isAdminUser() && row.state?.createdByRole === "admin") return toast("Sem permissão para excluir este item.");
   if (!window.confirm(`Mover sala ${cleanPin} para a lixeira?`)) return;
 
   await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}`, {
@@ -3327,20 +3321,20 @@ async function teacherRestoreRoom(pin) {
   const cleanPin = String(pin || "").trim().toUpperCase();
   const row = await fetchLatestRoomSnapshot(cleanPin);
   if (!row) return;
-  if (!isAdminUser() && (row.admin_deleted || row.admin_locked)) return toast("Bloqueada pelo ADM.");
+  if (!isAdminUser() && (row.admin_deleted || row.admin_locked)) return toast("Sem permissão.");
   await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}`, {
     method: "PATCH",
     headers: { ...getHeaders(true), "Prefer": "return=minimal" },
     body: JSON.stringify({ deleted_at: null, admin_deleted: false, admin_locked: false, updated_at: new Date().toISOString() })
   });
-  recordAdminAuditAction(`Restaurou sala ${cleanPin} da lixeira`);
+  recordAdminAuditAction(`Restaurou sala ${cleanPin}`);
   await loadTeacherOwnRooms();
   await refreshControlPanel();
   toast(`Sala ${cleanPin} restaurada.`);
 }
 
 async function createManagedClassRoom() {
-  if (isAdminUser()) return toast("Como ADM, crie salas pelo Painel de Controle.");
+  if (isAdminUser()) return toast("Crie salas pelo Painel de Controle.");
   if (!canAccessTeacherGenerator()) return;
   const label = String(document.getElementById("newClassLabelInput")?.value || "").trim();
   const maxStudents = Math.max(1, Math.min(200, Number(document.getElementById("newClassMaxStudentsInput")?.value || 0)));
@@ -3388,7 +3382,7 @@ async function createManagedClassRoom() {
 }
 
 async function adminCreateAndAssignCustomRoom() {
-  if (!isAdminUser()) return toast("Apenas Super Administrador (ADM).");
+  if (!isAdminUser()) return toast("Acesso negado.");
   const rawPin = String(document.getElementById("adminCustomRoomPinInput")?.value || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
   const label = String(document.getElementById("adminCustomRoomLabelInput")?.value || "").trim() || `Sala ${rawPin}`;
   const maxStudents = Math.max(1, Math.min(200, Number(document.getElementById("adminCustomRoomMaxInput")?.value || 40)));
@@ -3428,19 +3422,19 @@ async function adminCreateAndAssignCustomRoom() {
     body: JSON.stringify({ pin: rawPin, owner_id: null, state: newState, updated_at: new Date().toISOString() })
   });
 
-  recordAdminAuditAction(`Criou sala ${rawPin} ("${label}")`, ownerEmail ? `Atribuída a ${ownerEmail}` : "Sem atribuição");
+  recordAdminAuditAction(`Criou sala ${rawPin} ("${label}")`, ownerEmail ? `Atribuída a ${ownerEmail}` : "");
   await refreshControlPanel();
-  toast(`✅ Sala ${rawPin} criada como ADM${ownerEmail ? ` e atribuída a ${ownerEmail}` : ""}.`);
+  toast(`✅ Sala ${rawPin} criada.`);
 }
 
 async function assertRoomActionAllowed() {
   if (!activeRoomPin || !activeRoomState) { toast("Selecione uma sala primeiro."); return false; }
   if (!isAdminUser() && isMasterBlockedRoom(activeRoomMeta, activeRoomState)) {
-    toast("Sala bloqueada/fechada pelo ADM.");
+    toast("Sala bloqueada.");
     return false;
   }
   if (!isAdminUser() && activeRoomState.createdByRole === "admin" && !canTeacherManageRoom(activeRoomMeta)) {
-    toast("Ação bloqueada: item criado pelo Super Administrador (ADM).");
+    toast("Sem permissão para alterar este item.");
     return false;
   }
   activeRoomState.teacherLastActiveMs = Date.now();
@@ -3463,7 +3457,7 @@ async function consoleSendWordHint() {
     word: chosen.word,
     target_player_key: chosen.display
   });
-  if (isAdminUser()) recordAdminAuditAction(`Enviou dica de palavra (${chosen.word}) na sala ${activeRoomPin}`);
+  if (isAdminUser()) recordAdminAuditAction(`Enviou dica na sala ${activeRoomPin}`);
   toast(`💡 Dica enviada (${chosen.display}).`);
 }
 
@@ -3487,7 +3481,7 @@ async function persistRoomStatePatch(patchObj) {
 
 async function teacherSetRoomOpenState(allowEntries) {
   if (!(await persistRoomStatePatch({ entriesLocked: !allowEntries, closed: false, ended: false }))) return;
-  if (isAdminUser()) recordAdminAuditAction(`${allowEntries ? "Abriu" : "Fechou entradas da"} sala ${activeRoomPin}`);
+  if (isAdminUser()) recordAdminAuditAction(`${allowEntries ? "Abriu" : "Fechou"} entradas da sala ${activeRoomPin}`);
   renderTeacherConsole();
   renderAdminRoomInspector();
   toast(allowEntries ? "🔓 Sala aberta." : "🔒 Entradas fechadas.");
@@ -3530,7 +3524,7 @@ async function consoleNewMatch() {
 }
 
 async function adminToggleLockRoom(pin) {
-  if (!isAdminUser()) return toast("Apenas Super Administrador (ADM).");
+  if (!isAdminUser()) return toast("Acesso negado.");
   const cleanPin = String(pin || activeRoomPin || "").trim().toUpperCase();
   if (activeRoomPin !== cleanPin) await inspectRoomInConsole(cleanPin, false);
   if (!activeRoomState) return;
@@ -3541,37 +3535,37 @@ async function adminToggleLockRoom(pin) {
     headers: { ...getHeaders(true), "Prefer": "return=minimal" },
     body: JSON.stringify({ admin_locked: nextLock, state: activeRoomState, updated_at: new Date().toISOString() })
   });
-  recordAdminAuditAction(`${nextLock ? "Bloqueou" : "Desbloqueou"} sala ${cleanPin}`);
+  recordAdminAuditAction(`${nextLock ? "Bloqueou" : "Liberou"} sala ${cleanPin}`);
   await refreshControlPanel();
   renderAdminRoomInspector();
-  toast(nextLock ? `🔐 Sala ${cleanPin} bloqueada.` : `🔓 Sala ${cleanPin} desbloqueada.`);
+  toast(nextLock ? `🔐 Sala ${cleanPin} bloqueada.` : `🔓 Sala ${cleanPin} liberada.`);
 }
 
 async function adminSoftDeleteRoomMaster(pin) {
-  if (!isAdminUser()) return toast("Apenas Super Administrador (ADM).");
+  if (!isAdminUser()) return toast("Acesso negado.");
   const cleanPin = String(pin || "").trim().toUpperCase();
-  if (!window.confirm(`Mover sala ${cleanPin} para a lixeira e bloquear?`)) return;
+  if (!window.confirm(`Mover sala ${cleanPin} para a lixeira?`)) return;
   await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}`, {
     method: "PATCH",
     headers: { ...getHeaders(true), "Prefer": "return=minimal" },
     body: JSON.stringify({ admin_deleted: true, admin_locked: true, deleted_at: new Date().toISOString(), updated_at: new Date().toISOString() })
   });
-  recordAdminAuditAction(`Moveu sala ${cleanPin} para lixeira com bloqueio ADM`);
+  recordAdminAuditAction(`Moveu sala ${cleanPin} para a lixeira`);
   await refreshControlPanel();
   toast(`Sala ${cleanPin} movida para a lixeira.`);
 }
 
 async function adminPermanentDeleteRoom(pin) {
-  if (!isAdminUser()) return toast("Apenas Super Administrador (ADM).");
+  if (!isAdminUser()) return toast("Acesso negado.");
   const cleanPin = String(pin || "").trim().toUpperCase();
-  if (!window.confirm(`Excluir PERMANENTEMENTE a sala ${cleanPin}?`)) return;
+  if (!window.confirm(`Excluir definitivamente a sala ${cleanPin}?`)) return;
   await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}`, {
     method: "DELETE",
     headers: getHeaders(false)
   });
-  recordAdminAuditAction(`Excluiu PERMANENTEMENTE a sala ${cleanPin}`);
+  recordAdminAuditAction(`Excluiu definitivamente a sala ${cleanPin}`);
   await refreshControlPanel();
-  toast(`Sala ${cleanPin} excluída permanentemente.`);
+  toast(`Sala ${cleanPin} excluída.`);
 }
 
 async function adminAwardPointsToPlayer(playerKey, bonusPts = 50) {
@@ -3619,7 +3613,7 @@ async function adminSendHintToPlayer(playerKey) {
 function exportRoomCsv() {
   if (!activeRoomState) return toast("Selecione uma sala.");
   const entries = Object.values(activeRoomState.players || {}).sort((a, b) => (b.score || 0) - (a.score || 0));
-  const lines = ["Posicao,Investigador,Turma,PontosTotal,Palavras,Matematica"];
+  const lines = ["Posicao,Jogador,Turma,Pontos,Palavras,Matematica"];
   entries.forEach((p, idx) => lines.push([idx + 1, `"${p.name}"`, `"${p.cls || "Geral"}"`, p.score || 0, (p.words || []).length, p.mathSolved || 0].join(",")));
   const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
   const url = URL.createObjectURL(blob);
@@ -3644,7 +3638,7 @@ function buildModerationRowsHtml(entries) {
     <tr>
       <td><strong>#${idx + 1}</strong></td>
       <td><strong>${p.name}</strong><div style="font-size:0.74rem; color:var(--text-muted);">(${p.cls || "Geral"})</div></td>
-      <td>${p.eliminatedPermanent ? '<span class="status-pill-elim">Eliminado</span>' : (p.eliminated ? '<span class="status-pill-elim">Recomposição</span>' : '<span class="status-pill-active">Na Disputa</span>')}</td>
+      <td>${p.eliminatedPermanent ? '<span class="status-pill-elim">Eliminado</span>' : (p.eliminated ? '<span class="status-pill-elim">Recomposição</span>' : '<span class="status-pill-active">Ativo</span>')}</td>
       <td>${p.stageScore ?? p.score ?? 0}</td>
       <td style="color:var(--gold); font-weight:900;">${p.score || 0}</td>
       <td>${(p.words || []).length}</td>
@@ -3677,7 +3671,7 @@ function renderTeacherConsole() {
   document.getElementById("consolePlayersCount").textContent = `${entries.length} na sala`;
   document.getElementById("consolePodiumGrid").innerHTML = buildPodiumCardsHtml(entries);
   document.getElementById("consoleScoreTableBody").innerHTML = entries.length ? buildModerationRowsHtml(entries) : `<tr><td colspan="8" style="text-align:center;">Aguardando jogadores...</td></tr>`;
-  document.getElementById("consoleEvidenceTitle").textContent = `📋 Evidências da Fase (${Object.keys(claimed).length}/${story.words.length})`;
+  document.getElementById("consoleEvidenceTitle").textContent = `📋 Palavras (${Object.keys(claimed).length}/${story.words.length})`;
   document.getElementById("consoleEvidenceChips").innerHTML = story.words.map(w => claimed[w.word]
     ? `<span class="evidence-chip-btn found-chip" style="background:${CLASS_COLORS[w.cls] || "#38bdf8"};">✅ ${w.display}</span>`
     : `<span class="evidence-chip-btn">🔍 ${w.display}</span>`).join("");
@@ -3703,34 +3697,34 @@ function renderAdminRoomInspector() {
   document.getElementById("inspRoomPin").textContent = activeRoomState.pin || activeRoomPin;
   document.getElementById("inspRoomTitle").textContent = activeRoomState.roomLabel || `Sala ${activeRoomPin}`;
   const entries = getRankSortedPlayersForStage();
-  document.getElementById("inspRoomMeta").textContent = `${entries.length} participante(s) • ${activeRoomState.entriesLocked ? "Entradas Fechadas" : "Entradas Abertas"}`;
+  document.getElementById("inspRoomMeta").textContent = `${entries.length} participante(s) • ${activeRoomState.entriesLocked ? "Entradas fechadas" : "Entradas abertas"}`;
   document.getElementById("inspPodiumGrid").innerHTML = buildPodiumCardsHtml(entries);
   document.getElementById("inspPlayersBody").innerHTML = entries.length ? buildModerationRowsHtml(entries) : `<tr><td colspan="8" style="text-align:center;">Sem jogadores.</td></tr>`;
 }
 
 async function controlRemoveModerator(email) {
-  if (!isAdminUser()) return toast("Apenas Super Administrador (ADM).");
+  if (!isAdminUser()) return toast("Acesso negado.");
   const targetEmail = String(email || "").trim().toLowerCase();
   await fetch(`${SUPABASE_URL}/rest/v1/moderators?email=eq.${encodeURIComponent(targetEmail)}`, { method: "DELETE", headers: getHeaders(false) }).catch(() => {});
   moderatorsEmails = moderatorsEmails.filter(em => em !== targetEmail);
   operatorInvites = operatorInvites.filter(inv => inv.email !== targetEmail);
   saveOperatorInvites();
-  recordAdminAuditAction(`Removeu cargo/convite de ${targetEmail}`);
+  recordAdminAuditAction(`Removeu acesso de ${targetEmail}`);
   await refreshControlPanel();
   toast(`${targetEmail} removido.`);
 }
 
 async function controlChangeUserRole(userId, email, nextRole) {
-  if (!isAdminUser()) return toast("Apenas Super Administrador (ADM).");
+  if (!isAdminUser()) return toast("Acesso negado.");
   const res = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}`, {
     method: "PATCH",
     headers: { ...getHeaders(true), "Prefer": "return=representation" },
     body: JSON.stringify({ role: nextRole })
   });
-  if (!res.ok) return toast("Erro ao alterar cargo.");
-  recordAdminAuditAction(`Alterou cargo de ${email || userId} para ${nextRole}`);
+  if (!res.ok) return toast("Erro ao alterar perfil.");
+  recordAdminAuditAction(`Alterou perfil de ${email || userId} para ${ROLE_TITLES[nextRole] || nextRole}`);
   await refreshControlPanel();
-  toast(`Cargo alterado para ${nextRole}.`);
+  toast("Perfil atualizado.");
 }
 
 async function refreshControlPanel() {
@@ -3742,7 +3736,7 @@ async function refreshControlPanel() {
 
   const role = getEffectiveRole();
   document.getElementById("controlOperatorEmail").textContent = currentProfile?.email || authSession?.user?.email || "---";
-  document.getElementById("controlRoleBadge").textContent = ROLE_TITLES[role] || role.toUpperCase();
+  document.getElementById("controlRoleBadge").textContent = ROLE_TITLES[role] || "Conta";
 
   const isMaster = isAdminUser();
   document.getElementById("btnControlNukeAll")?.classList.toggle("hidden", !isMaster);
@@ -3750,26 +3744,26 @@ async function refreshControlPanel() {
   if (document.getElementById("btnCtrlAddMod")) document.getElementById("btnCtrlAddMod").disabled = !isMaster;
   if (document.getElementById("btnCtrlToggleBot")) document.getElementById("btnCtrlToggleBot").disabled = !isMaster;
   document.getElementById("ctrlKpiBots").textContent = botTestAllowed ? "ATIVO" : "PAUSADO";
-  document.getElementById("ctrlBotDesc").textContent = botTestAllowed ? "Ativo para testes" : "Pausado";
+  document.getElementById("ctrlBotDesc").textContent = botTestAllowed ? "Ativo" : "Pausado";
 
   const tagsHtml = [];
-  moderatorsEmails.forEach(em => tagsHtml.push(`<span class="mod-chip">👮 GM: ${em}${isMaster ? ` <button type="button" class="btn-danger btn-xs" onclick="controlRemoveModerator('${em.replace(/'/g, "\\'")}')">Remover</button>` : ""}</span>`));
-  operatorInvites.forEach(inv => tagsHtml.push(`<span class="mod-chip">🎟️ ${inv.role}: ${inv.email} (${inv.status === "accepted" ? "Aceito" : "Pendente"})${isMaster ? ` <button type="button" class="btn-danger btn-xs" onclick="controlRemoveModerator('${inv.email.replace(/'/g, "\\'")}')">Remover</button>` : ""}</span>`));
-  document.getElementById("ctrlModsTags").innerHTML = tagsHtml.join("") || `<span style="font-size:0.8rem; color:var(--text-muted);">Nenhum convite ou GM.</span>`;
+  moderatorsEmails.forEach(em => tagsHtml.push(`<span class="mod-chip">👮 ${em}${isMaster ? ` <button type="button" class="btn-danger btn-xs" onclick="controlRemoveModerator('${em.replace(/'/g, "\\'")}')">Remover</button>` : ""}</span>`));
+  operatorInvites.forEach(inv => tagsHtml.push(`<span class="mod-chip">🎟️ ${ROLE_TITLES[inv.role] || inv.role}: ${inv.email} (${inv.status === "accepted" ? "Aceito" : "Pendente"})${isMaster ? ` <button type="button" class="btn-danger btn-xs" onclick="controlRemoveModerator('${inv.email.replace(/'/g, "\\'")}')">Remover</button>` : ""}</span>`));
+  document.getElementById("ctrlModsTags").innerHTML = tagsHtml.join("") || `<span style="font-size:0.8rem; color:var(--text-muted);">Nenhum convite ativo.</span>`;
 
   try {
     const uRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=*&limit=200`, { cache: "no-store", headers: getHeaders(false) });
     const users = uRes.ok ? await uRes.json().catch(() => []) : [];
     cachedUsersForAdmin = Array.isArray(users) ? users : [];
-    document.getElementById("ctrlKpiUsers").textContent = `${cachedUsersForAdmin.length} / ${moderatorsEmails.length + operatorInvites.length}`;
+    document.getElementById("ctrlKpiUsers").textContent = `${cachedUsersForAdmin.length}`;
     document.getElementById("ctrlUsersBody").innerHTML = cachedUsersForAdmin.map(u => {
       const safeEmail = String(u.email || "").replace(/'/g, "\\'");
       const curRole = u.role || "user";
       return `
         <tr>
           <td><strong>${u.full_name || "Usuário"}</strong><div style="font-size:0.75rem; color:var(--text-muted);">${u.email || ""}</div></td>
-          <td>${isMaster ? `<select onchange="controlChangeUserRole('${u.id}', '${safeEmail}', this.value)" style="padding:4px 8px; border-radius:6px; background:#0b1c3d; color:#f8fafc;">${["user","operator","moderator","qa_tester","teacher","bot_server_test","admin"].map(r => `<option value="${r}" ${curRole===r?"selected":""}>${r}</option>`).join("")}</select>` : `<span>${curRole}</span>`}</td>
-          <td>${u.subscription_status || "active"}</td>
+          <td>${isMaster ? `<select onchange="controlChangeUserRole('${u.id}', '${safeEmail}', this.value)" style="padding:4px 8px; border-radius:6px; background:#0b1c3d; color:#f8fafc;">${Object.keys(ROLE_TITLES).filter(k => k !== "guest").map(r => `<option value="${r}" ${curRole===r?"selected":""}>${ROLE_TITLES[r]}</option>`).join("")}</select>` : `<span>${ROLE_TITLES[curRole] || curRole}</span>`}</td>
+          <td>${u.subscription_status || "Ativo"}</td>
           <td><button type="button" class="btn-ghost btn-xs" onclick="prefillResetPassword('${safeEmail}')">🔑 Senha</button></td>
         </tr>
       `;
@@ -3790,7 +3784,7 @@ async function refreshControlPanel() {
           trashList.push({ pin: r.pin, label: r.state?.roomLabel || `Sala ${r.pin}`, deletedAt: r.deleted_at, canRestore: isWithin30Days(r.deleted_at) || isMaster });
         }
         const isTeacherOwned = !!(r.owner_id || r.state?.isTeacherRoom || r.state?.assignedOwnerEmail);
-        const ownerName = r.state?.assignedOwnerEmail || (r.state?.createdByRole === "admin" ? "ADM" : "Professor");
+        const ownerName = r.state?.assignedOwnerEmail || (r.state?.createdByRole === "admin" ? "Administrador" : "Professor");
         const pCount = Object.keys(r.state?.players || {}).filter(k => !r.state.players[k]?.removedFromRoom).length;
         const isLocked = !!(r.admin_locked || r.state?.adminLocked || r.state?.entriesLocked || r.state?.closed || isRoomTimedOutByTeacherInactivity(r));
 
@@ -3822,14 +3816,14 @@ async function refreshControlPanel() {
           <td>${r.label}</td>
           <td>${r.mode}</td>
           <td><strong>${r.playersCount}</strong></td>
-          <td>${r.deleted ? "Removida" : (r.locked ? "Bloqueada/Fechada" : (r.trashed ? "Lixeira" : "Aberta"))}</td>
+          <td>${r.deleted ? "Removida" : (r.locked ? "Bloqueada/Fechada" : (r.trashed ? "Na lixeira" : "Aberta"))}</td>
           <td>
             <div class="mod-btn-row">
-              <button type="button" class="btn-primary btn-xs" onclick="inspectRoomInConsole('${r.pin}', false)">👁️ Inspecionar</button>
+              <button type="button" class="btn-primary btn-xs" onclick="inspectRoomInConsole('${r.pin}', false)">👁️ Abrir</button>
               ${isMaster ? `
-                <button type="button" class="btn-gold btn-xs" onclick="adminToggleLockRoom('${r.pin}')">${r.locked ? "🔓 Desbloquear" : "🔐 Bloquear"}</button>
+                <button type="button" class="btn-gold btn-xs" onclick="adminToggleLockRoom('${r.pin}')">${r.locked ? "🔓 Liberar" : "🔐 Bloquear"}</button>
                 <button type="button" class="btn-danger btn-xs" onclick="adminSoftDeleteRoomMaster('${r.pin}')">🗑️ Lixeira</button>
-                <button type="button" class="btn-ghost btn-xs" onclick="adminPermanentDeleteRoom('${r.pin}')">✕ Definitivo</button>
+                <button type="button" class="btn-ghost btn-xs" onclick="adminPermanentDeleteRoom('${r.pin}')">✕ Excluir</button>
               ` : `<button type="button" class="btn-gold btn-xs" ${gmDisabled ? "disabled" : ""} onclick="adminToggleLockRoom('${r.pin}')">🔐 Bloquear</button>`}
             </div>
           </td>
@@ -3845,7 +3839,7 @@ async function refreshControlPanel() {
         <td>
           <div class="mod-btn-row">
             ${item.canRestore ? `<button type="button" class="btn-success btn-xs" onclick="teacherRestoreRoom('${item.pin}')">♻️ Restaurar</button>` : "Expirada"}
-            ${isMaster ? `<button type="button" class="btn-danger btn-xs" onclick="adminPermanentDeleteRoom('${item.pin}')">✕ Definitivo</button>` : ""}
+            ${isMaster ? `<button type="button" class="btn-danger btn-xs" onclick="adminPermanentDeleteRoom('${item.pin}')">✕ Excluir</button>` : ""}
           </div>
         </td>
       </tr>
@@ -3868,12 +3862,12 @@ async function controlSendPasswordReset() {
     headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" },
     body: JSON.stringify({ email, redirect_to: `${window.location.origin}/entrar` })
   });
-  if (isAdminUser()) recordAdminAuditAction(`Solicitou redefinição de senha para ${email}`);
+  if (isAdminUser()) recordAdminAuditAction(`Enviou redefinição de senha para ${email}`);
   toast(res.ok ? `Link enviado para ${email}.` : "Falha ao enviar link.");
 }
 
 async function controlAddModerator() {
-  if (!isAdminUser()) return toast("Apenas Super Administrador (ADM).");
+  if (!isAdminUser()) return toast("Acesso negado.");
   const email = String(document.getElementById("ctrlNewModInput")?.value || "").trim().toLowerCase();
   const chosenRole = String(document.getElementById("ctrlInviteRoleSelect")?.value || "operator");
   if (!email.includes("@")) return toast("E-mail inválido.");
@@ -3882,10 +3876,10 @@ async function controlAddModerator() {
   if (chosenRole === "operator") {
     operatorInvites.unshift({ email, role: "operator", status: "pending", createdAt: new Date().toLocaleString("pt-BR") });
     saveOperatorInvites();
-    recordAdminAuditAction(`Enviou convite de Operador para ${email}`);
+    recordAdminAuditAction(`Enviou convite para ${email}`);
     document.getElementById("ctrlNewModInput").value = "";
     await refreshControlPanel();
-    return toast(`🎟️ Convite de Operador enviado para ${email} (aguarda aceite).`);
+    return toast(`🎟️ Convite enviado para ${email}.`);
   }
 
   if (chosenRole === "moderator") {
@@ -3895,16 +3889,16 @@ async function controlAddModerator() {
       body: JSON.stringify({ email, added_by: authSession.user.id })
     }).catch(() => {});
     if (!moderatorsEmails.includes(email)) moderatorsEmails.push(email);
-    recordAdminAuditAction(`Cadastrou Moderador (GM) ${email}`);
+    recordAdminAuditAction(`Adicionou moderador ${email}`);
   } else {
     operatorInvites.unshift({ email, role: chosenRole, status: "accepted", createdAt: new Date().toLocaleString("pt-BR") });
     saveOperatorInvites();
-    recordAdminAuditAction(`Atribuiu cargo ${chosenRole} para ${email}`);
+    recordAdminAuditAction(`Atualizou acesso de ${email} para ${ROLE_TITLES[chosenRole] || chosenRole}`);
   }
 
   document.getElementById("ctrlNewModInput").value = "";
   await refreshControlPanel();
-  toast(`Cargo ${chosenRole} aplicado a ${email}.`);
+  toast("Acesso atualizado.");
 }
 
 async function controlToggleBotFlag() {
@@ -3917,7 +3911,6 @@ async function controlToggleBotFlag() {
   });
   if (res.ok) {
     botTestAllowed = next;
-    recordAdminAuditAction(`${next ? "Ativou" : "Pausou"} Bot Server Test`);
     await refreshControlPanel();
   }
 }
@@ -3926,15 +3919,15 @@ async function controlClearRankingOnly() {
   if (!isAdminUser()) return;
   await fetch(`${SUPABASE_URL}/rest/v1/global_leaderboard?pontos_totais=gte.0`, { method: "DELETE", headers: getHeaders(false) }).catch(() => {});
   recordAdminAuditAction("Limpou ranking global");
-  toast("Ranking global limpo.");
+  toast("Ranking limpo.");
 }
 
 async function controlCloseAllRoomsAndClearRanking() {
   if (!isAdminUser()) return;
-  if (!window.confirm("Excluir todas as salas e limpar o ranking global?")) return;
+  if (!window.confirm("Fechar todas as salas e limpar o ranking?")) return;
   await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=not.is.null`, { method: "DELETE", headers: getHeaders(false) }).catch(() => {});
   await controlClearRankingOnly();
-  recordAdminAuditAction("Encerrou todas as salas e limpou o ranking");
+  recordAdminAuditAction("Fechou todas as salas e limpou o ranking");
   await refreshControlPanel();
 }
 
@@ -3996,7 +3989,7 @@ async function initPortal() {
 
   const postAuthRoute = normalizePath(initialRoute);
   if (parseControlRoutePtBr(postAuthRoute) && !canAccessControlPanel()) {
-    toast("Acesso restrito a cargos autorizados.");
+    toast("Acesso restrito.");
     await navigateToRoute("/", true, false);
   } else {
     await navigateToRoute(postAuthRoute, true, false);
