@@ -181,7 +181,7 @@ let lastHealthSummary = "Sistema operacional e conectado.";
 /* ============================================================================
    MENU HAMBÚRGUER, SUBMENUS E VISIBILIDADE POR LOGIN / CARGO
    ============================================================================ */
-function handleNavGroupClick(route, submenuId) {
+window.handleNavGroupClick = function(route, submenuId) {
   if (window.innerWidth <= 860 && submenuId) {
     const sub = document.getElementById(submenuId);
     if (sub) {
@@ -196,7 +196,7 @@ function handleNavGroupClick(route, submenuId) {
     }
   }
   navigateToRoute(route);
-}
+};
 
 function syncMenuRoleVisibility() {
   const isLogged = !!authSession;
@@ -1699,16 +1699,16 @@ function readInitialRoute() {
   if (extractRoomSlugInfo(rawPath)) {
     return rawPath;
   }
-  if (rawPath === "/") {
-    try {
-      const saved = normalizePath(localStorage.getItem(LAST_ROUTE_KEY) || "/login");
-      if (saved && saved !== "/" && saved !== "/login" && !extractRoomSlugInfo(saved)) {
-        return saved;
-      }
-    } catch (e) {}
-    return "/login";
+  if (rawPath !== "/" && rawPath !== "/index.html") {
+    return normalizePath(rawPath);
   }
-  return normalizePath(rawPath);
+  try {
+    const saved = normalizePath(localStorage.getItem(LAST_ROUTE_KEY) || "/");
+    if (saved && saved !== "/login" && !extractRoomSlugInfo(saved)) {
+      return saved;
+    }
+  } catch (e) {}
+  return "/";
 }
 
 function showRouteSection(route) {
@@ -4944,11 +4944,11 @@ window.addEventListener("popstate", async () => {
   try {
     if (routeStack.length > 1) {
       routeStack.pop();
-      const target = routeStack[routeStack.length - 1] || "/login";
+      const target = routeStack[routeStack.length - 1] || "/";
       pushBackSentinel(target);
       await navigateToRoute(target, true);
     } else {
-      const fallback = normalizePath(window.location.pathname || "/login");
+      const fallback = normalizePath(window.location.pathname || "/");
       pushBackSentinel(fallback);
       await navigateToRoute(fallback, true);
     }
