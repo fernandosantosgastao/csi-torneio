@@ -256,7 +256,7 @@
     #orientationReviewModal, #recompositionChoiceModal { z-index: 320; }
     #twoMinMathModal { z-index: 330; }
     #eliminatedPlayerModal, #podiumClassificationModal { z-index: 340; }
-    #beautifulPopupModal, #forgotPasswordModal, #closedRoomsAlertModal, #onlineBreakdownModal, #editMemberModal, #grantCoinsModal, #schoolRequestModal { z-index: 350; }
+    #beautifulPopupModal, #forgotPasswordModal, #closedRoomsAlertModal, #onlineBreakdownModal, #editMemberModal, #grantCoinsModal, #editRoomRulesModal, #schoolRequestModal { z-index: 350; }
 
     .modal-card {
       background: linear-gradient(145deg, #0c214a, #061229);
@@ -3334,6 +3334,95 @@
   </div>
 </div>
 
+<div id="editRoomRulesModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+  <div class="modal-card" style="border-color:var(--accent); max-width:680px; max-height:92dvh; overflow-y:auto;">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
+      <span style="background:rgba(56,189,248,0.2); color:#7dd3fc; border:1px solid rgba(56,189,248,0.45); font-size:0.75rem; font-weight:900; padding:4px 10px; border-radius:999px;">🛠️ EDITAR SALA &amp; REGRAS</span>
+      <button type="button" class="btn-ghost btn-xs" onclick="closeEditRoomRulesModal()">✖️ Fechar</button>
+    </div>
+    <h2 style="margin:0 0 12px 0; font-size:1.25rem; font-weight:900; color:var(--gold);">Configurações, Categoria e Jogabilidade</h2>
+    <input type="hidden" id="editRoomOriginalPinInput" value="">
+    <form onsubmit="event.preventDefault(); saveEditRoomRulesModal();">
+      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:10px;">
+        <div class="form-group">
+          <label for="editRoomLabelInput">Nome da sala</label>
+          <input type="text" id="editRoomLabelInput" placeholder="Nome da sala">
+        </div>
+        <div class="form-group">
+          <label for="editRoomPinInput">Código da sala (PIN)</label>
+          <input type="text" id="editRoomPinInput" maxlength="12" style="text-transform:uppercase; font-weight:900;">
+        </div>
+        <div class="form-group">
+          <label for="editRoomCategorySelect">Tipo de sala (Mover para)</label>
+          <select id="editRoomCategorySelect">
+            <option value="online">🌐 Sala Online 24h</option>
+            <option value="offline_solo">🎯 Sala Offline (Solo por Níveis)</option>
+            <option value="offline_bot">🤖 Sala Offline com Bot</option>
+            <option value="school">🏫 Sala Escolar / Turma</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="editRoomDifficultySelect">Nível de dificuldade</label>
+          <select id="editRoomDifficultySelect">
+            <option value="facil">🟢 Fácil</option>
+            <option value="normal">🔵 Normal</option>
+            <option value="dificil">🟠 Difícil</option>
+            <option value="extremo">🔴 Extremo</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="editRoomMaxPlayersInput">Limite máximo de jogadores</label>
+          <input type="number" id="editRoomMaxPlayersInput" min="1" max="200" value="10">
+        </div>
+        <div class="form-group">
+          <label for="editRoomBotCountInput">Quantidade de bots (se com bot)</label>
+          <input type="number" id="editRoomBotCountInput" min="0" max="15" value="0">
+        </div>
+      </div>
+
+      <div style="margin-top:10px; padding:12px; border-radius:12px; background:rgba(5,14,34,0.75); border:1px solid rgba(56,189,248,0.25);">
+        <div style="font-size:0.84rem; font-weight:900; color:var(--accent); margin-bottom:10px;">⚙️ REGRAS DA SALA (JOGABILIDADE)</div>
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(185px, 1fr)); gap:10px;">
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="editRuleMathIntervalInput">Desafio Matemático a cada (seg)</label>
+            <input type="number" id="editRuleMathIntervalInput" min="15" max="900" value="120">
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="editRuleMathFinishCountInput">Contas ao fechar 16 palavras</label>
+            <input type="number" id="editRuleMathFinishCountInput" min="1" max="10" value="3">
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="editRuleMaxMathErrorsInput">Erros Mat. até Recomposição</label>
+            <input type="number" id="editRuleMaxMathErrorsInput" min="1" max="10" value="3">
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="editRuleMaxGrammarErrorsInput">Erros Gram. até Orientação</label>
+            <input type="number" id="editRuleMaxGrammarErrorsInput" min="1" max="10" value="2">
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="editRuleRecompWaitSecInput">Espera da Recomposição (seg)</label>
+            <input type="number" id="editRuleRecompWaitSecInput" min="10" max="600" value="120">
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="editRuleRecompMathCountInput">Contas na Recomposição</label>
+            <input type="number" id="editRuleRecompMathCountInput" min="1" max="10" value="3">
+          </div>
+        </div>
+        <div style="display:flex; gap:14px; flex-wrap:wrap; margin-top:12px; font-size:0.84rem; font-weight:700;">
+          <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="editRuleEnableMathChk" checked> Desafios Matemáticos</label>
+          <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="editRuleEnableRecompChk" checked> Recomposição Anti-Chute</label>
+          <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="editRuleEnableOrientationChk" checked> Orientação e Revisão</label>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:14px;">
+        <button type="submit" class="btn-gold" style="flex:1;">💾 Salvar e Aplicar Regras</button>
+        <button type="button" class="btn-ghost" onclick="closeEditRoomRulesModal()">Cancelar</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <div id="grantCoinsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
   <div class="modal-card" style="border-color:var(--gold); max-width:460px;">
     <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
@@ -3499,6 +3588,6 @@
     }
   })();
 </script>
-<script src="/app.js?v=82"></script>
+<script src="/app.js?v=83"></script>
 </body>
 </html>
