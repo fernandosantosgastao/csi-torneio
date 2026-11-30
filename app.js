@@ -6617,37 +6617,27 @@ function renderArenaBoard(rebuildGrid = false) {
   syncFocusModeUi(rebuildGrid);
 }
 
-let lastStage5BoardMoveMs = 0;
-
-function maybeMoveStage5PlusBoard() {
+function reshuffleStage4PlusBoardForCycle(cycleIndex = 0) {
   if (!activeRoomState || !activeRoomState.started || activeRoomState.ended || activeRoomState.closed) return;
   const stageNum = Number(activeRoomState.stage || 1);
-  if (stageNum < 5) return;
-  if (activeQuizItem || mathSessionState.active || orientationState.active || recompState.active) return;
-  const now = Date.now();
-  if (!lastStage5BoardMoveMs) {
-    lastStage5BoardMoveMs = now;
-    return;
-  }
-  if ((now - lastStage5BoardMoveMs) < 25000) return;
-  lastStage5BoardMoveMs = now;
+  if (stageNum < 4) return;
 
   const storyIdx = (activeRoomState.storyIdx || 0) % STORIES.length;
   const story = STORIES[storyIdx];
   if (!story?.words?.length) return;
-  const built = buildWordSearchMatrix(`${activeRoomPin}_mv_${stageNum}_${now}`, story.words);
+
+  const built = buildWordSearchMatrix(`${activeRoomPin}_mv_${stageNum}_c${cycleIndex}`, story.words);
   activeRoomState.grid = built.grid;
   activeRoomState.wordPlacements = built.placements;
   tapStartCoord = null;
   document.querySelectorAll("#arenaWsGrid .cell.selected, #focusWsGrid .cell.selected").forEach(c => c.classList.remove("selected"));
   renderArenaBoard(true);
-  toast("🌀 Fase 5+: As letras do tabuleiro se movimentaram! Palavras encontradas continuam marcadas.");
+  toast("🌀 Fase 4+: O tabuleiro mudou todas as letras e palavras de ordem! Palavras encontradas continuam marcadas.");
 }
 
 function startTwoMinMathLoop() {
   if (twoMinTimerInterval) clearInterval(twoMinTimerInterval);
   ensureRoomSharedMathClock();
-  lastStage5BoardMoveMs = Date.now();
   lastTriggeredRoomMathCycle = getSharedRoomMathCycleInfo(Date.now()).cycleIndex;
 
   const tickTimer = () => {
@@ -6663,7 +6653,6 @@ function startTwoMinMathLoop() {
       if (indEl) indEl.textContent = "⏳ Aguardando início";
       return;
     }
-    maybeMoveStage5PlusBoard();
     try {
       const { leftMs, cycleIndex } = getSharedRoomMathCycleInfo(Date.now());
       const leftSec = Math.max(0, Math.ceil(leftMs / 1000));
@@ -6678,6 +6667,9 @@ function startTwoMinMathLoop() {
 
       if (cycleIndex > lastTriggeredRoomMathCycle) {
         lastTriggeredRoomMathCycle = cycleIndex;
+        if (Number(activeRoomState.stage || 1) >= 4) {
+          reshuffleStage4PlusBoardForCycle(cycleIndex);
+        }
         const me = getCurrentPlayerRecord();
         if (me && !me.eliminatedPermanent && !me.removedFromRoom && !me.eliminated && !recompState.active && !orientationState.active && !mathSessionState.active && isStudentInActiveArena()) {
           startMathQueue("timer", 1, "Tempo encerrado! Resolva 1 questão de matemática.");
