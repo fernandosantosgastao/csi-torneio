@@ -3704,9 +3704,16 @@ function syncFocusModeUi(rebuildGrid = false) {
   const foundCoords = {};
   (activeRoomState.wordPlacements || []).forEach(pl => {
     const wUpper = String(pl.word || "").toUpperCase();
-    if (claimed[wUpper]) {
-      const col = CLASS_COLORS[wordClsMap[wUpper]] || "#10b981";
-      (pl.coords || []).forEach(coord => { foundCoords[coord] = col; });
+    if (claimed[wUpper] && Array.isArray(pl.coords) && pl.coords.length === wUpper.length) {
+      const spelled = pl.coords.map(coord => {
+        const [rr, cc] = String(coord).split(",").map(Number);
+        return String(activeRoomState.grid?.[rr]?.[cc] || "").toUpperCase();
+      }).join("");
+      const spelledRev = spelled.split("").reverse().join("");
+      if (spelled === wUpper || spelledRev === wUpper) {
+        const col = CLASS_COLORS[wordClsMap[wUpper]] || "#10b981";
+        pl.coords.forEach(coord => { foundCoords[coord] = col; });
+      }
     }
   });
 
@@ -5582,7 +5589,11 @@ function resolveWordInitialCoord(wordUpper) {
   if (!cleanWord) return null;
   ensureWordPlacementExists(cleanWord);
   const matched = (activeRoomState?.wordPlacements || []).find(p => String(p.word || "").toUpperCase() === cleanWord);
-  if (matched && Array.isArray(matched.coords) && matched.coords[0]) return String(matched.coords[0]);
+  if (matched && Array.isArray(matched.coords) && matched.coords[0]) {
+    const [r, c] = String(matched.coords[0]).split(",").map(Number);
+    const cellLetter = String(activeRoomState?.grid?.[r]?.[c] || "").toUpperCase();
+    if (cellLetter === cleanWord[0]) return String(matched.coords[0]);
+  }
   return null;
 }
 
@@ -5866,7 +5877,7 @@ function applyEventToLocalRoom(ev, opts = {}) {
       activeRoomState.removedPlayers[tKey] = Date.now();
     }
     if (myKey && tKey === myKey && isStudentInActiveArena()) kickStudentToCodeLobby("Você foi removido da sala.");
-  } else if (ev.event_type === "ADMIN_SEND_HINT_WORD" && ev.word && isStudentInActiveArena()) {
+  } else if (ev.event_type === "ADMIN_SEND_HINT_WORD" && ev.word && isStudentInActiveArena() && !isReplay) {
     blinkWordInitialOnBoard(String(ev.word).trim().toUpperCase(), ev.target_player_key || "");
   } else if (ev.event_type === "ADMIN_SEND_HINT" && isStudentInActiveArena()) {
     const tKey = ev.target_player_key || pk;
@@ -6184,15 +6195,29 @@ function reconcileRoomStateFromServer(snapRow) {
     toast(`Palavra "${w}" conquistada por ${claimedBy}!`);
   }
 
+  const preserveShuffledBoard = sameMatchBoard && activeBoardShuffleCycle > 0 && Array.isArray(activeRoomState.grid) && Array.isArray(activeRoomState.wordPlacements);
+  const preservedGrid = preserveShuffledBoard ? activeRoomState.grid : s.grid;
+  const preservedPlacements = preserveShuffledBoard ? activeRoomState.wordPlacements : s.wordPlacements;
+
   activeRoomState = {
     ...activeRoomState,
     ...s,
+    grid: preservedGrid,
+    wordPlacements: preservedPlacements,
     mathCycleStartMs: nextClock,
     closed: isClosedNow,
     claimedWords: serverClaimed,
     players: serverPlayers,
     removedPlayers: serverRemoved
   };
+
+  if (!sameMatchBoard) {
+    activeBoardShuffleCycle = 0;
+    precomputedNextBoard = null;
+    lastTriggeredBoardShuffleCycle = getSharedRoomBoardShuffleCycleInfo(Date.now()).cycleIndex;
+  } else if (nextClock !== prevClock) {
+    lastTriggeredBoardShuffleCycle = getSharedRoomBoardShuffleCycleInfo(Date.now()).cycleIndex;
+  }
 
   if (isStudentInActiveArena()) {
     const myKey = makePlayerKey(activePlayerNick, activePlayerClass);
@@ -6625,9 +6650,16 @@ function renderArenaBoard(rebuildGrid = false) {
   const foundCoords = {};
   (activeRoomState.wordPlacements || []).forEach(pl => {
     const wUpper = String(pl.word || "").toUpperCase();
-    if (claimed[wUpper]) {
-      const col = CLASS_COLORS[wordClsMap[wUpper]] || "#10b981";
-      (pl.coords || []).forEach(coord => { foundCoords[coord] = col; });
+    if (claimed[wUpper] && Array.isArray(pl.coords) && pl.coords.length === wUpper.length) {
+      const spelled = pl.coords.map(coord => {
+        const [rr, cc] = String(coord).split(",").map(Number);
+        return String(activeRoomState.grid?.[rr]?.[cc] || "").toUpperCase();
+      }).join("");
+      const spelledRev = spelled.split("").reverse().join("");
+      if (spelled === wUpper || spelledRev === wUpper) {
+        const col = CLASS_COLORS[wordClsMap[wUpper]] || "#10b981";
+        pl.coords.forEach(coord => { foundCoords[coord] = col; });
+      }
     }
   });
 
@@ -6650,7 +6682,32 @@ function renderArenaBoard(rebuildGrid = false) {
   syncFocusModeUi(rebuildGrid);
 }
 
+const STAGE_SHUFFLE_MODEL_COUNT = 10;
 let lastTriggeredBoardShuffleCycle = 0;
+let activeBoardShuffleCycle = 0;
+let stageBoardModelsCache = {}; // { [stageKey]: Array<{ grid, wordPlacements }> }
+
+function ensureStageBoardModelsPool(stageNum) {
+  if (!activeRoomState || !activeRoomPin) return [];
+  const storyIdx = (activeRoomState.storyIdx || 0) % STORIES.length;
+  const story = STORIES[storyIdx];
+  if (!story?.words?.length) return [];
+  const cacheKey = `${activeRoomPin}_${stageNum}_${storyIdx}`;
+  if (Array.isArray(stageBoardModelsCache[cacheKey]) && stageBoardModelsCache[cacheKey].length === STAGE_SHUFFLE_MODEL_COUNT) {
+    return stageBoardModelsCache[cacheKey];
+  }
+  const models = [];
+  for (let i = 0; i < STAGE_SHUFFLE_MODEL_COUNT; i++) {
+    const built = buildWordSearchMatrix(`${activeRoomPin}_st${stageNum}_story${storyIdx}_model${i}`, story.words);
+    models.push({ grid: built.grid, wordPlacements: built.placements });
+  }
+  stageBoardModelsCache[cacheKey] = models;
+  return models;
+}
+
+function precomputeNextBoardIfNeeded(stageNum) {
+  ensureStageBoardModelsPool(stageNum);
+}
 
 function reshuffleStage4PlusBoardForCycle(cycleIndex = 0) {
   if (!activeRoomState || !activeRoomState.started || activeRoomState.ended || activeRoomState.closed) return;
@@ -6658,22 +6715,29 @@ function reshuffleStage4PlusBoardForCycle(cycleIndex = 0) {
   const stageNum = Number(activeRoomState.stage || 1);
   if (!rules.enableBoardShuffle || stageNum < rules.boardShuffleMinStage) return;
 
-  const storyIdx = (activeRoomState.storyIdx || 0) % STORIES.length;
-  const story = STORIES[storyIdx];
-  if (!story?.words?.length) return;
+  const models = ensureStageBoardModelsPool(stageNum);
+  if (!models.length) return;
+  const modelIdx = Math.abs(Number(cycleIndex || 0)) % models.length;
+  const nextBoard = models[modelIdx];
+  if (!nextBoard) return;
 
-  const built = buildWordSearchMatrix(`${activeRoomPin}_mv_${stageNum}_c${cycleIndex}`, story.words);
-  activeRoomState.grid = built.grid;
-  activeRoomState.wordPlacements = built.placements;
+  activeBoardShuffleCycle = cycleIndex;
+  activeRoomState.grid = nextBoard.grid;
+  activeRoomState.wordPlacements = nextBoard.wordPlacements;
   tapStartCoord = null;
-  document.querySelectorAll("#arenaWsGrid .cell.selected, #focusWsGrid .cell.selected").forEach(c => c.classList.remove("selected"));
+  document.querySelectorAll("#arenaWsGrid .cell.selected, #focusWsGrid .cell.selected, .cell.word-hint-blink").forEach(c => {
+    c.classList.remove("selected");
+    c.classList.remove("word-hint-blink");
+  });
   renderArenaBoard(true);
-  toast(`🌀 Fase ${stageNum}: O tabuleiro mudou todas as letras e palavras de ordem! Palavras encontradas continuam marcadas.`);
+  toast(`🌀 Fase ${stageNum}: Modelo ${modelIdx + 1}/${models.length} ativado! Palavras encontradas continuam marcadas.`);
 }
 
 function startTwoMinMathLoop() {
   if (twoMinTimerInterval) clearInterval(twoMinTimerInterval);
   ensureRoomSharedMathClock();
+  activeBoardShuffleCycle = 0;
+  precomputedNextBoard = null;
   lastTriggeredRoomMathCycle = getSharedRoomMathCycleInfo(Date.now()).cycleIndex;
   lastTriggeredBoardShuffleCycle = getSharedRoomBoardShuffleCycleInfo(Date.now()).cycleIndex;
 
@@ -6706,7 +6770,8 @@ function startTwoMinMathLoop() {
       if (indEl) indEl.textContent = `⏱️ Questão em ${formatted}`;
 
       const rules = getRoomGameplayRules();
-      const showShuffleClock = !!(rules.enableBoardShuffle && Number(activeRoomState.stage || 1) >= rules.boardShuffleMinStage);
+      const stageNum = Number(activeRoomState.stage || 1);
+      const showShuffleClock = !!(rules.enableBoardShuffle && stageNum >= rules.boardShuffleMinStage);
       document.getElementById("arenaShuffleClockWrap")?.classList.toggle("hidden", !showShuffleClock);
       document.getElementById("focusShuffleClockWrap")?.classList.toggle("hidden", !showShuffleClock);
       if (showShuffleClock) {
@@ -6716,10 +6781,13 @@ function startTwoMinMathLoop() {
         const focusShufEl = document.getElementById("focusShuffleClock");
         if (shufEl) shufEl.textContent = shufFormatted;
         if (focusShufEl) focusShufEl.textContent = shufFormatted;
+        if (shufSec <= 15) {
+          precomputeNextBoardIfNeeded(stageNum, shuffleInfo.cycleIndex + 1);
+        }
       }
       if (shuffleInfo.cycleIndex > lastTriggeredBoardShuffleCycle) {
         lastTriggeredBoardShuffleCycle = shuffleInfo.cycleIndex;
-        if (rules.enableBoardShuffle && Number(activeRoomState.stage || 1) >= rules.boardShuffleMinStage) {
+        if (showShuffleClock) {
           reshuffleStage4PlusBoardForCycle(shuffleInfo.cycleIndex);
         }
       }
