@@ -4759,7 +4759,9 @@ function getRoomGameplayRules(stateObj = activeRoomState) {
 }
 
 function getSharedRoomBoardShuffleCycleInfo(nowMs = Date.now()) {
-  const startMs = ensureRoomSharedMathClock();
+  const startMs = Number(activeRoomState?.boardShuffleStartMs || 0) > 0
+    ? Number(activeRoomState.boardShuffleStartMs)
+    : ensureRoomSharedMathClock();
   const intervalMs = getRoomGameplayRules().boardShuffleMs || MATH_INTERVAL_MS;
   const elapsed = Math.max(0, nowMs - startMs);
   const cycleIndex = Math.floor(elapsed / intervalMs);
@@ -5584,6 +5586,33 @@ async function restoreMatchIfSavedAfterReload() {
 
 function isStudentInActiveArena() { return !!(activeRoomState && activePlayerNick && !document.getElementById("activeArenaSection")?.classList.contains("hidden")); }
 
+const SEEN_HINT_EVENTS_KEY = "csi_seen_hint_events_v1";
+
+function hasHintEventBeenShown(ev) {
+  const evId = ev?.id ? String(ev.id) : "";
+  if (!evId) return false;
+  try {
+    const raw = localStorage.getItem(SEEN_HINT_EVENTS_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    return Array.isArray(list) && list.includes(evId);
+  } catch (e) {
+    return false;
+  }
+}
+
+function markHintEventAsShown(ev) {
+  const evId = ev?.id ? String(ev.id) : "";
+  if (!evId) return;
+  try {
+    const raw = localStorage.getItem(SEEN_HINT_EVENTS_KEY);
+    const list = raw ? JSON.parse(raw) : [];
+    const next = Array.isArray(list) ? list.filter(x => x !== evId) : [];
+    next.push(evId);
+    if (next.length > 80) next.splice(0, next.length - 80);
+    localStorage.setItem(SEEN_HINT_EVENTS_KEY, JSON.stringify(next));
+  } catch (e) {}
+}
+
 function resolveWordInitialCoord(wordUpper) {
   const cleanWord = String(wordUpper || "").trim().toUpperCase();
   if (!cleanWord) return null;
@@ -5877,8 +5906,34 @@ function applyEventToLocalRoom(ev, opts = {}) {
       activeRoomState.removedPlayers[tKey] = Date.now();
     }
     if (myKey && tKey === myKey && isStudentInActiveArena()) kickStudentToCodeLobby("Você foi removido da sala.");
+  } else if (ev.event_type === "ADMIN_SPIN_BOARD" && isStudentInActiveArena() && !isReplay) {
+    const spinCycle = Number(ev.bonus_points ?? activeRoomState?.boardShuffleCycleOffset ?? 1);
+    const stageNum = Number(activeRoomState?.stage || 1);
+    const models = ensureStageBoardModelsPool(stageNum);
+    if (models.length) {
+      const nextBoard = models[Math.abs(spinCycle) % models.length];
+      if (nextBoard) {
+        activeRoomState.grid = nextBoard.grid;
+        activeRoomState.wordPlacements = nextBoard.wordPlacements;
+        activeRoomState.boardShuffleCycleOffset = spinCycle;
+        activeRoomState.boardShuffleStartMs = Date.now();
+        activeBoardShuffleCycle = 0;
+        lastTriggeredBoardShuffleCycle = 0;
+        tapStartCoord = null;
+        document.querySelectorAll("#arenaWsGrid .cell.selected, #focusWsGrid .cell.selected, .cell.word-hint-blink").forEach(c => {
+          c.classList.remove("selected");
+          c.classList.remove("word-hint-blink");
+        });
+        renderArenaBoard(true);
+        toast("🌀 O professor girou o tabuleiro! Cronômetro reiniciado.");
+      }
+    }
   } else if (ev.event_type === "ADMIN_SEND_HINT_WORD" && ev.word && isStudentInActiveArena() && !isReplay) {
-    blinkWordInitialOnBoard(String(ev.word).trim().toUpperCase(), ev.target_player_key || "");
+    const evAgeMs = ev.created_at ? (Date.now() - new Date(ev.created_at).getTime()) : 0;
+    if (evAgeMs <= 20000 && !hasHintEventBeenShown(ev)) {
+      markHintEventAsShown(ev);
+      blinkWordInitialOnBoard(String(ev.word).trim().toUpperCase(), ev.target_player_key || "");
+    }
   } else if (ev.event_type === "ADMIN_SEND_HINT" && isStudentInActiveArena()) {
     const tKey = ev.target_player_key || pk;
     if (!tKey || (myKey && tKey === myKey)) showStudentHintBanner(String(ev.word || "Atenção à frase.").trim());
@@ -6174,6 +6229,10 @@ function reconcileRoomStateFromServer(snapRow) {
   const sameMatchBoard = !isClosedNow && !s.ended && prevStage === s.stage && prevStoryIdx === s.storyIdx && prevReopenedAtMs === nextReopenedAtMs;
   const prevClock = ensureRoomSharedMathClock();
   const nextClock = Number(s.mathCycleStartMs || 0) > 0 ? Number(s.mathCycleStartMs) : prevClock;
+  const prevShuffleStart = Number(activeRoomState.boardShuffleStartMs || 0);
+  const nextShuffleStart = Number(s.boardShuffleStartMs || 0);
+  const prevShuffleOffset = Number(activeRoomState.boardShuffleCycleOffset || 0);
+  const nextShuffleOffset = Number(s.boardShuffleCycleOffset || 0);
   const serverClaimed = isClosedNow
     ? {}
     : (sameMatchBoard ? { ...(activeRoomState.claimedWords || {}), ...(s.claimedWords || {}) } : { ...(s.claimedWords || {}) });
@@ -6195,7 +6254,7 @@ function reconcileRoomStateFromServer(snapRow) {
     toast(`Palavra "${w}" conquistada por ${claimedBy}!`);
   }
 
-  const preserveShuffledBoard = sameMatchBoard && activeBoardShuffleCycle > 0 && Array.isArray(activeRoomState.grid) && Array.isArray(activeRoomState.wordPlacements);
+  const preserveShuffledBoard = sameMatchBoard && activeBoardShuffleCycle > 0 && nextShuffleOffset === prevShuffleOffset && nextShuffleStart === prevShuffleStart && Array.isArray(activeRoomState.grid) && Array.isArray(activeRoomState.wordPlacements);
   const preservedGrid = preserveShuffledBoard ? activeRoomState.grid : s.grid;
   const preservedPlacements = preserveShuffledBoard ? activeRoomState.wordPlacements : s.wordPlacements;
 
@@ -6213,10 +6272,15 @@ function reconcileRoomStateFromServer(snapRow) {
 
   if (!sameMatchBoard) {
     activeBoardShuffleCycle = 0;
-    precomputedNextBoard = null;
     lastTriggeredBoardShuffleCycle = getSharedRoomBoardShuffleCycleInfo(Date.now()).cycleIndex;
+    syncActiveBoardToCurrentCycle(false);
+  } else if (nextShuffleOffset !== prevShuffleOffset || nextShuffleStart !== prevShuffleStart) {
+    lastTriggeredBoardShuffleCycle = getSharedRoomBoardShuffleCycleInfo(Date.now()).cycleIndex;
+    activeBoardShuffleCycle = lastTriggeredBoardShuffleCycle;
+    renderArenaBoard(true);
   } else if (nextClock !== prevClock) {
     lastTriggeredBoardShuffleCycle = getSharedRoomBoardShuffleCycleInfo(Date.now()).cycleIndex;
+    syncActiveBoardToCurrentCycle(false);
   }
 
   if (isStudentInActiveArena()) {
@@ -6709,6 +6773,26 @@ function precomputeNextBoardIfNeeded(stageNum) {
   ensureStageBoardModelsPool(stageNum);
 }
 
+function syncActiveBoardToCurrentCycle(forceRender = false) {
+  if (!activeRoomState || !activeRoomState.started || activeRoomState.ended || activeRoomState.closed) return;
+  const rules = getRoomGameplayRules();
+  const stageNum = Number(activeRoomState.stage || 1);
+  if (!rules.enableBoardShuffle || stageNum < rules.boardShuffleMinStage) return;
+  const shuffleInfo = getSharedRoomBoardShuffleCycleInfo(Date.now());
+  const models = ensureStageBoardModelsPool(stageNum);
+  if (!models.length) return;
+  const modelIdx = Math.abs(Number(shuffleInfo.cycleIndex || 0)) % models.length;
+  const targetBoard = models[modelIdx];
+  if (!targetBoard) return;
+  if (activeBoardShuffleCycle === shuffleInfo.cycleIndex && activeRoomState.currentModelCycle === shuffleInfo.cycleIndex) return;
+  activeBoardShuffleCycle = shuffleInfo.cycleIndex;
+  lastTriggeredBoardShuffleCycle = shuffleInfo.cycleIndex;
+  activeRoomState.grid = targetBoard.grid;
+  activeRoomState.wordPlacements = targetBoard.wordPlacements;
+  activeRoomState.currentModelCycle = shuffleInfo.cycleIndex;
+  if (forceRender) renderArenaBoard(true);
+}
+
 function reshuffleStage4PlusBoardForCycle(cycleIndex = 0) {
   if (!activeRoomState || !activeRoomState.started || activeRoomState.ended || activeRoomState.closed) return;
   const rules = getRoomGameplayRules();
@@ -6717,19 +6801,28 @@ function reshuffleStage4PlusBoardForCycle(cycleIndex = 0) {
 
   const models = ensureStageBoardModelsPool(stageNum);
   if (!models.length) return;
-  const modelIdx = Math.abs(Number(cycleIndex || 0)) % models.length;
+  const offset = Number(activeRoomState?.boardShuffleCycleOffset || 0);
+  const modelIdx = Math.abs(Number(cycleIndex || 0) + offset) % models.length;
   const nextBoard = models[modelIdx];
   if (!nextBoard) return;
 
   activeBoardShuffleCycle = cycleIndex;
   activeRoomState.grid = nextBoard.grid;
   activeRoomState.wordPlacements = nextBoard.wordPlacements;
+  activeRoomState.currentModelCycle = cycleIndex;
   tapStartCoord = null;
   document.querySelectorAll("#arenaWsGrid .cell.selected, #focusWsGrid .cell.selected, .cell.word-hint-blink").forEach(c => {
     c.classList.remove("selected");
     c.classList.remove("word-hint-blink");
   });
   renderArenaBoard(true);
+  if (canAccessControlPanel() || canAccessTeacherGenerator()) {
+    persistRoomStatePatch({
+      grid: nextBoard.grid,
+      wordPlacements: nextBoard.wordPlacements,
+      currentModelCycle: cycleIndex
+    }).catch(() => {});
+  }
   toast(`🌀 Fase ${stageNum}: Modelo ${modelIdx + 1}/${models.length} ativado! Palavras encontradas continuam marcadas.`);
 }
 
@@ -6737,7 +6830,7 @@ function startTwoMinMathLoop() {
   if (twoMinTimerInterval) clearInterval(twoMinTimerInterval);
   ensureRoomSharedMathClock();
   activeBoardShuffleCycle = 0;
-  precomputedNextBoard = null;
+  syncActiveBoardToCurrentCycle(true);
   lastTriggeredRoomMathCycle = getSharedRoomMathCycleInfo(Date.now()).cycleIndex;
   lastTriggeredBoardShuffleCycle = getSharedRoomBoardShuffleCycleInfo(Date.now()).cycleIndex;
 
@@ -9512,6 +9605,42 @@ async function consoleStepPreviousStage() {
   renderTeacherConsole();
   renderAdminRoomInspector();
   toast(`⬅️ Retornou para a Fase ${patch.stage}! Pontos e alunos restaurados.`);
+}
+
+async function consoleSpinBoardNow() {
+  if (!(await assertRoomActionAllowed())) return;
+  if (!activeRoomState.started || activeRoomState.ended) {
+    return toast("Inicie a partida primeiro para girar o tabuleiro.");
+  }
+  const stageNum = Number(activeRoomState.stage || 1);
+  const models = ensureStageBoardModelsPool(stageNum);
+  if (!models.length) return toast("Não foi possível gerar novo modelo do tabuleiro.");
+  const curCycle = getSharedRoomBoardShuffleCycleInfo(Date.now()).cycleIndex;
+  const nextOffset = Number(activeRoomState.boardShuffleCycleOffset || 0) + Math.max(1, curCycle) + 1;
+  const modelIdx = Math.abs(nextOffset) % models.length;
+  const nextBoard = models[modelIdx];
+  const nowMs = Date.now();
+
+  const patch = {
+    grid: nextBoard.grid,
+    wordPlacements: nextBoard.wordPlacements,
+    boardShuffleStartMs: nowMs,
+    boardShuffleCycleOffset: nextOffset,
+    currentModelCycle: 0
+  };
+  if (!(await persistRoomStatePatch(patch))) return;
+  activeBoardShuffleCycle = 0;
+  lastTriggeredBoardShuffleCycle = 0;
+  await publishRoomEvent({
+    room_pin: activeRoomPin,
+    stage: stageNum,
+    event_type: "ADMIN_SPIN_BOARD",
+    player_key: "admin_system",
+    player_name: getActionActorLabel(),
+    bonus_points: nextOffset
+  });
+  if (canAccessControlPanel()) recordAdminAuditAction(`Girou tabuleiro manualmente na sala ${activeRoomPin}`, `Modelo ${modelIdx + 1}`, activeRoomPin, "SPIN_BOARD");
+  toast(`🌀 Tabuleiro girado (Modelo ${modelIdx + 1}/${models.length})! Cronômetro zerado e reiniciado.`);
 }
 
 async function consoleSendWordHint() {
