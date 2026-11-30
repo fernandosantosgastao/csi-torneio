@@ -4741,10 +4741,22 @@ function getRoomGameplayRules(stateObj = activeRoomState) {
     maxGrammarErrors: Math.max(1, Number(r.maxGrammarErrors || 2)),
     recompWaitMs: Math.max(10, Number(r.recompWaitSec || 120)) * 1000,
     recompMathCount: Math.max(1, Number(r.recompMathCount || 3)),
+    boardShuffleMs: Math.max(10, Number(r.boardShuffleSec || r.mathIntervalSec || 120)) * 1000,
+    boardShuffleMinStage: Math.max(1, Number(r.boardShuffleMinStage || 4)),
     enableMath: r.enableMath !== false,
     enableRecomp: r.enableRecomp !== false,
-    enableOrientation: r.enableOrientation !== false
+    enableOrientation: r.enableOrientation !== false,
+    enableBoardShuffle: r.enableBoardShuffle !== false
   };
+}
+
+function getSharedRoomBoardShuffleCycleInfo(nowMs = Date.now()) {
+  const startMs = ensureRoomSharedMathClock();
+  const intervalMs = getRoomGameplayRules().boardShuffleMs || MATH_INTERVAL_MS;
+  const elapsed = Math.max(0, nowMs - startMs);
+  const cycleIndex = Math.floor(elapsed / intervalMs);
+  const cycleStartMs = startMs + cycleIndex * intervalMs;
+  return { startMs, cycleIndex, cycleStartMs, leftMs: Math.max(0, cycleStartMs + intervalMs - nowMs) };
 }
 
 function getSharedRoomMathCycleInfo(nowMs = Date.now()) {
@@ -6617,10 +6629,13 @@ function renderArenaBoard(rebuildGrid = false) {
   syncFocusModeUi(rebuildGrid);
 }
 
+let lastTriggeredBoardShuffleCycle = 0;
+
 function reshuffleStage4PlusBoardForCycle(cycleIndex = 0) {
   if (!activeRoomState || !activeRoomState.started || activeRoomState.ended || activeRoomState.closed) return;
+  const rules = getRoomGameplayRules();
   const stageNum = Number(activeRoomState.stage || 1);
-  if (stageNum < 4) return;
+  if (!rules.enableBoardShuffle || stageNum < rules.boardShuffleMinStage) return;
 
   const storyIdx = (activeRoomState.storyIdx || 0) % STORIES.length;
   const story = STORIES[storyIdx];
@@ -6632,13 +6647,14 @@ function reshuffleStage4PlusBoardForCycle(cycleIndex = 0) {
   tapStartCoord = null;
   document.querySelectorAll("#arenaWsGrid .cell.selected, #focusWsGrid .cell.selected").forEach(c => c.classList.remove("selected"));
   renderArenaBoard(true);
-  toast("🌀 Fase 4+: O tabuleiro mudou todas as letras e palavras de ordem! Palavras encontradas continuam marcadas.");
+  toast(`🌀 Fase ${stageNum}: O tabuleiro mudou todas as letras e palavras de ordem! Palavras encontradas continuam marcadas.`);
 }
 
 function startTwoMinMathLoop() {
   if (twoMinTimerInterval) clearInterval(twoMinTimerInterval);
   ensureRoomSharedMathClock();
   lastTriggeredRoomMathCycle = getSharedRoomMathCycleInfo(Date.now()).cycleIndex;
+  lastTriggeredBoardShuffleCycle = getSharedRoomBoardShuffleCycleInfo(Date.now()).cycleIndex;
 
   const tickTimer = () => {
     syncEliminationPenaltyUi();
@@ -6655,6 +6671,7 @@ function startTwoMinMathLoop() {
     }
     try {
       const { leftMs, cycleIndex } = getSharedRoomMathCycleInfo(Date.now());
+      const shuffleInfo = getSharedRoomBoardShuffleCycleInfo(Date.now());
       const leftSec = Math.max(0, Math.ceil(leftMs / 1000));
       const formatted = `${String(Math.floor(leftSec / 60)).padStart(2, "0")}:${String(leftSec % 60).padStart(2, "0")}`;
 
@@ -6665,11 +6682,16 @@ function startTwoMinMathLoop() {
       if (focusClockEl) focusClockEl.textContent = formatted;
       if (indEl) indEl.textContent = `⏱️ Questão em ${formatted}`;
 
+      const rules = getRoomGameplayRules();
+      if (shuffleInfo.cycleIndex > lastTriggeredBoardShuffleCycle) {
+        lastTriggeredBoardShuffleCycle = shuffleInfo.cycleIndex;
+        if (rules.enableBoardShuffle && Number(activeRoomState.stage || 1) >= rules.boardShuffleMinStage) {
+          reshuffleStage4PlusBoardForCycle(shuffleInfo.cycleIndex);
+        }
+      }
+
       if (cycleIndex > lastTriggeredRoomMathCycle) {
         lastTriggeredRoomMathCycle = cycleIndex;
-        if (Number(activeRoomState.stage || 1) >= 4) {
-          reshuffleStage4PlusBoardForCycle(cycleIndex);
-        }
         const me = getCurrentPlayerRecord();
         if (me && !me.eliminatedPermanent && !me.removedFromRoom && !me.eliminated && !recompState.active && !orientationState.active && !mathSessionState.active && isStudentInActiveArena()) {
           startMathQueue("timer", 1, "Tempo encerrado! Resolva 1 questão de matemática.");
@@ -7788,9 +7810,12 @@ async function openEditRoomRulesModal(pin) {
   document.getElementById("editRuleMaxGrammarErrorsInput").value = String(Number(rules.maxGrammarErrors || 2));
   document.getElementById("editRuleRecompWaitSecInput").value = String(Number(rules.recompWaitSec || 120));
   document.getElementById("editRuleRecompMathCountInput").value = String(Number(rules.recompMathCount || 3));
+  document.getElementById("editRuleBoardShuffleSecInput").value = String(Number(rules.boardShuffleSec || rules.mathIntervalSec || 120));
+  document.getElementById("editRuleBoardShuffleMinStageInput").value = String(Number(rules.boardShuffleMinStage || 4));
   document.getElementById("editRuleEnableMathChk").checked = rules.enableMath !== false;
   document.getElementById("editRuleEnableRecompChk").checked = rules.enableRecomp !== false;
   document.getElementById("editRuleEnableOrientationChk").checked = rules.enableOrientation !== false;
+  document.getElementById("editRuleEnableBoardShuffleChk").checked = rules.enableBoardShuffle !== false;
 
   const ops = new Set(Array.isArray(rules.mathOps) && rules.mathOps.length ? rules.mathOps : ["add", "sub", "mul", "div"]);
   document.getElementById("editMathOpAdd").checked = ops.has("add");
@@ -7835,9 +7860,12 @@ async function saveEditRoomRulesModal() {
     maxGrammarErrors: Math.max(1, Number(document.getElementById("editRuleMaxGrammarErrorsInput")?.value || 2)),
     recompWaitSec: Math.max(10, Number(document.getElementById("editRuleRecompWaitSecInput")?.value || 120)),
     recompMathCount: Math.max(1, Number(document.getElementById("editRuleRecompMathCountInput")?.value || 3)),
+    boardShuffleSec: Math.max(10, Number(document.getElementById("editRuleBoardShuffleSecInput")?.value || 120)),
+    boardShuffleMinStage: Math.max(1, Number(document.getElementById("editRuleBoardShuffleMinStageInput")?.value || 4)),
     enableMath: !!document.getElementById("editRuleEnableMathChk")?.checked,
     enableRecomp: !!document.getElementById("editRuleEnableRecompChk")?.checked,
     enableOrientation: !!document.getElementById("editRuleEnableOrientationChk")?.checked,
+    enableBoardShuffle: !!document.getElementById("editRuleEnableBoardShuffleChk")?.checked,
     mathOps,
     difficulty
   };

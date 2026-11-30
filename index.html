@@ -3895,11 +3895,20 @@
             <label for="editRuleRecompMathCountInput">Contas na Recomposição</label>
             <input type="number" id="editRuleRecompMathCountInput" min="1" max="10" value="3">
           </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="editRuleBoardShuffleSecInput">Trocar ordem do tabuleiro (seg)</label>
+            <input type="number" id="editRuleBoardShuffleSecInput" min="10" max="900" value="120">
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="editRuleBoardShuffleMinStageInput">Embaralhar a partir da Fase</label>
+            <input type="number" id="editRuleBoardShuffleMinStageInput" min="1" max="20" value="4">
+          </div>
         </div>
         <div style="display:flex; gap:14px; flex-wrap:wrap; margin-top:12px; font-size:0.84rem; font-weight:700;">
           <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="editRuleEnableMathChk" checked> Desafios Matemáticos</label>
           <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="editRuleEnableRecompChk" checked> Recomposição Anti-Chute</label>
           <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="editRuleEnableOrientationChk" checked> Orientação e Revisão</label>
+          <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="editRuleEnableBoardShuffleChk" checked> 🌀 Trocar ordem das palavras/letras</label>
         </div>
         <div style="margin-top:12px; padding-top:10px; border-top:1px solid rgba(148,163,184,0.2);">
           <div style="font-size:0.78rem; font-weight:800; color:#fde047; margin-bottom:8px;">🧮 TIPOS DE CONTAS MATEMÁTICAS PERMITIDAS NESTA SALA:</div>
@@ -4116,6 +4125,6 @@
 
 <script src="/qrcode.min.js"></script>
 <script src="/jsQR.min.js"></script>
-<script src="/app.js?v=120"></script>
+<script src="/app.js?v=121"></script>
 </body>
 </html>
