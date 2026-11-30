@@ -4515,7 +4515,8 @@ async function loadSessionAndProfile() {
 async function loadPlatformState() {
   loadOperatorInvites();
   if (navigator.onLine === false) {
-    updateSystemHealthIndicator("error", "📡 Modo offline ativo.");
+    isDeviceActuallyOffline = true;
+    updateSystemHealthIndicator("error", "Sem conexão com a internet.");
     updateNavVisibility();
     updateOnlineCounterUi();
     return;
@@ -4528,6 +4529,7 @@ async function loadPlatformState() {
     }
     lastMeasuredLatencyMs = Math.round(performance.now() - t0);
     if (cfgRes.ok) {
+      isDeviceActuallyOffline = false;
       const rows = await cfgRes.json().catch(() => []);
       if (Array.isArray(rows) && rows[0]) {
         botTestAllowed = rows[0].bot_test_enabled !== false;
@@ -4537,8 +4539,14 @@ async function loadPlatformState() {
         }
       }
       updateSystemHealthIndicator(lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS ? "slow" : "online");
+    } else {
+      isDeviceActuallyOffline = true;
+      updateSystemHealthIndicator("error", "Sem conexão com a internet.");
     }
-  } catch (e) {}
+  } catch (e) {
+    isDeviceActuallyOffline = true;
+    updateSystemHealthIndicator("error", "Sem conexão com a internet.");
+  }
   applyFocusVisualConfigToDom();
   subscribePlatformConfigRealtime();
   loadVerifiedAccountsDirectory().catch(() => {});
@@ -5197,6 +5205,11 @@ async function enterRoomByAccessCodeFromHub() {
   if (!code || code.length < 3) return toast("Digite um código de acesso válido.");
   const roomRow = await fetchLatestRoomSnapshot(code).catch(() => null);
   if (!roomRow) return toast("Nenhuma sala encontrada com este código.");
+  if (isTeacherCreatedSchoolRoom(roomRow)) {
+    const codeInput = document.getElementById("escolarCodigoInput");
+    if (codeInput) codeInput.value = roomRow.pin;
+    return navigateToRoute("/salas/salas-escolares");
+  }
   const cat = roomRow.room_category || roomRow.state?.roomCategory || "online";
   if (cat === "online") {
     if (!authSession) { toast("Esta sala é online e exige login."); return navigateToRoute("/entrar"); }
@@ -6896,6 +6909,25 @@ function renderGrammarChoiceButtons() {
   });
 }
 
+function getSafeGrammarQuizHint(item, expectedAnswer, mode) {
+  if (mode === "indicativo") {
+    return "Observe a terminação do verbo no trecho para identificar se a ação acontece agora, já terminou, era habitual ou ainda vai acontecer.";
+  }
+  const safeMap = {
+    "Substantivo": "Observe se esta palavra dá nome a um ser, objeto, lugar ou sentimento na frase.",
+    "Adjetivo": "Veja se esta palavra dá uma característica, qualidade ou estado a um ser ou objeto ao lado.",
+    "Artigo": "Repare se ela vem antes de um nome para defini-lo ou indefiní-lo.",
+    "Numeral": "Pense se esta palavra indica quantidade exata, contagem ou ordem.",
+    "Pronome": "Observe se ela substitui ou acompanha um nome indicando pessoa, posse ou indefinição.",
+    "Verbo": "Verifique se esta palavra indica uma ação, estado ou acontecimento no tempo.",
+    "Advérbio": "Note se ela modifica uma ação ou característica indicando modo, tempo, lugar ou intensidade.",
+    "Preposição": "Repare se ela funciona apenas como palavra de ligação entre dois termos da frase.",
+    "Conjunção": "Observe se ela está conectando duas ideias ou orações diferentes na frase.",
+    "Interjeição": "Note se ela expressa uma emoção, chamado ou exclamação repentina."
+  };
+  return safeMap[expectedAnswer] || "Releia o trecho com atenção e observe o papel da palavra na frase.";
+}
+
 async function checkGrammarChoice(cls) {
   if (!activeQuizItem) return;
   resetGuestInactivityTimer();
@@ -6936,7 +6968,7 @@ async function checkGrammarChoice(cls) {
       quizAttemptsEl.textContent = `⚠️ Tentativas: ${quizTries}/2 • Você tem apenas 2 tentativas (2 erros levam à recomposição).`;
     }
     const fb = document.getElementById("quizFeedbackBox");
-    if (fb) { fb.textContent = `Incorreto (${quizTries}/2). Dica: ${activeQuizItem.hint}`; fb.classList.remove("hidden"); }
+    if (fb) { fb.textContent = `Incorreto (${quizTries}/2). Dica: ${getSafeGrammarQuizHint(activeQuizItem, expected, activeQuizQuestionMode)}`; fb.classList.remove("hidden"); }
     if (quizTries >= 2) {
       const failedItem = activeQuizItem;
       const wrongList = Array.from(quizWrongSet);
