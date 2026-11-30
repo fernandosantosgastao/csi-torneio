@@ -1191,6 +1191,7 @@ function syncMenuRoleVisibility() {
   const navGroupCodigoEscolar = document.getElementById("navGroupCodigoEscolar");
   const navGroupTeacher = document.getElementById("navGroupTeacher");
   const navGroupAdmin = document.getElementById("navGroupAdmin");
+  const navGroupMember = document.getElementById("navGroupMember");
   const navGroupLogout = document.getElementById("navGroupLogout");
 
   if (!isLogged) {
@@ -1202,6 +1203,7 @@ function syncMenuRoleVisibility() {
     navGroupCodigoEscolar?.classList.remove("hidden");
     navGroupTeacher?.classList.add("hidden");
     navGroupAdmin?.classList.add("hidden");
+    navGroupMember?.classList.add("hidden");
     navGroupLogout?.classList.add("hidden");
   } else if (isTeacherOnly) {
     navLoginBtn?.parentElement?.classList.add("hidden");
@@ -1212,6 +1214,7 @@ function syncMenuRoleVisibility() {
     navGroupCodigoEscolar?.classList.add("hidden");
     navGroupTeacher?.classList.remove("hidden");
     navGroupAdmin?.classList.add("hidden");
+    navGroupMember?.classList.remove("hidden");
     navGroupLogout?.classList.remove("hidden");
   } else {
     navLoginBtn?.parentElement?.classList.add("hidden");
@@ -1222,6 +1225,7 @@ function syncMenuRoleVisibility() {
     navGroupCodigoEscolar?.classList.add("hidden");
     navGroupTeacher?.classList.toggle("hidden", !canTeacher);
     navGroupAdmin?.classList.toggle("hidden", !canCtrl);
+    navGroupMember?.classList.remove("hidden");
     navGroupLogout?.classList.remove("hidden");
   }
 
@@ -1374,6 +1378,7 @@ function normalizePath(pathname) {
   const ctrl = parseControlRoutePtBr(p);
   if (ctrl) return ctrl.route;
   if (extractSalasRouteInfo(p)) return p;
+  if (p === "/membro" || p === "/perfil" || p === "/minha-conta") return "/membro";
   if (p === "/portal-do-professor" || p === "/gerador-de-salas") return "/portal-do-professor";
   if (p === "/cadastro" || p === "/entrar" || p === "/") return p;
   return "/";
@@ -1481,6 +1486,7 @@ function showRouteSection(route) {
   document.getElementById("navSalasOnlineBtn")?.classList.toggle("active", salasInfo?.kind === "online_24h" || salasInfo?.kind === "room_arena_24h");
   document.getElementById("navCodigoEscolarBtn")?.classList.toggle("active", salasInfo?.kind === "escolares" || salasInfo?.kind === "room_arena_escolar");
   document.getElementById("navCreateClassBtn")?.classList.toggle("active", route === "/portal-do-professor");
+  document.getElementById("navMemberBtn")?.classList.toggle("active", route === "/membro");
   document.getElementById("navControlPanelBtn")?.classList.toggle("active", !!ctrlSub);
 
   if (route === "/entrar") document.getElementById("routeEntrar")?.classList.remove("hidden");
@@ -1516,6 +1522,9 @@ function showRouteSection(route) {
     document.getElementById("activeArenaSection")?.classList.remove("hidden");
   } else if (route === "/portal-do-professor") {
     document.getElementById("routePortalProfessor")?.classList.remove("hidden");
+  } else if (route === "/membro") {
+    document.getElementById("routeMembro")?.classList.remove("hidden");
+    renderMemberProfileRoute();
   } else if (ctrlSub) {
     document.getElementById("routeControlPanel")?.classList.remove("hidden");
     const friendly = formatSubRouteFriendlyName(ctrlSub.subKey);
@@ -4954,6 +4963,92 @@ async function enterRoomByAccessCodeFromHub() {
   if (cat === "offline_solo") return startOfflineConfiguredMatch(roomRow.pin, "offline_solo", roomRow.state?.roomLabel || `Sala ${roomRow.pin}`, 0);
   if (cat === "offline_bot") return startOfflineConfiguredMatch(roomRow.pin, "offline_bot", roomRow.state?.roomLabel || `Sala ${roomRow.pin}`, Number(roomRow.bot_count || roomRow.state?.botCount || 3));
   return navigateToRoute("/salas/salas-escolares");
+}
+
+const MEMBER_ACHIEVEMENT_CATALOG = [
+  { id: "nivel_1", title: "Primeiro Passo", desc: "Concluiu o Nível 1 no modo offline." },
+  { id: "nivel_5", title: "Investigador Experiente", desc: "Alcançou o Nível 5 no modo offline." },
+  { id: "online_24h", title: "Conexão 24h", desc: "Participou de uma Sala Online 24h." },
+  { id: "coins_50", title: "Colecionador de Moedas", desc: "Acumulou 50 moedas para a loja." }
+];
+
+function renderMemberProfileRoute() {
+  const gate = document.getElementById("memberAuthGate");
+  const content = document.getElementById("memberDashboardContent");
+  if (!authSession) {
+    gate?.classList.remove("hidden");
+    content?.classList.add("hidden");
+    return;
+  }
+  gate?.classList.add("hidden");
+  content?.classList.remove("hidden");
+
+  const unlocked = new Set(Array.isArray(currentProfile?.achievements) ? currentProfile.achievements : []);
+  document.getElementById("memberKpiPoints").textContent = String(Number(currentProfile?.offline_points || 0));
+  document.getElementById("memberKpiLevel").textContent = String(Number(currentProfile?.offline_level || 1));
+  document.getElementById("memberKpiCoins").textContent = `🪙 ${Number(currentProfile?.coins || 0)}`;
+  document.getElementById("memberKpiAchievements").textContent = String(unlocked.size);
+
+  const nameEl = document.getElementById("memberFullNameInput");
+  const uidEl = document.getElementById("memberUserIdInput");
+  const emailEl = document.getElementById("memberEmailDisplay");
+  if (nameEl) nameEl.value = currentProfile?.full_name || "";
+  if (uidEl) uidEl.value = currentProfile?.public_user_id || "";
+  if (emailEl) emailEl.value = currentProfile?.email || authSession?.user?.email || "";
+
+  const achGrid = document.getElementById("memberAchievementsGrid");
+  if (achGrid) {
+    achGrid.innerHTML = MEMBER_ACHIEVEMENT_CATALOG.map(a => {
+      const ok = unlocked.has(a.id);
+      return `
+        <div class="room-24h-card" style="opacity:${ok ? "1" : "0.55"}; border-color:${ok ? "var(--gold)" : "rgba(148,163,184,0.28)"};">
+          <div>
+            <div style="font-size:0.76rem; color:${ok ? "var(--gold)" : "#94a3b8"}; font-weight:800;">${ok ? "🏆 DESBLOQUEADA" : "🔒 BLOQUEADA"}</div>
+            <div style="font-size:1.05rem; font-weight:900; color:#f8fafc; margin-top:4px;">${escapeHtml(a.title)}</div>
+            <div style="font-size:0.82rem; color:#cbd5e1; margin-top:4px;">${escapeHtml(a.desc)}</div>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+}
+
+async function saveMemberProfileSettings() {
+  if (!authSession) return toast("Faça login primeiro.");
+  const fullName = String(document.getElementById("memberFullNameInput")?.value || "").trim();
+  const publicUserId = String(document.getElementById("memberUserIdInput")?.value || "").trim();
+  if (!fullName) return toast("Informe seu nome.");
+  const res = await callSupabaseRpc("update_my_member_profile", {
+    p_full_name: fullName,
+    p_public_user_id: publicUserId
+  });
+  if (!res || !res.ok) return toast(res?.message || "Não foi possível salvar os dados.");
+  if (currentProfile) {
+    currentProfile.full_name = res.full_name || fullName;
+    currentProfile.public_user_id = res.public_user_id || publicUserId;
+  }
+  updateAuthHeaderUi();
+  renderMemberProfileRoute();
+  toast("✅ Dados da conta atualizados!");
+}
+
+async function updateMemberPassword() {
+  if (!authSession?.access_token) return toast("Faça login primeiro.");
+  const p1 = String(document.getElementById("memberNewPasswordInput")?.value || "");
+  const p2 = String(document.getElementById("memberConfirmPasswordInput")?.value || "");
+  if (p1.length < 6) return toast("A nova senha precisa ter pelo menos 6 caracteres.");
+  if (p1 !== p2) return toast("As senhas não conferem.");
+
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+    method: "PUT",
+    headers: getHeaders(true),
+    body: JSON.stringify({ password: p1 })
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) return toast(data.msg || data.error_description || "Não foi possível atualizar a senha.");
+  document.getElementById("memberNewPasswordInput").value = "";
+  document.getElementById("memberConfirmPasswordInput").value = "";
+  toast("🔐 Senha atualizada com sucesso!");
 }
 
 async function restoreMatchIfSavedAfterReload() {
