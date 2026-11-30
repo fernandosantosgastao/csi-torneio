@@ -2886,8 +2886,23 @@
               </select>
             </div>
             <div class="form-group">
-              <label for="focusStudioGridSizeRange">Tamanho da Grade no Modo Foco (<strong id="focusStudioGridSizeVal">86%</strong>)</label>
-              <input type="range" id="focusStudioGridSizeRange" min="48" max="98" value="86" oninput="onFocusStudioControlChange()">
+              <label for="focusStudioPreviewTargetSelect">Prévia de Tela</label>
+              <select id="focusStudioPreviewTargetSelect" onchange="renderFocusStudioPreview()">
+                <option value="normal">📋 Tela Normal da Partida (Conto + Grade)</option>
+                <option value="focus">🎯 Tela do Modo Foco (Palavras + Grade)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="focusStudioArenaWidthRange">Largura da Janela de Jogabilidade (<strong id="focusStudioArenaWidthVal">100%</strong>)</label>
+              <input type="range" id="focusStudioArenaWidthRange" min="65" max="100" value="100" oninput="onFocusStudioControlChange()">
+            </div>
+            <div class="form-group">
+              <label for="focusStudioGridSizeRange">Largura da Grade (<strong id="focusStudioGridSizeVal">86%</strong>)</label>
+              <input type="range" id="focusStudioGridSizeRange" min="40" max="100" value="86" oninput="onFocusStudioControlChange()">
+            </div>
+            <div class="form-group">
+              <label for="focusStudioGridHeightRange">Altura da Grade — crescer p/ baixo (<strong id="focusStudioGridHeightVal">82dvh</strong>)</label>
+              <input type="range" id="focusStudioGridHeightRange" min="40" max="96" value="82" oninput="onFocusStudioControlChange()">
             </div>
             <div class="form-group">
               <label for="focusStudioCellFontRange">Tamanho da Letra na Grade (<strong id="focusStudioCellFontVal">16px</strong>)</label>
@@ -2896,6 +2911,19 @@
             <div class="form-group">
               <label for="focusStudioCellGapRange">Espaço entre Letras (<strong id="focusStudioCellGapVal">2px</strong>)</label>
               <input type="range" id="focusStudioCellGapRange" min="1" max="6" value="2" oninput="onFocusStudioControlChange()">
+            </div>
+            <div class="form-group">
+              <label for="focusStudioStoryFontRange">Tamanho da Fonte do Conto (<strong id="focusStudioStoryFontVal">16px</strong>)</label>
+              <input type="range" id="focusStudioStoryFontRange" min="12" max="24" value="16" oninput="onFocusStudioControlChange()">
+            </div>
+            <div class="form-group">
+              <label for="focusStudioStoryAlignSelect">Alinhamento do Conto</label>
+              <select id="focusStudioStoryAlignSelect" onchange="onFocusStudioControlChange()">
+                <option value="left">⬅️ Alinhado à Esquerda</option>
+                <option value="justify">📰 Justificado</option>
+                <option value="center">↔️ Centralizado</option>
+                <option value="right">➡️ Alinhado à Direita</option>
+              </select>
             </div>
             <div class="form-group">
               <label for="focusStudioChipFontRange">Tamanho das Palavras/Chips (<strong id="focusStudioChipFontVal">12px</strong>)</label>
@@ -3829,6 +3857,6 @@
     }
   })();
 </script>
-<script src="/app.js?v=89"></script>
+<script src="/app.js?v=90"></script>
 </body>
 </html>
