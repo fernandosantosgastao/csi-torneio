@@ -3896,7 +3896,43 @@ async function startOfflineBotSoloMatch(customPin = "SOLO01", customCategory = "
   document.querySelectorAll(".route-view").forEach(sec => sec.classList.add("hidden"));
   document.getElementById("activeArenaSection")?.classList.remove("hidden");
   document.getElementById("btnLeaveActiveRoom")?.classList.remove("hidden");
-  document.getElementById("arenaPlayerTitle").textContent = hasBots ? `${nick} • Bot Lulu` : nick;
+const VERIFIED_BADGE_SVG = `<svg class="csi-verified-badge" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3750 3749.999967" width="16" height="16" preserveAspectRatio="xMidYMid meet" aria-label="Conta Verificada" title="Conta Verificada" style="display:inline-block; vertical-align:-3px; margin-left:5px; flex-shrink:0;"><path fill="#ff0073" d="M 2376.785156 0 L 2683.304688 473.929688 L 3247.054688 502.144531 L 3275.535156 1065.804688 L 3749.730469 1372.054688 L 3492.5 1874.554688 L 3750 2376.785156 L 3276.070312 2683.304688 L 3247.855469 3247.054688 L 2684.195312 3275.535156 L 2377.945312 3749.734375 L 1875.445312 3492.5 L 1373.214844 3750 L 1066.695312 3276.070312 L 502.945312 3247.855469 L 474.464844 2684.195312 L 0.269531 2377.945312 L 257.5 1875.445312 L 0 1373.214844 L 473.929688 1066.695312 L 502.144531 502.945312 L 1065.804688 474.464844 L 1372.054688 0.269531 L 1874.554688 257.5 Z M 2376.785156 0 " fill-opacity="1" fill-rule="nonzero"/><path fill="#ffffff" d="M 1642.5 2522.769531 L 1062.410156 1942.855469 L 1251.875 1753.480469 L 1645.355469 2146.964844 L 2499.644531 1318.929688 L 2686.070312 1511.25 Z M 1642.5 2522.769531 " fill-opacity="1" fill-rule="nonzero"/></svg>`;
+let verifiedAccountNamesSet = new Set();
+let verifiedAccountEmailsSet = new Set();
+
+async function loadVerifiedAccountsDirectory() {
+  try {
+    const rows = await callSupabaseRpc("get_verified_account_directory", {});
+    if (Array.isArray(rows)) {
+      verifiedAccountNamesSet = new Set(rows.map(r => String(r.full_name || "").trim().toLowerCase()).filter(Boolean));
+      verifiedAccountEmailsSet = new Set(rows.map(r => String(r.email || "").trim().toLowerCase()).filter(Boolean));
+    }
+  } catch (e) {}
+}
+
+function isVerifiedIdentity(nameOrObj, maybeEmail = "") {
+  if (nameOrObj && typeof nameOrObj === "object") {
+    if (nameOrObj.verified_account) return true;
+    const nm = String(nameOrObj.name || nameOrObj.full_name || nameOrObj.player_name || "").trim().toLowerCase();
+    const em = String(nameOrObj.email || "").trim().toLowerCase();
+    if (em && verifiedAccountEmailsSet.has(em)) return true;
+    if (nm && verifiedAccountNamesSet.has(nm)) return true;
+    if (currentProfile?.verified_account && nm && nm === String(currentProfile.full_name || "").trim().toLowerCase()) return true;
+    return false;
+  }
+  const nm = String(nameOrObj || "").trim().toLowerCase();
+  const em = String(maybeEmail || "").trim().toLowerCase();
+  if (em && verifiedAccountEmailsSet.has(em)) return true;
+  if (nm && verifiedAccountNamesSet.has(nm)) return true;
+  if (currentProfile?.verified_account && nm && nm === String(currentProfile.full_name || "").trim().toLowerCase()) return true;
+  return false;
+}
+
+function renderVerifiedBadgeHtml(nameOrObj, maybeEmail = "") {
+  return isVerifiedIdentity(nameOrObj, maybeEmail) ? VERIFIED_BADGE_SVG : "";
+}
+
+  document.getElementById("arenaPlayerTitle").innerHTML = `${escapeHtml(hasBots ? `${nick} • Bot Lulu` : nick)}${renderVerifiedBadgeHtml(nick, currentProfile?.email || "")}`;
   document.getElementById("arenaRoomSub").textContent = authSession ? `(Conta conectada • Nível ${targetStage})` : "(Sem conta)";
 
   updateOnlineCounterUi(); renderArenaBoard(true); startTwoMinMathLoop(); saveOfflineStoryProgressLocal();
@@ -3996,7 +4032,7 @@ function renderWaitingParticipantsList() {
   const myKey = activePlayerNick ? makePlayerKey(activePlayerNick, activePlayerClass) : "";
   if (titleEl) titleEl.textContent = `PARTICIPANTES NA SALA (${players.length}):`;
   listEl.innerHTML = players.length
-    ? players.map(p => `<span class="waiting-chip ${p.key === myKey ? "me-chip" : ""}">${p.key === myKey ? "⭐ " : "🎓 "}${escapeHtml(p.name)} (${escapeHtml(p.cls || "Geral")})</span>`).join("")
+    ? players.map(p => `<span class="waiting-chip ${p.key === myKey ? "me-chip" : ""}">${p.key === myKey ? "⭐ " : "🎓 "}${escapeHtml(p.name)}${renderVerifiedBadgeHtml(p)} (${escapeHtml(p.cls || "Geral")})</span>`).join("")
     : `<span class="waiting-chip">Aguardando participantes...</span>`;
 }
 
@@ -4476,6 +4512,7 @@ async function loadPlatformState() {
   } catch (e) {}
   applyFocusVisualConfigToDom();
   subscribePlatformConfigRealtime();
+  loadVerifiedAccountsDirectory().catch(() => {});
 
   moderatorsEmails = [];
   try {
@@ -4605,7 +4642,8 @@ function getSharedRoomMathCycleInfo(nowMs = Date.now()) {
 }
 
 async function callSupabaseRpc(fnName, argsObj) {
-  if (isOfflineBotMode) return null;
+  const allowDuringOfflineMode = fnName === "sync_offline_player_progress" || fnName === "update_my_member_profile" || fnName === "get_offline_leaderboard";
+  if (isOfflineBotMode && !allowDuringOfflineMode) return null;
   if (authSession?.access_token) {
     await ensureFreshAuthSession(false).catch(() => null);
   }
@@ -5022,6 +5060,9 @@ async function loadPublicRoomsByCategory(targetCat = "online") {
 }
 
 async function renderOfflineSoloRoute() {
+  if (authSession && navigator.onLine !== false) {
+    await flushPendingOfflineProgressSync().catch(() => {});
+  }
   const q = loadOfflineSyncQueue();
   const levelEl = document.getElementById("offlineMyLevelKpi");
   const ptsEl = document.getElementById("offlineMyPointsKpi");
@@ -5074,16 +5115,17 @@ async function renderOfflineSoloRoute() {
   const rankBody = document.getElementById("offlineRankingBody");
   if (rankBody) {
     try {
-      const rRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=full_name,public_user_id,offline_level,offline_points&offline_points=gt.0&order=offline_points.desc&limit=15`, {
-        cache: "no-store",
-        headers: getHeaders(false)
-      });
-      if (rRes.ok) {
-        const list = await rRes.json().catch(() => []);
-        rankBody.innerHTML = list.length
-          ? list.map((u, idx) => `<tr><td><strong>${idx + 1}º</strong></td><td>${escapeHtml(u.full_name || u.public_user_id || "Jogador")}</td><td>Nível ${Number(u.offline_level || 1)}</td><td><strong style="color:var(--gold);">${Number(u.offline_points || 0)}</strong></td></tr>`).join("")
-          : `<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Nenhum jogador pontuou no Ranking Offline ainda.</td></tr>`;
+      let list = await callSupabaseRpc("get_offline_leaderboard", {});
+      if (!Array.isArray(list)) {
+        const rRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=full_name,public_user_id,offline_level,offline_points&offline_points=gt.0&order=offline_points.desc&limit=15`, {
+          cache: "no-store",
+          headers: getHeaders(false)
+        });
+        list = rRes.ok ? await rRes.json().catch(() => []) : [];
       }
+      rankBody.innerHTML = Array.isArray(list) && list.length
+        ? list.map((u, idx) => `<tr><td><strong>${idx + 1}º</strong></td><td>${escapeHtml(u.player_name || u.full_name || u.public_user_id || "Jogador")}${renderVerifiedBadgeHtml(u)}</td><td>Nível ${Number(u.offline_level || 1)}</td><td><strong style="color:var(--gold);">${Number(u.offline_points || 0)}</strong></td></tr>`).join("")
+        : `<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Nenhum jogador pontuou no Ranking Offline ainda.</td></tr>`;
     } catch (e) {
       rankBody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Ranking offline indisponível sem conexão.</td></tr>`;
     }
@@ -5141,7 +5183,7 @@ const MEMBER_ACHIEVEMENT_CATALOG = [
   { id: "coins_50", title: "Colecionador de Moedas", desc: "Acumulou 50 moedas para a loja." }
 ];
 
-function renderMemberProfileRoute() {
+async function renderMemberProfileRoute() {
   const gate = document.getElementById("memberAuthGate");
   const content = document.getElementById("memberDashboardContent");
   if (!authSession) {
@@ -5152,12 +5194,18 @@ function renderMemberProfileRoute() {
   gate?.classList.add("hidden");
   content?.classList.remove("hidden");
 
+  if (navigator.onLine !== false) {
+    await flushPendingOfflineProgressSync().catch(() => {});
+  }
+  const q = loadOfflineSyncQueue();
   const unlocked = new Set(Array.isArray(currentProfile?.achievements) ? currentProfile.achievements : []);
-  document.getElementById("memberKpiPoints").textContent = String(Number(currentProfile?.offline_points || 0));
-  document.getElementById("memberKpiLevel").textContent = String(Number(currentProfile?.offline_level || 1));
-  document.getElementById("memberKpiCoins").textContent = `🪙 ${Number(currentProfile?.coins || 0)}`;
+  document.getElementById("memberKpiPoints").textContent = String(Number(currentProfile?.offline_points || 0) + Number(q.pointsDelta || 0));
+  document.getElementById("memberKpiLevel").textContent = String(Math.max(Number(currentProfile?.offline_level || 1), Number(q.level || 1)));
+  document.getElementById("memberKpiCoins").textContent = `🪙 ${Number(currentProfile?.coins || 0) + Number(q.coinsDelta || 0)}`;
   document.getElementById("memberKpiAchievements").textContent = String(unlocked.size);
 
+  const badgeEl = document.getElementById("memberProfileVerifiedBadge");
+  if (badgeEl) badgeEl.innerHTML = currentProfile?.verified_account ? VERIFIED_BADGE_SVG : "";
   const nameEl = document.getElementById("memberFullNameInput");
   const uidEl = document.getElementById("memberUserIdInput");
   const emailEl = document.getElementById("memberEmailDisplay");
@@ -6152,7 +6200,7 @@ function renderArenaBoard(rebuildGrid = false) {
     chipsEl.innerHTML = story.words.map(item => {
       const info = claimed[item.word];
       return info
-        ? `<div class="chip claimed" style="background:${CLASS_COLORS[item.cls] || "#10b981"};">✅ ${escapeHtml(item.display)} (${escapeHtml(info.by)})</div>`
+        ? `<div class="chip claimed" style="background:${CLASS_COLORS[item.cls] || "#10b981"};">✅ ${escapeHtml(item.display)} (${escapeHtml(info.by)}${renderVerifiedBadgeHtml(info.by)})</div>`
         : `<div class="chip">${escapeHtml(item.display)}</div>`;
     }).join("");
   }
@@ -8488,7 +8536,7 @@ function buildPodiumCardsHtml(entries) {
   const medals = ["🥇", "🥈", "🥉"];
   return [0, 1, 2].map(idx => {
     const p = entries[idx];
-    return `<div class="podium-card-item rank-${idx + 1}"><div class="podium-medal-icon">${medals[idx]}</div><div class="podium-name-txt">${p ? escapeHtml(p.name) : "---"}</div><div class="podium-pts-txt">${p ? `${Number(p.score || 0)} pts` : "0 pts"}</div></div>`;
+    return `<div class="podium-card-item rank-${idx + 1}"><div class="podium-medal-icon">${medals[idx]}</div><div class="podium-name-txt">${p ? `${escapeHtml(p.name)}${renderVerifiedBadgeHtml(p)}` : "---"}</div><div class="podium-pts-txt">${p ? `${Number(p.score || 0)} pts` : "0 pts"}</div></div>`;
   }).join("");
 }
 
@@ -8499,7 +8547,7 @@ function buildModerationRowsHtml(entries) {
     return `
       <tr>
         <td><strong>#${idx + 1}</strong></td>
-        <td><strong>${escapeHtml(p.name)}</strong><div style="font-size:0.74rem; color:var(--text-muted);">(${escapeHtml(p.cls || "Geral")})</div></td>
+        <td><strong>${escapeHtml(p.name)}${renderVerifiedBadgeHtml(p)}</strong><div style="font-size:0.74rem; color:var(--text-muted);">(${escapeHtml(p.cls || "Geral")})</div></td>
         <td>${p.eliminatedPermanent ? '<span class="status-pill-elim">Eliminado</span>' : (p.eliminated ? '<span class="status-pill-elim">Orientação</span>' : '<span class="status-pill-active">Ativo</span>')}</td>
         <td>${Number(p.stageScore ?? p.score ?? 0)}</td>
         <td style="color:var(--gold); font-weight:900;">${Number(p.score || 0)}</td>
@@ -8667,7 +8715,7 @@ function renderAdminMembersTable() {
     return `
       <tr>
         <td>
-          <strong>${escapeHtml(u.full_name || "Usuário")}</strong>
+          <strong>${escapeHtml(u.full_name || "Usuário")}${u.verified_account ? VERIFIED_BADGE_SVG : ""}</strong>
           <div style="font-size:0.75rem; color:var(--text-muted);">${escapeHtml(u.email || "")}</div>
           ${phoneLine}
         </td>
@@ -8685,12 +8733,28 @@ function renderAdminMembersTable() {
           <div class="mod-btn-row">
             <button type="button" class="btn-primary btn-xs" onclick="openEditMemberModal('${safeIdJs}')">✏️ Editar</button>
             ${isAdminOrModeratorUser() ? `<button type="button" class="btn-gold btn-xs" onclick="openGrantCoinsModal('${safeIdJs}')">🪙 Moedas</button>` : ""}
+            ${isAdminOrModeratorUser() ? `<button type="button" class="btn-xs ${u.verified_account ? "btn-danger" : "btn-success"}" onclick="toggleAdminVerifyAccount('${safeIdJs}', ${u.verified_account ? "false" : "true"})">${u.verified_account ? "✖️ Tirar Selo" : "☑️ Verificar"}</button>` : ""}
             <button type="button" class="btn-ghost btn-xs" onclick="prefillResetPassword('${safeEmailJs}')">🔑 Senha</button>
           </div>
         </td>
       </tr>
     `;
   }).join("");
+}
+
+async function toggleAdminVerifyAccount(userId, nextVerified = true) {
+  if (!isAdminOrModeratorUser()) return toast("Apenas administradores e moderadores podem verificar contas.");
+  const res = await callSupabaseRpc("admin_set_account_verified", {
+    p_target_user_id: userId,
+    p_verified: !!nextVerified
+  });
+  if (!res || !res.ok) return toast(res?.message || "Erro ao atualizar selo de verificação.");
+  const member = (cachedUsersForAdmin || []).find(u => String(u.id) === String(userId));
+  if (member) member.verified_account = !!nextVerified;
+  if (currentProfile && String(currentProfile.id) === String(userId)) currentProfile.verified_account = !!nextVerified;
+  await loadVerifiedAccountsDirectory();
+  renderAdminMembersTable();
+  toast(nextVerified ? "☑️ Conta verificada! Selo visível para todos." : "Selo de verificação removido.");
 }
 
 function openGrantCoinsModal(userId) {
