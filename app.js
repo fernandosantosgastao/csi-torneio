@@ -1340,8 +1340,14 @@ function extractSalasRouteInfo(pathname) {
   let decoded = String(pathname || "");
   try { decoded = decodeURIComponent(decoded); } catch (e) {}
   const clean = decoded.replace(/\/+$/, "").toLowerCase();
-  if (clean === "/salas/online-24h") return { kind: "online_24h", route: clean, pin: "" };
-  if (clean === "/salas/offline") return { kind: "offline", route: clean, pin: "" };
+  if (clean === "/salas") return { kind: "salas_hub", route: "/salas", pin: "" };
+  if (clean === "/salas/salas-online" || clean === "/salas/online-24h") return { kind: "online_24h", route: "/salas/salas-online", pin: "" };
+  if (clean === "/salas/salas-offiline" || clean === "/salas/salas-offline" || clean === "/salas/offline") {
+    return { kind: "offline_solo", route: "/salas/salas-offiline", pin: "" };
+  }
+  if (clean === "/salas/salas-offiline-bots" || clean === "/salas/salas-offline-bots") {
+    return { kind: "offline_bot", route: "/salas/salas-offiline-bots", pin: "" };
+  }
   if (clean === "/salas/salas-escolares") return { kind: "escolares", route: clean, pin: "" };
 
   const escolarRoomMatch = clean.match(/^\/salas\/salas-escolares\/([a-z0-9_-]+)$/i);
@@ -1349,7 +1355,7 @@ function extractSalasRouteInfo(pathname) {
     return { kind: "room_arena_escolar", route: clean, pin: escolarRoomMatch[1].toUpperCase() };
   }
 
-  const arena24hMatch = clean.match(/^\/salas\/online-24h\/([a-z0-9-]+)$/i);
+  const arena24hMatch = clean.match(/^\/salas\/(?:salas-online|online-24h)\/([a-z0-9-]+)$/i);
   if (arena24hMatch) {
     const slug = arena24hMatch[1];
     const mPin = slug.match(/^([a-z0-9]{4,10})(?:-|$)/i);
@@ -1471,8 +1477,8 @@ function showRouteSection(route) {
   document.getElementById("navLoginBtn")?.classList.toggle("active", route === "/entrar");
   document.getElementById("navSignupBtn")?.classList.toggle("active", route === "/cadastro");
   document.getElementById("navHomeBtn")?.classList.toggle("active", route === "/");
+  document.getElementById("navSalasHubBtn")?.classList.toggle("active", salasInfo?.kind === "salas_hub" || salasInfo?.kind === "offline_solo" || salasInfo?.kind === "offline_bot");
   document.getElementById("navSalasOnlineBtn")?.classList.toggle("active", salasInfo?.kind === "online_24h" || salasInfo?.kind === "room_arena_24h");
-  document.getElementById("navSalasOfflineBtn")?.classList.toggle("active", salasInfo?.kind === "offline");
   document.getElementById("navCodigoEscolarBtn")?.classList.toggle("active", salasInfo?.kind === "escolares" || salasInfo?.kind === "room_arena_escolar");
   document.getElementById("navCreateClassBtn")?.classList.toggle("active", route === "/portal-do-professor");
   document.getElementById("navControlPanelBtn")?.classList.toggle("active", !!ctrlSub);
@@ -1484,8 +1490,25 @@ function showRouteSection(route) {
     loadPublicSchoolsForSignup(false).catch(() => {});
   }
   else if (route === "/") document.getElementById("routeHome")?.classList.remove("hidden");
-  else if (salasInfo?.kind === "online_24h") document.getElementById("routeSalasOnline24h")?.classList.remove("hidden");
-  else if (salasInfo?.kind === "offline") document.getElementById("routeSalasOffline")?.classList.remove("hidden");
+  else if (salasInfo?.kind === "salas_hub") {
+    document.getElementById("routeSalasHub")?.classList.remove("hidden");
+  }
+  else if (salasInfo?.kind === "online_24h") {
+    document.getElementById("routeSalasOnline24h")?.classList.remove("hidden");
+    const gateEl = document.getElementById("salasOnlineAuthGate");
+    const contentEl = document.getElementById("salasOnlineContent");
+    if (gateEl) gateEl.classList.toggle("hidden", !!authSession);
+    if (contentEl) contentEl.classList.toggle("hidden", !authSession);
+    if (authSession) loadPublicRoomsByCategory("online").catch(() => {});
+  }
+  else if (salasInfo?.kind === "offline_solo") {
+    document.getElementById("routeSalasOffline")?.classList.remove("hidden");
+    renderOfflineSoloRoute().catch(() => {});
+  }
+  else if (salasInfo?.kind === "offline_bot") {
+    document.getElementById("routeSalasOfflineBots")?.classList.remove("hidden");
+    renderOfflineBotsRoute().catch(() => {});
+  }
   else if (salasInfo?.kind === "escolares") {
     document.getElementById("routeSalasEscolares")?.classList.remove("hidden");
     syncEscolarRouteView();
@@ -3679,7 +3702,7 @@ function saveActiveMatchContext(extra = {}) {
 
 function clearSavedMatchContext() { try { localStorage.removeItem(ACTIVE_MATCH_STORAGE_KEY); } catch (e) {} clearPendingMathSession(); }
 
-async function startOfflineBotSoloMatch() {
+async function startOfflineBotSoloMatch(customPin = "SOLO01", customCategory = "offline_bot", customLabel = "Modo Offline", customBotCount = 1) {
   if (isTeacherOnlyUser()) {
     toast("Conta de professor não entra em partidas de jogo.");
     return navigateToRoute("/portal-do-professor");
@@ -4655,7 +4678,7 @@ async function syncSalas24hView() {
   if (nickInput && !nickInput.value) nickInput.value = (currentProfile?.full_name || (currentProfile?.email || "").split("@")[0] || "Jogador").slice(0, 22);
 
   try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/salas?select=pin,owner_id,state,closed,deleted_at,admin_locked,admin_deleted&limit=100`, {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/salas?select=pin,owner_id,room_category,max_players,difficulty,bot_count,state,closed,deleted_at,admin_locked,admin_deleted&limit=100`, {
       cache: "no-store",
       headers: getHeaders(false)
     });
@@ -4667,16 +4690,23 @@ async function syncSalas24hView() {
           const cleanPin = String(r.pin || "").trim().toUpperCase();
           if (!cleanPin || cleanPin === "OFFLINE" || cleanPin === "SOLO01" || purged.has(cleanPin)) return false;
           if (r.deleted_at || r.admin_deleted || r.state?.adminDeleted) return false;
-          if (r.closed || r.state?.closed || r.state?.ended) return false;
+          if (r.closed || r.state?.closed) return false;
           if ((r.admin_locked || r.state?.adminLocked) && !canLockOrTesterAccessRoom()) return false;
-          if (r.owner_id || r.state?.isTeacherRoom) return false;
-          return true;
+          if (r.state?.isTeacherRoom) return false;
+          const cat = r.room_category || r.state?.roomCategory || "online";
+          return cat === "online";
         })
-        .map(r => ({
-          pin: String(r.pin || "").trim().toUpperCase(),
-          rawLabel: r.state?.roomLabel || `Sala ${r.pin}`,
-          label: r.state?.roomLabel || `Sala ${r.pin}`
-        }));
+        .map(r => {
+          const maxCap = Math.min(10, Math.max(1, Number(r.max_players || r.state?.maxStudents || 10)));
+          const activeCount = getActivePlayersCountInRoomState(r.state);
+          return {
+            pin: String(r.pin || "").trim().toUpperCase(),
+            rawLabel: r.state?.roomLabel || `Sala ${r.pin}`,
+            label: r.state?.roomLabel || `Sala ${r.pin}`,
+            playersCount: activeCount,
+            maxPlayers: maxCap
+          };
+        });
     }
   } catch (e) {}
 
@@ -4689,7 +4719,7 @@ function render24hRoomCards() {
   const purged = new Set(getAdminPurgedRooms());
   const sourceList = cachedPublic24hRooms.length
     ? cachedPublic24hRooms
-    : cachedRoomsForAdmin.filter(r => !r.isTeacherRoom && r.pin !== "OFFLINE" && r.pin !== "SOLO01" && !r.deleted && !r.trashed && !r.closed && !r.locked && !purged.has(r.pin));
+    : cachedRoomsForAdmin.filter(r => r.roomCategory === "online" && !r.isTeacherRoom && !r.deleted && !r.trashed && !r.closed && !r.locked && !purged.has(r.pin));
 
   if (!sourceList.length) {
     grid.innerHTML = `<div class="room-24h-card"><div style="color:var(--text-muted);">Nenhuma sala online disponível no momento.</div></div>`;
@@ -4697,28 +4727,30 @@ function render24hRoomCards() {
   }
   grid.innerHTML = sourceList.map(rm => {
     const labelText = rm.rawLabel || rm.label || `Sala ${rm.pin}`;
+    const maxCap = Math.min(10, Math.max(1, Number(rm.maxPlayers || rm.maxStudents || 10)));
+    const pCount = Number(rm.playersCount || 0);
     return `
       <div class="room-24h-card">
         <div>
-          <div style="font-size:0.76rem; color:var(--success); font-weight:800;">● ONLINE</div>
+          <div style="font-size:0.76rem; color:var(--success); font-weight:800;">● ONLINE 24H • ${pCount}/${maxCap} JOGADORES</div>
           <div style="font-size:1.15rem; font-weight:900; color:var(--gold); margin-top:4px;">${escapeHtml(rm.pin)} — ${escapeHtml(labelText)}</div>
         </div>
-        <button type="button" class="btn-primary btn-sm" onclick="enterRoom24h('${escapeJsSingle(rm.pin)}', '${escapeJsSingle(labelText)}', 0)">🚪 Entrar na sala</button>
+        <button type="button" class="btn-primary btn-sm" ${pCount >= maxCap ? "disabled" : ""} onclick="enterRoom24h('${escapeJsSingle(rm.pin)}', '${escapeJsSingle(labelText)}', 0)">${pCount >= maxCap ? "🔒 Sala Lotada" : "🚪 Entrar na sala"}</button>
       </div>
     `;
   }).join("");
 }
 
 function joinRoom24hByCustomPin() {
-  if (!authSession) return navigateToRoute("/", true);
+  if (!authSession) return navigateToRoute("/entrar", true);
   if (isTeacherOnlyUser()) return navigateToRoute("/portal-do-professor", true);
   const pin = String(document.getElementById("customPinJoin24h")?.value || "").trim().toUpperCase();
-  if (!/^[A-Z0-9]{4,10}$/.test(pin)) return toast("Digite um código válido.");
+  if (!/^[A-Z0-9]{4,12}$/.test(pin)) return toast("Digite um código válido.");
   enterRoom24h(pin, `Sala ${pin}`, 0);
 }
 
 async function enterRoom24h(pin, label, storyIdx = 0) {
-  if (!authSession) return navigateToRoute("/", true);
+  if (!authSession) return navigateToRoute("/entrar", true);
   if (isTeacherOnlyUser()) return navigateToRoute("/portal-do-professor", true);
   const cleanPin = String(pin || "").trim().toUpperCase();
   const nick = String(document.getElementById("playerNick24h")?.value || currentProfile?.full_name || "Jogador").trim();
@@ -4727,10 +4759,201 @@ async function enterRoom24h(pin, label, storyIdx = 0) {
 
   const roomRow = ensureRoomRowHasGrid(await fetchLatestRoomSnapshot(cleanPin).catch(() => null));
   if (!roomRow || !roomRow.state?.grid) return toast("Sala não encontrada.");
+  const cat = roomRow.room_category || roomRow.state?.roomCategory || "online";
+  if (cat !== "online") return toast("Este código pertence a outra modalidade. Use a Central de Salas.");
+  if (!roomRow.state.started || roomRow.state.ended) {
+    roomRow.state.started = true;
+    roomRow.state.ended = false;
+    roomRow.state.autoCycle24h = true;
+  }
   const check = canPlayerEnterRoom(roomRow, makePlayerKey(nick, cls));
   if (!check.allowed) return toast(check.msg);
 
-  await activatePlayerArena(cleanPin, nick, cls, roomRow, false, slugifyRoomPath(cleanPin, label));
+  await activatePlayerArena(cleanPin, nick, cls, roomRow, false, `/salas/salas-online/${cleanPin.toLowerCase()}`);
+}
+
+const OFFLINE_SYNC_QUEUE_KEY = "csi_pending_offline_sync_v1";
+
+function loadOfflineSyncQueue() {
+  try {
+    const raw = localStorage.getItem(OFFLINE_SYNC_QUEUE_KEY);
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === "object" ? parsed : { level: 1, pointsDelta: 0, coinsDelta: 0, achievements: [] };
+  } catch (e) {
+    return { level: 1, pointsDelta: 0, coinsDelta: 0, achievements: [] };
+  }
+}
+
+async function queueOfflineProgressSync(levelReached = 1, pointsDelta = 0, coinsDelta = 0, newAchievements = []) {
+  if (!authSession) return;
+  const q = loadOfflineSyncQueue();
+  q.level = Math.max(Number(q.level || 1), Number(levelReached || 1));
+  q.pointsDelta = Math.max(0, Number(q.pointsDelta || 0)) + Math.max(0, Number(pointsDelta || 0));
+  q.coinsDelta = Math.max(0, Number(q.coinsDelta || 0)) + Math.max(0, Number(coinsDelta || 0));
+  const merged = new Set([...(Array.isArray(q.achievements) ? q.achievements : []), ...(Array.isArray(newAchievements) ? newAchievements : [])]);
+  q.achievements = Array.from(merged);
+  try { localStorage.setItem(OFFLINE_SYNC_QUEUE_KEY, JSON.stringify(q)); } catch (e) {}
+  await flushPendingOfflineProgressSync();
+}
+
+async function flushPendingOfflineProgressSync() {
+  if (!authSession || navigator.onLine === false) return;
+  const q = loadOfflineSyncQueue();
+  if (!q.pointsDelta && !q.coinsDelta && (!q.achievements || !q.achievements.length) && Number(q.level || 1) <= Number(currentProfile?.offline_level || 1)) return;
+  const res = await callSupabaseRpc("sync_offline_player_progress", {
+    p_offline_level: Number(q.level || 1),
+    p_points_delta: Number(q.pointsDelta || 0),
+    p_coins_delta: Number(q.coinsDelta || 0),
+    p_new_achievements: q.achievements || []
+  });
+  if (res && res.ok) {
+    try { localStorage.removeItem(OFFLINE_SYNC_QUEUE_KEY); } catch (e) {}
+    if (currentProfile) {
+      currentProfile.offline_level = res.offline_level;
+      currentProfile.offline_points = res.offline_points;
+      currentProfile.coins = res.coins;
+      currentProfile.achievements = res.achievements;
+    }
+  }
+}
+
+if (typeof window !== "undefined") {
+  window.addEventListener("online", () => { flushPendingOfflineProgressSync().catch(() => {}); });
+}
+
+async function loadPublicRoomsByCategory(targetCat = "online") {
+  if (targetCat === "online") return loadPublic24hRooms();
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/salas?select=pin,room_category,difficulty,bot_count,max_players,state,closed,deleted_at,admin_locked,admin_deleted&limit=100`, {
+      cache: "no-store",
+      headers: getHeaders(false)
+    });
+    if (!res.ok) return [];
+    const rows = await res.json().catch(() => []);
+    const purged = new Set(getAdminPurgedRooms());
+    return (Array.isArray(rows) ? rows : []).filter(r => {
+      const cleanPin = String(r.pin || "").trim().toUpperCase();
+      if (!cleanPin || purged.has(cleanPin) || r.deleted_at || r.admin_deleted || r.state?.adminDeleted) return false;
+      if (r.closed || r.state?.closed || r.admin_locked || r.state?.adminLocked) return false;
+      const cat = r.room_category || r.state?.roomCategory || "online";
+      return cat === targetCat;
+    });
+  } catch (e) {
+    return [];
+  }
+}
+
+async function renderOfflineSoloRoute() {
+  const q = loadOfflineSyncQueue();
+  const levelEl = document.getElementById("offlineMyLevelKpi");
+  const ptsEl = document.getElementById("offlineMyPointsKpi");
+  const syncEl = document.getElementById("offlineSyncStateKpi");
+  const statusEl = document.getElementById("offlineProgressStatusText");
+
+  const curLevel = authSession ? Math.max(Number(currentProfile?.offline_level || 1), Number(q.level || 1)) : 1;
+  const curPts = authSession ? (Number(currentProfile?.offline_points || 0) + Number(q.pointsDelta || 0)) : 0;
+  if (levelEl) levelEl.textContent = String(curLevel);
+  if (ptsEl) ptsEl.textContent = String(curPts);
+  if (syncEl) {
+    if (!authSession) syncEl.textContent = "Sem conta";
+    else if (navigator.onLine === false || q.pointsDelta > 0) syncEl.textContent = "Aguardando rede";
+    else syncEl.textContent = "Sincronizado ✅";
+  }
+  if (statusEl) {
+    statusEl.textContent = authSession
+      ? "Progresso ligado à sua conta! Jogue os níveis e seus pontos serão salvos no Ranking Offline (mesmo se ficar sem internet)."
+      : "Você está sem conta: pode jogar livremente, mas o progresso dos níveis não fica salvo ao sair.";
+  }
+
+  const grid = document.getElementById("roomsOfflineSoloGrid");
+  if (grid) {
+    const rooms = await loadPublicRoomsByCategory("offline_solo");
+    const cardsHtml = rooms.map(r => {
+      const pin = escapeJsSingle(String(r.pin || "").toUpperCase());
+      const lbl = r.state?.roomLabel || `Sala ${r.pin}`;
+      const diff = (r.difficulty || r.state?.difficulty || "normal").toUpperCase();
+      return `
+        <div class="room-24h-card">
+          <div>
+            <div style="font-size:0.76rem; color:var(--success); font-weight:800;">🎯 SOLO POR NÍVEIS • ${escapeHtml(diff)}</div>
+            <div style="font-size:1.12rem; font-weight:900; color:var(--gold); margin-top:4px;">${escapeHtml(r.pin)} — ${escapeHtml(lbl)}</div>
+          </div>
+          <button type="button" class="btn-success btn-sm" onclick="startOfflineConfiguredMatch('${pin}', 'offline_solo', '${escapeJsSingle(lbl)}', 0)">▶️ Jogar Nível ${curLevel}</button>
+        </div>
+      `;
+    }).join("");
+    grid.innerHTML = cardsHtml || `
+      <div class="room-24h-card">
+        <div>
+          <div style="font-size:0.76rem; color:var(--success); font-weight:800;">🎯 JORNADA DE NÍVEIS OFFLINE</div>
+          <div style="font-size:1.12rem; font-weight:900; color:var(--gold); margin-top:4px;">Nível ${curLevel} — Desafio Solo</div>
+        </div>
+        <button type="button" class="btn-success btn-sm" onclick="startOfflineConfiguredMatch('SOLO_LVL_${curLevel}', 'offline_solo', 'Jornada Nível ${curLevel}', 0)">▶️ Jogar Nível ${curLevel}</button>
+      </div>
+    `;
+  }
+
+  const rankBody = document.getElementById("offlineRankingBody");
+  if (rankBody) {
+    try {
+      const rRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=full_name,public_user_id,offline_level,offline_points&offline_points=gt.0&order=offline_points.desc&limit=15`, {
+        cache: "no-store",
+        headers: getHeaders(false)
+      });
+      if (rRes.ok) {
+        const list = await rRes.json().catch(() => []);
+        rankBody.innerHTML = list.length
+          ? list.map((u, idx) => `<tr><td><strong>${idx + 1}º</strong></td><td>${escapeHtml(u.full_name || u.public_user_id || "Jogador")}</td><td>Nível ${Number(u.offline_level || 1)}</td><td><strong style="color:var(--gold);">${Number(u.offline_points || 0)}</strong></td></tr>`).join("")
+          : `<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Nenhum jogador pontuou no Ranking Offline ainda.</td></tr>`;
+      }
+    } catch (e) {
+      rankBody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Ranking offline indisponível sem conexão.</td></tr>`;
+    }
+  }
+}
+
+async function renderOfflineBotsRoute() {
+  const grid = document.getElementById("roomsOfflineBotsGrid");
+  if (!grid) return;
+  const rooms = await loadPublicRoomsByCategory("offline_bot");
+  if (!rooms.length) {
+    grid.innerHTML = `<div class="room-24h-card"><div style="color:var(--text-muted);">Use "Partida Rápida com Bot" acima ou crie novas salas no Painel de Controle.</div></div>`;
+    return;
+  }
+  grid.innerHTML = rooms.map(r => {
+    const pin = escapeJsSingle(String(r.pin || "").toUpperCase());
+    const lbl = r.state?.roomLabel || `Sala ${r.pin}`;
+    const bots = Number(r.bot_count || r.state?.botCount || 3);
+    const diff = (r.difficulty || r.state?.difficulty || "normal").toUpperCase();
+    return `
+      <div class="room-24h-card">
+        <div>
+          <div style="font-size:0.76rem; color:#e9d5ff; font-weight:800;">🤖 OFFLINE COM BOTS • ${escapeHtml(diff)} • ${bots} BOTS</div>
+          <div style="font-size:1.12rem; font-weight:900; color:var(--gold); margin-top:4px;">${escapeHtml(r.pin)} — ${escapeHtml(lbl)}</div>
+        </div>
+        <button type="button" class="btn-purple btn-sm" onclick="startOfflineConfiguredMatch('${pin}', 'offline_bot', '${escapeJsSingle(lbl)}', ${bots})">▶️ Jogar contra ${bots} bots</button>
+      </div>
+    `;
+  }).join("");
+}
+
+function startOfflineConfiguredMatch(pin, category, label, botCount = 0) {
+  startOfflineBotSoloMatch(pin, category, label, botCount);
+}
+
+async function enterRoomByAccessCodeFromHub() {
+  const code = String(document.getElementById("hubAccessCodeInput")?.value || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!code || code.length < 3) return toast("Digite um código de acesso válido.");
+  const roomRow = await fetchLatestRoomSnapshot(code).catch(() => null);
+  if (!roomRow) return toast("Nenhuma sala encontrada com este código.");
+  const cat = roomRow.room_category || roomRow.state?.roomCategory || "online";
+  if (cat === "online") {
+    if (!authSession) { toast("Esta sala é online e exige login."); return navigateToRoute("/entrar"); }
+    return enterRoom24h(roomRow.pin, roomRow.state?.roomLabel || `Sala ${roomRow.pin}`, 0);
+  }
+  if (cat === "offline_solo") return startOfflineConfiguredMatch(roomRow.pin, "offline_solo", roomRow.state?.roomLabel || `Sala ${roomRow.pin}`, 0);
+  if (cat === "offline_bot") return startOfflineConfiguredMatch(roomRow.pin, "offline_bot", roomRow.state?.roomLabel || `Sala ${roomRow.pin}`, Number(roomRow.bot_count || roomRow.state?.botCount || 3));
+  return navigateToRoute("/salas/salas-escolares");
 }
 
 async function restoreMatchIfSavedAfterReload() {
@@ -5889,6 +6112,10 @@ async function resolveTwoMinMath(choice) {
           activeRoomState.wordPlacements = builtNext.placements;
           activeRoomState.claimedWords = {};
           autoStageAdvanceInFlight = false;
+          if (authSession) {
+            const mePts = Number(getCurrentPlayerRecord()?.score || 100);
+            queueOfflineProgressSync(activeRoomState.stage, mePts, 10, [`nivel_${activeRoomState.stage - 1}`]).catch(() => {});
+          }
           renderArenaBoard(true);
         } else {
           await advanceTournamentStageOrFinishPodium();
