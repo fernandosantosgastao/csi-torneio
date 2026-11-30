@@ -4979,7 +4979,11 @@ async function openRoomBySlugRoute(pin, slugRoute, routeKind = "") {
   } else {
     let savedGuest = {};
     try { savedGuest = JSON.parse(sessionStorage.getItem(GUEST_SESSION_KEY) || "{}"); } catch (e) {}
-    if (!savedGuest?.nick) return navigateToRoute("/salas/salas-escolares", true);
+    if (!savedGuest?.nick) {
+      const codeInput = document.getElementById("escolarCodigoInput");
+      if (codeInput && cleanPin) codeInput.value = cleanPin;
+      return navigateToRoute("/salas/salas-escolares", true);
+    }
     nick = String(savedGuest.nick).trim();
     cls = String(savedGuest.cls || "Geral").trim() || "Geral";
   }
@@ -9554,6 +9558,7 @@ function renderTeacherConsole() {
   if (!activeRoomState) return;
   const story = STORIES[(activeRoomState.storyIdx || 0) % STORIES.length], claimed = activeRoomState.claimedWords || {};
   document.getElementById("consolePinDisplay").textContent = activeRoomState.pin;
+  renderRoomQrCodeInto("consoleRoomQrBox", activeRoomState.pin);
   document.getElementById("consoleRoomName").textContent = activeRoomState.roomLabel || `Sala ${activeRoomState.pin}`;
   document.getElementById("consoleRoomPhaseTitle").textContent = `Fase ${activeRoomState.stage || 1} • "${story.title}"`;
   const entries = getRankSortedPlayersForStage();
@@ -9632,11 +9637,195 @@ function renderAdminRoomInspector() {
   document.getElementById("btnAdminPermanentDeleteRoom")?.classList.toggle("hidden", !isAdminUser());
 
   document.getElementById("inspRoomPin").textContent = activeRoomState.pin || activeRoomPin;
+  renderRoomQrCodeInto("inspRoomQrBox", activeRoomState.pin || activeRoomPin);
   document.getElementById("inspRoomTitle").textContent = activeRoomState.roomLabel || `Sala ${activeRoomPin}`;
   const entries = getRankSortedPlayersForStage();
   document.getElementById("inspRoomMeta").textContent = `${entries.length} participante(s) • ${activeRoomState.started ? "Em partida" : "Aguardando início"} • ${activeRoomState.entriesLocked ? "Entradas fechadas" : "Entradas abertas"}${activeRoomState.closed ? " • FECHADA" : ""}${(activeRoomMeta?.admin_locked || activeRoomState?.adminLocked) ? " • BLOQUEADA" : ""}`;
   document.getElementById("inspPodiumGrid").innerHTML = buildPodiumCardsHtml(entries);
   document.getElementById("inspPlayersBody").innerHTML = entries.length ? buildModerationRowsHtml(entries) : `<tr><td colspan="8" style="text-align:center;">Sem jogadores.</td></tr>`;
+}
+
+let activeQrScannerStream = null;
+let activeQrScannerTimer = null;
+let qrScannerHandlingHit = false;
+
+function buildRoomQrPayloadUrl(pin) {
+  const cleanPin = String(pin || "").trim().toUpperCase();
+  if (!cleanPin || cleanPin === "------") return "";
+  const origin = (window.location?.origin && window.location.origin.startsWith("http") && !window.location.origin.includes("localhost"))
+    ? window.location.origin
+    : "https://educacaosp.org";
+  return `${origin}/salas/salas-escolares/${encodeURIComponent(cleanPin)}`;
+}
+
+function buildQrSvgMarkup(text, cellSize = 4, margin = 2) {
+  if (typeof qrcode !== "function" || !text) return "";
+  try {
+    const qr = qrcode(0, "M");
+    qr.addData(text);
+    qr.make();
+    return qr.createSvgTag({ cellSize, margin, scalable: true });
+  } catch (e) {
+    return "";
+  }
+}
+
+function renderRoomQrCodeInto(containerId, pin) {
+  const el = document.getElementById(containerId);
+  if (!el) return;
+  const cleanPin = String(pin || "").trim().toUpperCase();
+  const url = buildRoomQrPayloadUrl(cleanPin);
+  if (!url) {
+    el.innerHTML = "";
+    return;
+  }
+  const svg = buildQrSvgMarkup(url, 3, 2);
+  if (!svg) {
+    el.innerHTML = "";
+    return;
+  }
+  el.innerHTML = `
+    <div onclick="openQrEnlargeModal('${escapeJsSingle(cleanPin)}')" style="display:inline-flex; flex-direction:column; align-items:center; gap:3px; padding:6px; background:#ffffff; border-radius:10px; border:2px solid rgba(56,189,248,0.65); box-shadow:0 4px 14px rgba(0,0,0,0.35); cursor:pointer;">
+      <div style="width:68px; height:68px;">${svg}</div>
+      <span style="font-size:0.62rem; font-weight:900; color:#0f172a; letter-spacing:0.4px;">🔍 AMPLIAR QR</span>
+    </div>
+  `;
+}
+
+function openQrEnlargeModal(pin) {
+  const cleanPin = String(pin || "").trim().toUpperCase();
+  const modal = document.getElementById("qrEnlargeModal");
+  const box = document.getElementById("qrEnlargeCanvasBox");
+  const pinEl = document.getElementById("qrEnlargePinText");
+  if (!modal || !box) return;
+  const url = buildRoomQrPayloadUrl(cleanPin);
+  const svg = buildQrSvgMarkup(url, 6, 3);
+  box.innerHTML = svg ? `<div style="width:240px; height:240px;">${svg}</div>` : `<div style="color:#0f172a;">QR indisponível</div>`;
+  if (pinEl) pinEl.textContent = cleanPin || "------";
+  modal.classList.remove("hidden");
+}
+
+function closeQrEnlargeModal() {
+  document.getElementById("qrEnlargeModal")?.classList.add("hidden");
+}
+
+function extractRoomPinFromQrText(rawText) {
+  const raw = String(rawText || "").trim();
+  if (!raw) return "";
+  const urlMatch = raw.match(/\/salas\/(?:salas-escolares|salas-online|online-24h)\/([A-Z0-9]{4,10})(?:[/?#]|$)/i);
+  if (urlMatch) return urlMatch[1].toUpperCase();
+  const paramMatch = raw.match(/[?&](?:pin|codigo|code)=([A-Z0-9]{4,10})(?:&|$)/i);
+  if (paramMatch) return paramMatch[1].toUpperCase();
+  const plain = raw.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (/^[A-Z0-9]{4,10}$/.test(raw.toUpperCase())) return raw.toUpperCase();
+  if (plain.length >= 4 && plain.length <= 10) return plain;
+  return "";
+}
+
+async function handleScannedRoomQrPin(pin) {
+  const cleanPin = String(pin || "").trim().toUpperCase();
+  if (!cleanPin) return;
+  closeRoomQrScanner();
+  if (authSession) {
+    toast(`QR-Code lido (${cleanPin}). Saia da conta para entrar com código escolar.`);
+    return;
+  }
+  await navigateToRoute("/salas/salas-escolares");
+  const codeInput = document.getElementById("escolarCodigoInput");
+  if (codeInput) codeInput.value = cleanPin;
+  const nomeInput = document.getElementById("escolarNomeInput");
+  const hasNome = String(nomeInput?.value || "").trim().length >= 2;
+  if (hasNome) {
+    toast(`✅ QR-Code lido! Entrando na sala ${cleanPin}...`);
+    await submitEscolarCodePage();
+  } else {
+    toast(`✅ QR-Code lido! Código ${cleanPin} preenchido. Digite seu nome e entre.`);
+    setTimeout(() => nomeInput?.focus(), 120);
+  }
+}
+
+function closeRoomQrScanner() {
+  if (activeQrScannerTimer) {
+    clearInterval(activeQrScannerTimer);
+    activeQrScannerTimer = null;
+  }
+  if (activeQrScannerStream) {
+    try { activeQrScannerStream.getTracks().forEach(t => t.stop()); } catch (e) {}
+    activeQrScannerStream = null;
+  }
+  const video = document.getElementById("qrScannerVideo");
+  if (video) video.srcObject = null;
+  qrScannerHandlingHit = false;
+  document.getElementById("qrScannerModal")?.classList.add("hidden");
+}
+
+async function openRoomQrScanner() {
+  if (authSession) {
+    return toast("O leitor de QR-Code escolar é para alunos sem conta. Saia da conta para usar.");
+  }
+  const modal = document.getElementById("qrScannerModal");
+  const video = document.getElementById("qrScannerVideo");
+  const statusEl = document.getElementById("qrScannerStatus");
+  if (!modal || !video) return;
+
+  if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
+    return toast("Seu navegador ou dispositivo não liberou acesso à câmera. Digite o código manualmente.");
+  }
+
+  closeRoomQrScanner();
+  qrScannerHandlingHit = false;
+  modal.classList.remove("hidden");
+  if (statusEl) statusEl.textContent = "Solicitando permissão da câmera...";
+
+  try {
+    activeQrScannerStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: { ideal: "environment" }, width: { ideal: 720 }, height: { ideal: 720 } },
+      audio: false
+    });
+    video.srcObject = activeQrScannerStream;
+    await video.play().catch(() => {});
+    if (statusEl) statusEl.textContent = "Aponte a câmera para o QR-Code da sala...";
+  } catch (err) {
+    closeRoomQrScanner();
+    return toast("Permissão de câmera negada ou câmera indisponível. Digite o código da sala.");
+  }
+
+  let detector = null;
+  if (typeof window.BarcodeDetector === "function") {
+    try { detector = new window.BarcodeDetector({ formats: ["qr_code"] }); } catch (e) { detector = null; }
+  }
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+
+  activeQrScannerTimer = setInterval(async () => {
+    if (qrScannerHandlingHit || !activeQrScannerStream || video.readyState < 2) return;
+    try {
+      let decodedText = "";
+      if (detector) {
+        const codes = await detector.detect(video).catch(() => []);
+        if (Array.isArray(codes) && codes[0]?.rawValue) decodedText = codes[0].rawValue;
+      }
+      if (!decodedText && typeof window.jsQR === "function" && ctx && video.videoWidth > 0 && video.videoHeight > 0) {
+        const w = Math.min(480, video.videoWidth);
+        const h = Math.round((video.videoHeight / video.videoWidth) * w);
+        canvas.width = w;
+        canvas.height = h;
+        ctx.drawImage(video, 0, 0, w, h);
+        const imgData = ctx.getImageData(0, 0, w, h);
+        const qrRes = window.jsQR(imgData.data, w, h, { inversionAttempts: "dontInvert" });
+        if (qrRes?.data) decodedText = qrRes.data;
+      }
+      if (decodedText) {
+        const pin = extractRoomPinFromQrText(decodedText);
+        if (pin) {
+          qrScannerHandlingHit = true;
+          await handleScannedRoomQrPin(pin);
+        } else if (statusEl) {
+          statusEl.textContent = "QR-Code inválido para sala. Tente o QR-Code da turma.";
+        }
+      }
+    } catch (e) {}
+  }, 200);
 }
 
 async function controlRemoveModerator(email) {
