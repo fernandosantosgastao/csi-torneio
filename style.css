@@ -671,7 +671,7 @@ th {
   border-radius: 14px;
   border: 2px solid rgba(56, 189, 248, 0.3);
   width: 100%;
-  max-width: min(88vw, 760px);
+  max-width: min(88vw, 76dvh, 760px);
   aspect-ratio: 1 / 1;
   touch-action: none;
   transition: box-shadow 0.35s ease, border-color 0.35s ease;
@@ -785,7 +785,7 @@ body.focus-wordsearch-mode .cell {
   align-items: center;
   justify-content: center;
   padding: 16px;
-  z-index: 300;
+  z-index: 340;
 }
 
 .modal-card {
