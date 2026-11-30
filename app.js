@@ -7569,10 +7569,10 @@ function getDefaultFocusVisualConfig() {
     disabled: false,
     disabledMessage: "O Modo Foco está temporariamente desativado para ajustes visuais.",
     profiles: {
-      mobile_portrait: { gridSize: 96, cellFont: 15, cellGap: 2, chipFont: 12, wordsPos: "top" },
-      mobile_landscape: { gridSize: 82, cellFont: 14, cellGap: 2, chipFont: 11, wordsPos: "left" },
-      tablet: { gridSize: 78, cellFont: 17, cellGap: 3, chipFont: 13, wordsPos: "left" },
-      desktop: { gridSize: 72, cellFont: 20, cellGap: 4, chipFont: 13, wordsPos: "left" }
+      mobile_portrait: { arenaWidth: 100, gridSize: 98, gridHeight: 62, cellFont: 15, cellGap: 2, storyFont: 15, storyAlign: "left", chipFont: 12, wordsPos: "top" },
+      mobile_landscape: { arenaWidth: 100, gridSize: 56, gridHeight: 86, cellFont: 14, cellGap: 2, storyFont: 14, storyAlign: "left", chipFont: 11, wordsPos: "left" },
+      tablet: { arenaWidth: 100, gridSize: 78, gridHeight: 74, cellFont: 17, cellGap: 3, storyFont: 16, storyAlign: "left", chipFont: 13, wordsPos: "left" },
+      desktop: { arenaWidth: 100, gridSize: 72, gridHeight: 76, cellFont: 20, cellGap: 4, storyFont: 16, storyAlign: "left", chipFont: 13, wordsPos: "left" }
     }
   };
 }
@@ -7633,25 +7633,34 @@ function applyFocusVisualConfigToDom() {
     : (pos === "top" ? "grid-template-columns: 1fr !important; display: grid !important;" : "grid-template-columns: minmax(190px, 0.72fr) 1fr !important; display: grid !important;");
 
   styleEl.textContent = `
+    #activeArenaSection { width: ${p.desktop.arenaWidth || 100}% !important; max-width: ${p.desktop.arenaWidth === 100 ? "100%" : `${p.desktop.arenaWidth}vw`} !important; margin-left: auto !important; margin-right: auto !important; }
+    #arenaStoryBox { font-size: ${p.desktop.storyFont || 16}px !important; text-align: ${p.desktop.storyAlign || "left"} !important; }
     #matchFocusModeOverlay .focus-mode-grid-wrap { ${cssForWordsPos(p.desktop.wordsPos)} }
-    #focusWsGrid { width: min(${p.desktop.gridSize}dvh, 760px) !important; max-width: 100% !important; gap: ${p.desktop.cellGap}px !important; }
+    #focusWsGrid { width: min(${p.desktop.gridSize}vw, ${p.desktop.gridHeight || 76}dvh, 820px) !important; height: min(${p.desktop.gridSize}vw, ${p.desktop.gridHeight || 76}dvh, 820px) !important; max-width: 100% !important; gap: ${p.desktop.cellGap}px !important; }
     #focusWsGrid .cell { font-size: ${p.desktop.cellFont}px !important; }
     #focusWordChips .chip { font-size: ${p.desktop.chipFont}px !important; }
     @media (max-width: 1024px) and (min-width: 721px) {
+      #activeArenaSection { width: ${p.tablet.arenaWidth || 100}% !important; }
+      #arenaStoryBox { font-size: ${p.tablet.storyFont || 16}px !important; text-align: ${p.tablet.storyAlign || "left"} !important; }
       #matchFocusModeOverlay .focus-mode-grid-wrap { ${cssForWordsPos(p.tablet.wordsPos)} }
-      #focusWsGrid { width: min(${p.tablet.gridSize}vw, 74dvh) !important; gap: ${p.tablet.cellGap}px !important; }
+      #focusWsGrid { width: min(${p.tablet.gridSize}vw, ${p.tablet.gridHeight || 74}dvh) !important; height: min(${p.tablet.gridSize}vw, ${p.tablet.gridHeight || 74}dvh) !important; gap: ${p.tablet.cellGap}px !important; }
       #focusWsGrid .cell { font-size: ${p.tablet.cellFont}px !important; }
       #focusWordChips .chip { font-size: ${p.tablet.chipFont}px !important; }
     }
     @media (max-width: 720px) and (orientation: portrait) {
+      #activeArenaSection { width: ${p.mobile_portrait.arenaWidth || 100}% !important; }
+      #arenaStoryBox { font-size: ${p.mobile_portrait.storyFont || 15}px !important; text-align: ${p.mobile_portrait.storyAlign || "left"} !important; }
       #matchFocusModeOverlay .focus-mode-grid-wrap { ${cssForWordsPos(p.mobile_portrait.wordsPos)} }
-      #focusWsGrid, #arenaWsGrid { width: ${p.mobile_portrait.gridSize}% !important; max-width: 100% !important; gap: ${p.mobile_portrait.cellGap}px !important; }
+      #focusWsGrid, #arenaWsGrid { width: ${p.mobile_portrait.gridSize}% !important; max-width: 100% !important; height: auto !important; gap: ${p.mobile_portrait.cellGap}px !important; }
       #focusWsGrid .cell, #arenaWsGrid .cell { font-size: ${p.mobile_portrait.cellFont}px !important; }
       #focusWordChips .chip, #arenaWordChips .chip { font-size: ${p.mobile_portrait.chipFont}px !important; }
     }
     @media (max-height: 560px) and (orientation: landscape) {
+      #activeArenaSection { width: ${p.mobile_landscape.arenaWidth || 100}% !important; }
+      #arenaStoryBox { font-size: ${p.mobile_landscape.storyFont || 14}px !important; text-align: ${p.mobile_landscape.storyAlign || "left"} !important; }
+      #arenaPlayableContent { grid-template-columns: minmax(180px, 1fr) min(${p.mobile_landscape.gridHeight || 84}dvh, ${p.mobile_landscape.gridSize || 56}vw) !important; }
       #matchFocusModeOverlay .focus-mode-grid-wrap { ${cssForWordsPos(p.mobile_landscape.wordsPos)} }
-      #focusWsGrid, #arenaWsGrid { width: min(${p.mobile_landscape.gridSize}dvh, 58vw) !important; height: min(${p.mobile_landscape.gridSize}dvh, 58vw) !important; gap: ${p.mobile_landscape.cellGap}px !important; }
+      #focusWsGrid, #arenaWsGrid { width: min(${p.mobile_landscape.gridHeight || 84}dvh, ${p.mobile_landscape.gridSize || 56}vw) !important; height: min(${p.mobile_landscape.gridHeight || 84}dvh, ${p.mobile_landscape.gridSize || 56}vw) !important; gap: ${p.mobile_landscape.cellGap}px !important; }
       #focusWsGrid .cell, #arenaWsGrid .cell { font-size: ${p.mobile_landscape.cellFont}px !important; }
       #focusWordChips .chip, #arenaWordChips .chip { font-size: ${p.mobile_landscape.chipFont}px !important; }
     }
@@ -7684,9 +7693,13 @@ function openFocusVisualStudio() {
 function loadFocusStudioProfileInputs() {
   const devKey = document.getElementById("focusStudioDeviceSelect")?.value || "mobile_portrait";
   const prof = focusVisualConfig.profiles?.[devKey] || getDefaultFocusVisualConfig().profiles[devKey];
+  document.getElementById("focusStudioArenaWidthRange").value = String(prof.arenaWidth || 100);
   document.getElementById("focusStudioGridSizeRange").value = String(prof.gridSize);
+  document.getElementById("focusStudioGridHeightRange").value = String(prof.gridHeight || 82);
   document.getElementById("focusStudioCellFontRange").value = String(prof.cellFont);
   document.getElementById("focusStudioCellGapRange").value = String(prof.cellGap);
+  document.getElementById("focusStudioStoryFontRange").value = String(prof.storyFont || 16);
+  document.getElementById("focusStudioStoryAlignSelect").value = prof.storyAlign || "left";
   document.getElementById("focusStudioChipFontRange").value = String(prof.chipFont);
   document.getElementById("focusStudioWordsPosSelect").value = prof.wordsPos || "top";
   renderFocusStudioPreview();
@@ -7695,9 +7708,13 @@ function loadFocusStudioProfileInputs() {
 function onFocusStudioControlChange() {
   const devKey = document.getElementById("focusStudioDeviceSelect")?.value || "mobile_portrait";
   focusVisualConfig.profiles[devKey] = {
+    arenaWidth: Number(document.getElementById("focusStudioArenaWidthRange")?.value || 100),
     gridSize: Number(document.getElementById("focusStudioGridSizeRange")?.value || 86),
+    gridHeight: Number(document.getElementById("focusStudioGridHeightRange")?.value || 82),
     cellFont: Number(document.getElementById("focusStudioCellFontRange")?.value || 16),
     cellGap: Number(document.getElementById("focusStudioCellGapRange")?.value || 2),
+    storyFont: Number(document.getElementById("focusStudioStoryFontRange")?.value || 16),
+    storyAlign: document.getElementById("focusStudioStoryAlignSelect")?.value || "left",
     chipFont: Number(document.getElementById("focusStudioChipFontRange")?.value || 12),
     wordsPos: document.getElementById("focusStudioWordsPosSelect")?.value || "top"
   };
@@ -7706,10 +7723,14 @@ function onFocusStudioControlChange() {
 
 function renderFocusStudioPreview() {
   const devKey = document.getElementById("focusStudioDeviceSelect")?.value || "mobile_portrait";
+  const previewMode = document.getElementById("focusStudioPreviewTargetSelect")?.value || "normal";
   const prof = focusVisualConfig.profiles[devKey];
+  document.getElementById("focusStudioArenaWidthVal").textContent = `${prof.arenaWidth || 100}%`;
   document.getElementById("focusStudioGridSizeVal").textContent = `${prof.gridSize}%`;
+  document.getElementById("focusStudioGridHeightVal").textContent = `${prof.gridHeight || 82}dvh`;
   document.getElementById("focusStudioCellFontVal").textContent = `${prof.cellFont}px`;
   document.getElementById("focusStudioCellGapVal").textContent = `${prof.cellGap}px`;
+  document.getElementById("focusStudioStoryFontVal").textContent = `${prof.storyFont || 16}px`;
   document.getElementById("focusStudioChipFontVal").textContent = `${prof.chipFont}px`;
 
   const dims = {
@@ -7720,7 +7741,7 @@ function renderFocusStudioPreview() {
   }[devKey];
 
   const lbl = document.getElementById("focusStudioPreviewLabel");
-  if (lbl) lbl.textContent = dims.label;
+  if (lbl) lbl.textContent = `${dims.label} (${previewMode === "focus" ? "MODO FOCO" : "TELA NORMAL"})`;
 
   const stage = document.getElementById("focusVisualPreviewStage");
   if (!stage) return;
@@ -7731,6 +7752,7 @@ function renderFocusStudioPreview() {
     `<span style="display:inline-block; padding:2px 6px; border-radius:6px; background:#0f244c; border:1px solid rgba(56,189,248,0.3); font-size:${Math.max(8, Math.round(prof.chipFont * 0.85))}px; font-weight:700; color:#e2e8f0;">${w}</span>`
   ).join("");
   const wordsBlock = `<div style="display:flex; flex-wrap:wrap; gap:4px; align-content:flex-start;">${chipsHtml}</div>`;
+  const storyBlock = `<div style="background:#050f24; border:1px solid rgba(56,189,248,0.28); border-left:3px solid #38bdf8; border-radius:8px; padding:6px 8px; font-size:${Math.max(9, Math.round((prof.storyFont || 16) * 0.72))}px; text-align:${prof.storyAlign || "left"}; line-height:1.45; color:#e2e8f0; margin-bottom:6px;">1. Doze engrenagens pesadas giram lentamente dentro da torre. Nosso relojoeiro consertou sete peças antes do meio-dia.</div>`;
 
   const cells = [];
   const sampleLetters = "CONSERTOUZAEOEJJSBUMVOFTONPLBOUVABXEEIDGEEL";
@@ -7738,14 +7760,26 @@ function renderFocusStudioPreview() {
     const ch = sampleLetters[i % sampleLetters.length];
     cells.push(`<div style="aspect-ratio:1/1; display:flex; align-items:center; justify-content:center; background:#10264e; border:1px solid rgba(125,211,252,0.2); border-radius:3px; font-weight:900; font-size:${Math.max(7, Math.round(prof.cellFont * 0.55))}px; color:#f8fafc;">${ch}</div>`);
   }
-  const gridBlock = `<div style="width:${prof.gridSize}%; max-width:${dims.h - 55}px; margin:0 auto; display:grid; grid-template-columns:repeat(14, minmax(0,1fr)); gap:${prof.cellGap}px; background:#051026; padding:4px; border-radius:8px; border:1px solid rgba(56,189,248,0.25);">${cells.join("")}</div>`;
+  const maxGridH = Math.round((dims.h - 24) * ((prof.gridHeight || 82) / 100));
+  const gridBlock = `<div style="width:${prof.gridSize}%; max-width:${maxGridH}px; margin:0 auto; display:grid; grid-template-columns:repeat(14, minmax(0,1fr)); gap:${prof.cellGap}px; background:#051026; padding:4px; border-radius:8px; border:1px solid rgba(56,189,248,0.25);">${cells.join("")}</div>`;
+
+  const arenaScaleWrap = (inner) => `<div style="width:${prof.arenaWidth || 100}%; margin:0 auto; height:100%; overflow:auto;">${inner}</div>`;
+  if (previewMode === "normal") {
+    const isHoriz = devKey !== "mobile_portrait";
+    stage.innerHTML = arenaScaleWrap(
+      isHoriz
+        ? `<div style="display:grid; grid-template-columns: 1fr ${Math.round(dims.w * (prof.gridSize / 100) * 0.85)}px; gap:8px; height:100%; align-items:start;"><div>${storyBlock}${wordsBlock}</div>${gridBlock}</div>`
+        : `<div style="display:flex; flex-direction:column; gap:6px;">${storyBlock}${wordsBlock}${gridBlock}</div>`
+    );
+    return;
+  }
 
   if (prof.wordsPos === "left") {
-    stage.innerHTML = `<div style="display:grid; grid-template-columns: 0.65fr 1fr; gap:8px; height:100%; align-items:center;">${wordsBlock}${gridBlock}</div>`;
+    stage.innerHTML = arenaScaleWrap(`<div style="display:grid; grid-template-columns: 0.65fr 1fr; gap:8px; height:100%; align-items:center;">${wordsBlock}${gridBlock}</div>`);
   } else if (prof.wordsPos === "bottom") {
-    stage.innerHTML = `<div style="display:flex; flex-direction:column; gap:8px; height:100%; justify-content:center;">${gridBlock}${wordsBlock}</div>`;
+    stage.innerHTML = arenaScaleWrap(`<div style="display:flex; flex-direction:column; gap:8px; height:100%; justify-content:center;">${gridBlock}${wordsBlock}</div>`);
   } else {
-    stage.innerHTML = `<div style="display:flex; flex-direction:column; gap:8px; height:100%; justify-content:center;">${wordsBlock}${gridBlock}</div>`;
+    stage.innerHTML = arenaScaleWrap(`<div style="display:flex; flex-direction:column; gap:8px; height:100%; justify-content:center;">${wordsBlock}${gridBlock}</div>`);
   }
 }
 
