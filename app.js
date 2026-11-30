@@ -8948,7 +8948,7 @@ async function toggleBlogPostLike(postId) {
   try {
     const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/toggle_site_post_like`, {
       method: "POST",
-      headers: getHeaders(!!authSession),
+      headers: getHeaders(true),
       body: JSON.stringify({ p_post_id: postId, p_visitor_key: visitorKey })
     });
     if (res.status === 404) {
@@ -9013,7 +9013,7 @@ async function submitBlogPostComment(postId) {
   try {
     const res = await fetch(`${SUPABASE_URL}/rest/v1/site_post_comments`, {
       method: "POST",
-      headers: { ...getHeaders(!!authSession), Prefer: "return=representation" },
+      headers: { ...getHeaders(true), Prefer: "return=representation" },
       body: JSON.stringify(payload)
     });
     if (res.status === 404) {
@@ -9039,7 +9039,7 @@ async function deleteBlogPostComment(postId, commentId) {
   try {
     const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/delete_site_post_comment`, {
       method: "POST",
-      headers: getHeaders(!!authSession),
+      headers: getHeaders(true),
       body: JSON.stringify({
         p_comment_id: commentId,
         p_visitor_key: authSession ? null : getBlogVisitorKey()
