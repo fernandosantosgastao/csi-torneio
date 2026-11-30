@@ -9658,16 +9658,19 @@ function buildRoomQrPayloadUrl(pin) {
   return `${origin}/salas/salas-escolares/${encodeURIComponent(cleanPin)}`;
 }
 
-function buildQrSvgMarkup(text, cellSize = 4, margin = 2) {
-  if (typeof qrcode !== "function" || !text) return "";
-  try {
-    const qr = qrcode(0, "M");
-    qr.addData(text);
-    qr.make();
-    return qr.createSvgTag({ cellSize, margin, scalable: true });
-  } catch (e) {
-    return "";
+function buildQrImgHtml(text, pxSize = 68) {
+  if (!text) return "";
+  if (typeof qrcode === "function") {
+    try {
+      const qr = qrcode(0, "M");
+      qr.addData(text);
+      qr.make();
+      const dataUrl = qr.createDataURL(pxSize >= 200 ? 8 : 4, 2);
+      return `<img src="${dataUrl}" alt="QR-Code da sala" width="${pxSize}" height="${pxSize}" style="width:${pxSize}px; height:${pxSize}px; display:block; image-rendering:pixelated;">`;
+    } catch (e) {}
   }
+  const fallbackSrc = `https://api.qrserver.com/v1/create-qr-code/?size=${pxSize}x${pxSize}&margin=4&data=${encodeURIComponent(text)}`;
+  return `<img src="${fallbackSrc}" alt="QR-Code da sala" width="${pxSize}" height="${pxSize}" style="width:${pxSize}px; height:${pxSize}px; display:block;">`;
 }
 
 function renderRoomQrCodeInto(containerId, pin) {
@@ -9679,14 +9682,14 @@ function renderRoomQrCodeInto(containerId, pin) {
     el.innerHTML = "";
     return;
   }
-  const svg = buildQrSvgMarkup(url, 3, 2);
-  if (!svg) {
+  const imgHtml = buildQrImgHtml(url, 72);
+  if (!imgHtml) {
     el.innerHTML = "";
     return;
   }
   el.innerHTML = `
-    <div onclick="openQrEnlargeModal('${escapeJsSingle(cleanPin)}')" style="display:inline-flex; flex-direction:column; align-items:center; gap:3px; padding:6px; background:#ffffff; border-radius:10px; border:2px solid rgba(56,189,248,0.65); box-shadow:0 4px 14px rgba(0,0,0,0.35); cursor:pointer;">
-      <div style="width:68px; height:68px;">${svg}</div>
+    <div onclick="openQrEnlargeModal('${escapeJsSingle(cleanPin)}')" style="display:inline-flex; flex-direction:column; align-items:center; gap:4px; padding:6px; background:#ffffff; border-radius:10px; border:2px solid rgba(56,189,248,0.75); box-shadow:0 4px 14px rgba(0,0,0,0.35); cursor:pointer;">
+      ${imgHtml}
       <span style="font-size:0.62rem; font-weight:900; color:#0f172a; letter-spacing:0.4px;">🔍 AMPLIAR QR</span>
     </div>
   `;
@@ -9699,8 +9702,8 @@ function openQrEnlargeModal(pin) {
   const pinEl = document.getElementById("qrEnlargePinText");
   if (!modal || !box) return;
   const url = buildRoomQrPayloadUrl(cleanPin);
-  const svg = buildQrSvgMarkup(url, 6, 3);
-  box.innerHTML = svg ? `<div style="width:240px; height:240px;">${svg}</div>` : `<div style="color:#0f172a;">QR indisponível</div>`;
+  const imgHtml = buildQrImgHtml(url, 240);
+  box.innerHTML = imgHtml || `<div style="color:#0f172a;">QR indisponível</div>`;
   if (pinEl) pinEl.textContent = cleanPin || "------";
   modal.classList.remove("hidden");
 }
