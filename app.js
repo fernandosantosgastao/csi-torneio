@@ -4383,6 +4383,7 @@ async function loadPlatformState() {
     }
   } catch (e) {}
   applyFocusVisualConfigToDom();
+  subscribePlatformConfigRealtime();
 
   moderatorsEmails = [];
   try {
@@ -7816,6 +7817,39 @@ async function resetFocusVisualSettings() {
   loadFocusStudioProfileInputs();
   applyFocusVisualConfigToDom();
   toast("Padrão restaurado na prévia. Clique em Enviar para publicar.");
+}
+
+let platformConfigRealtimeChannel = null;
+
+function handleLivePlatformConfigPayload(row) {
+  if (!row || typeof row !== "object") return;
+  if (typeof row.bot_test_enabled === "boolean") botTestAllowed = row.bot_test_enabled !== false;
+  if (row.focus_config && typeof row.focus_config === "object" && Object.keys(row.focus_config).length) {
+    focusVisualConfig = mergeFocusVisualDefaults(row.focus_config);
+    try { localStorage.setItem(FOCUS_VISUAL_CONFIG_KEY, JSON.stringify(focusVisualConfig)); } catch (e) {}
+    applyFocusVisualConfigToDom();
+    if (focusVisualConfig.disabled) {
+      const overlay = document.getElementById("matchFocusModeOverlay");
+      if (overlay && !overlay.classList.contains("hidden")) {
+        closeMatchFocusMode();
+        const msg = String(focusVisualConfig.disabledMessage || "O Modo Foco foi desativado pela equipe.").trim();
+        if (typeof openBeautifulPopupModal === "function") openBeautifulPopupModal("🎯 Modo Foco Desativado", msg);
+        else toast(msg);
+      }
+    }
+  }
+}
+
+function subscribePlatformConfigRealtime() {
+  try {
+    if (platformConfigRealtimeChannel || !supabaseClient || navigator.onLine === false) return;
+    platformConfigRealtimeChannel = supabaseClient
+      .channel("platform_config_live")
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "platform_config", filter: "id=eq.global" }, payload => {
+        if (payload?.new) handleLivePlatformConfigPayload(payload.new);
+      })
+      .subscribe();
+  } catch (e) {}
 }
 
 async function assertRoomActionAllowed() {
