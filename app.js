@@ -26,7 +26,7 @@ const SLOW_LATENCY_THRESHOLD_MS = 1400;
 const VERY_SLOW_LATENCY_THRESHOLD_MS = 3500;
 const ROOM_PIN_LENGTH = 6;
 const TEACHER_IDLE_LOCK_MS = 5 * 60 * 1000;
-const GUEST_INACTIVITY_CLEANUP_MS = 3 * 60 * 1000;
+const GUEST_INACTIVITY_CLEANUP_MS = 10 * 60 * 1000;
 
 const CLASS_EXPLANATIONS = {
   "Substantivo": "É a classe de palavra responsável por dar nome aos seres, coisas, sentimentos, lugares e objetos. Pode ser dividida em SUBSTANTIVO PRÓPRIO e COMUM: o próprio nomeia seres/pessoas específicos (ex.: Fernando) e o comum nomeia seres ou objetos no geral (ex.: cobra, cabana).",
@@ -1093,6 +1093,10 @@ function resetGuestInactivityTimer() {
   if (guestInactivityTimer) clearTimeout(guestInactivityTimer);
   if (authSession || !activeRoomPin || isOfflineBotMode) return;
   guestInactivityTimer = setTimeout(() => {
+    if (activeRoomState && activeRoomState.started === false && !activeRoomState.ended) {
+      resetGuestInactivityTimer();
+      return;
+    }
     purgeGuestDataCompletely("Sessão de estudante encerrada por inatividade. Dados removidos.");
     kickStudentToCodeLobby("Sessão de estudante encerrada por inatividade.");
   }, GUEST_INACTIVITY_CLEANUP_MS);
@@ -3782,6 +3786,7 @@ function clearPendingMathSession() { try { localStorage.removeItem(PENDING_MATH_
 
 function restorePendingMathSessionIfAny() {
   if (isOfflineBotMode || !authSession || !activeRoomPin || !activePlayerNick) return false;
+  if (activeRoomState && activeRoomState.started === false) return false;
   const me = getCurrentPlayerRecord();
   if (!me || me.eliminatedPermanent || me.removedFromRoom) { clearPendingMathSession(); return false; }
   try {
@@ -4139,6 +4144,12 @@ function syncEliminationPenaltyUi() {
 
   const notStartedYet = !!(activeRoomState && !isOfflineBotMode && activeRoomState.started === false && !activeRoomState.ended);
   if (notStartedYet) {
+    mathSessionState.active = false;
+    mathSessionState.task = null;
+    document.getElementById("twoMinMathModal")?.classList.add("hidden");
+    document.getElementById("grammarQuizModal")?.classList.add("hidden");
+    closeRecompositionChoiceModal();
+    closeOrientationReviewModal();
     waitingCard?.classList.remove("hidden");
     playable?.classList.add("hidden");
     banner?.classList.add("hidden");
@@ -4264,6 +4275,7 @@ async function triggerPermanentEliminationFromRecomposition(reasonMsg = "Você e
 }
 
 function openRecompositionChoiceModal(reason = recompState.reason || "all", targetItem = recompState.targetWordItem || activeQuizItem, wrongClassesArr = recompState.wrongClasses || Array.from(quizWrongSet)) {
+  if (activeRoomState && activeRoomState.started === false && !isOfflineBotMode) return;
   if (isCurrentPlayerPermanentlyEliminated()) return;
   pendingMathAfterQuiz = null;
   if (mathSessionState.active) {
@@ -5768,6 +5780,21 @@ function applyEventToLocalRoom(ev, opts = {}) {
       renderArenaBoard(true);
       toast("🔄 Nova partida iniciada! Pontos e grade zerados.");
     }
+  } else if (ev.event_type === "ADMIN_REVERT_STAGE") {
+    if (isStudentInActiveArena()) {
+      resetRecompState();
+      mathSessionState.active = false;
+      mathSessionState.task = null;
+      clearPendingMathSession();
+      document.getElementById("twoMinMathModal")?.classList.add("hidden");
+      closeOrientationReviewModal();
+      closeRecompositionChoiceModal();
+      closeEliminatedPlayerModal();
+      closePodiumClassificationModal();
+      renderArenaBoard(true);
+      syncEliminationPenaltyUi();
+      toast(`⬅️ O professor retornou para a Fase ${activeRoomState?.stage || 1}. Pontos e progresso restaurados!`);
+    }
   } else if (ev.event_type === "ADMIN_SHOW_PODIUM") {
     activeRoomState.started = false;
     activeRoomState.ended = true;
@@ -5940,6 +5967,17 @@ async function advanceTournamentStageOrFinishPodium() {
   const nextStage = currentStage + 1;
   const builtNext = buildWordSearchMatrix(`${activeRoomPin}_st_${nextStage}_${Date.now()}`, nextStory.words);
 
+  const stageHistoryList = Array.isArray(activeRoomState.stageHistory) ? [...activeRoomState.stageHistory] : [];
+  stageHistoryList.push({
+    stage: currentStage,
+    storyIdx: activeRoomState.storyIdx || 0,
+    grid: activeRoomState.grid,
+    wordPlacements: activeRoomState.wordPlacements,
+    claimedWords: JSON.parse(JSON.stringify(activeRoomState.claimedWords || {})),
+    players: JSON.parse(JSON.stringify(activeRoomState.players || {}))
+  });
+  if (stageHistoryList.length > 10) stageHistoryList.splice(0, stageHistoryList.length - 10);
+
   const updatedPlayers = { ...(activeRoomState.players || {}) };
   Object.keys(updatedPlayers).forEach(k => {
     const p = updatedPlayers[k];
@@ -5963,6 +6001,7 @@ async function advanceTournamentStageOrFinishPodium() {
     wordPlacements: builtNext.placements,
     claimedWords: {},
     players: updatedPlayers,
+    stageHistory: stageHistoryList,
     mathCycleStartMs: Date.now()
   };
 
@@ -6125,9 +6164,28 @@ function reconcileRoomStateFromServer(snapRow) {
 
   if (isStudentInActiveArena()) {
     const myKey = makePlayerKey(activePlayerNick, activePlayerClass);
-    if (serverRemoved[myKey] || !serverPlayers[myKey] || serverPlayers[myKey]?.removedFromRoom) {
+    if (serverRemoved[myKey] || serverPlayers[myKey]?.removedFromRoom) {
       kickStudentToCodeLobby("Você foi removido da sala.");
       return false;
+    }
+    if (!serverPlayers[myKey] && !activeRoomState.ended && !isClosedNow) {
+      activeRoomState.players = {
+        ...(activeRoomState.players || {}),
+        [myKey]: {
+          key: myKey,
+          name: activePlayerNick || "Jogador",
+          cls: activePlayerClass || "Geral",
+          stageScore: 0,
+          score: 0,
+          words: [],
+          mathSolved: 0,
+          eliminated: false,
+          eliminatedPermanent: false,
+          removedFromRoom: false,
+          penaltyUntilMs: 0
+        }
+      };
+      persistRoomPlayerJoined(activeRoomPin, myKey, activePlayerNick, activePlayerClass).catch(() => {});
     }
     if (serverPlayers[myKey]?.eliminatedPermanent) {
       const modalOpen = !document.getElementById("eliminatedPlayerModal")?.classList.contains("hidden");
@@ -6149,6 +6207,13 @@ function reconcileRoomStateFromServer(snapRow) {
 
   if (prevStoryIdx !== activeRoomState.storyIdx || prevStage !== activeRoomState.stage) {
     autoStageAdvanceInFlight = false;
+    if (Number(activeRoomState.stage || 1) < Number(prevStage || 1) && isStudentInActiveArena()) {
+      resetRecompState();
+      closeOrientationReviewModal();
+      closeRecompositionChoiceModal();
+      closeEliminatedPlayerModal();
+      closePodiumClassificationModal();
+    }
     renderArenaBoard(true);
     syncFocusModeUi(true);
   }
@@ -6157,6 +6222,7 @@ function reconcileRoomStateFromServer(snapRow) {
 
 function executeBroadcastModalCommand(cmdType) {
   if (!isStudentInActiveArena()) return;
+  if (activeRoomState && activeRoomState.started === false && !isOfflineBotMode) return;
   const me = getCurrentPlayerRecord();
   if (me && (me.eliminatedPermanent || me.removedFromRoom)) return;
   const kind = String(cmdType || "recomp").toLowerCase();
@@ -6201,6 +6267,88 @@ async function pollRoomEventsIncremental(cleanPin) {
   } catch (e) {}
 }
 
+let realtimeReconnectTimer = null;
+let realtimeReconnectInFlight = false;
+
+function scheduleRealtimeReconnect(cleanPin) {
+  if (!cleanPin || activeRoomPin !== cleanPin || isOfflineBotMode || navigator.onLine === false) return;
+  if (realtimeReconnectTimer || realtimeReconnectInFlight) return;
+  realtimeReconnectTimer = setTimeout(async () => {
+    realtimeReconnectTimer = null;
+    if (activeRoomPin !== cleanPin || isOfflineBotMode || navigator.onLine === false) return;
+    if (realtimeChannelsHealthy.events && realtimeChannelsHealthy.room) return;
+    realtimeReconnectInFlight = true;
+    try {
+      await pollRoomEventsIncremental(cleanPin);
+      subscribeRoomRealtimeChannels(cleanPin);
+    } finally {
+      realtimeReconnectInFlight = false;
+    }
+  }, 2800);
+}
+
+function subscribeRoomRealtimeChannels(cleanPin) {
+  removeRealtimeChannels();
+  const client = getSupabaseClient();
+  if (!client || !cleanPin || activeRoomPin !== cleanPin || isOfflineBotMode) return;
+  syncSupabaseClientAuth();
+  eventStreamChannel = client.channel(`events-${cleanPin}`).on(
+    "postgres_changes",
+    { event: "INSERT", schema: "public", table: "sala_eventos", filter: `room_pin=eq.${cleanPin}` },
+    (payload) => {
+      if (activeRoomPin !== cleanPin) return;
+      const ev = payload?.new;
+      if (!ev || String(ev.room_pin || "").trim().toUpperCase() !== cleanPin) return;
+      applyEventToLocalRoom(ev, { isReplay: false });
+      scheduleArenaUiUpdate();
+    }
+  ).subscribe((status) => {
+    if (status === "SUBSCRIBED") {
+      realtimeChannelsHealthy.events = true;
+    } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+      realtimeChannelsHealthy.events = false;
+      if (status !== "CLOSED") recordSystemIssue("Realtime", `Canal de eventos (${cleanPin}): ${status}`, "", "warn");
+      scheduleRealtimeReconnect(cleanPin);
+    }
+  });
+
+  roomStateChannel = client.channel(`room-state-${cleanPin}`).on(
+    "postgres_changes",
+    { event: "UPDATE", schema: "public", table: "salas", filter: `pin=eq.${cleanPin}` },
+    (payload) => {
+      if (activeRoomPin !== cleanPin) return;
+      const nextRow = payload?.new;
+      if (!nextRow) return;
+      if (reconcileRoomStateFromServer(nextRow)) {
+        scheduleArenaUiUpdate();
+      }
+    }
+  ).subscribe((status) => {
+    if (status === "SUBSCRIBED") {
+      realtimeChannelsHealthy.room = true;
+    } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+      realtimeChannelsHealthy.room = false;
+      if (status !== "CLOSED") recordSystemIssue("Realtime", `Canal de sala (${cleanPin}): ${status}`, "", "warn");
+      scheduleRealtimeReconnect(cleanPin);
+    }
+  });
+}
+
+if (!window.__csiStabilityListenersBound) {
+  window.__csiStabilityListenersBound = true;
+  const triggerRoomRecovery = () => {
+    if (!activeRoomPin || isOfflineBotMode || navigator.onLine === false) return;
+    pollRoomEventsIncremental(activeRoomPin).catch(() => {});
+    if (!realtimeChannelsHealthy.events || !realtimeChannelsHealthy.room) {
+      scheduleRealtimeReconnect(activeRoomPin);
+    }
+  };
+  window.addEventListener("online", triggerRoomRecovery);
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) triggerRoomRecovery();
+  });
+}
+
 async function fetchRecentEventsAndSubscribe(pin, pKey, nick, cls) {
   if (isOfflineBotMode) return;
   const cleanPin = String(pin || "").trim().toUpperCase();
@@ -6224,60 +6372,18 @@ async function fetchRecentEventsAndSubscribe(pin, pKey, nick, cls) {
   }
   scheduleArenaUiUpdate();
 
-  removeRealtimeChannels();
-  const client = getSupabaseClient();
-  if (client) {
-    syncSupabaseClientAuth();
-    eventStreamChannel = client.channel(`events-${cleanPin}`).on(
-      "postgres_changes",
-      { event: "INSERT", schema: "public", table: "sala_eventos", filter: `room_pin=eq.${cleanPin}` },
-      (payload) => {
-        if (activeRoomPin !== cleanPin) return;
-        const ev = payload?.new;
-        if (!ev || String(ev.room_pin || "").trim().toUpperCase() !== cleanPin) return;
-        applyEventToLocalRoom(ev, { isReplay: false });
-        scheduleArenaUiUpdate();
-      }
-    ).subscribe((status) => {
-      if (status === "SUBSCRIBED") {
-        realtimeChannelsHealthy.events = true;
-      } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
-        realtimeChannelsHealthy.events = false;
-        if (status !== "CLOSED") recordSystemIssue("Realtime", `Canal de eventos (${cleanPin}): ${status}`, "", "warn");
-      }
-    });
-
-    roomStateChannel = client.channel(`room-state-${cleanPin}`).on(
-      "postgres_changes",
-      { event: "UPDATE", schema: "public", table: "salas", filter: `pin=eq.${cleanPin}` },
-      (payload) => {
-        if (activeRoomPin !== cleanPin) return;
-        const nextRow = payload?.new;
-        if (!nextRow) return;
-        if (reconcileRoomStateFromServer(nextRow)) {
-          scheduleArenaUiUpdate();
-        }
-      }
-    ).subscribe((status) => {
-      if (status === "SUBSCRIBED") {
-        realtimeChannelsHealthy.room = true;
-      } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
-        realtimeChannelsHealthy.room = false;
-        if (status !== "CLOSED") recordSystemIssue("Realtime", `Canal de sala (${cleanPin}): ${status}`, "", "warn");
-      }
-    });
-  }
+  subscribeRoomRealtimeChannels(cleanPin);
 
   if (liveSyncFallbackInterval) clearInterval(liveSyncFallbackInterval);
   lastFallbackPollAtMs = Date.now();
   liveSyncFallbackInterval = setInterval(() => {
-    if (activeRoomPin !== cleanPin || isOfflineBotMode) return;
+    if (activeRoomPin !== cleanPin || isOfflineBotMode || navigator.onLine === false) return;
     const bothHealthy = realtimeChannelsHealthy.events && realtimeChannelsHealthy.room;
-    const minIntervalMs = bothHealthy ? 8000 : 2200;
+    const minIntervalMs = bothHealthy ? 5000 : 1500;
     if ((Date.now() - lastFallbackPollAtMs) < minIntervalMs) return;
     lastFallbackPollAtMs = Date.now();
     pollRoomEventsIncremental(cleanPin);
-  }, 2200);
+  }, 1500);
 }
 
 async function persistPlayerStatusInRoomState(pin, playerKey, patchPlayerObj) {
@@ -6511,9 +6617,37 @@ function renderArenaBoard(rebuildGrid = false) {
   syncFocusModeUi(rebuildGrid);
 }
 
+let lastStage5BoardMoveMs = 0;
+
+function maybeMoveStage5PlusBoard() {
+  if (!activeRoomState || !activeRoomState.started || activeRoomState.ended || activeRoomState.closed) return;
+  const stageNum = Number(activeRoomState.stage || 1);
+  if (stageNum < 5) return;
+  if (activeQuizItem || mathSessionState.active || orientationState.active || recompState.active) return;
+  const now = Date.now();
+  if (!lastStage5BoardMoveMs) {
+    lastStage5BoardMoveMs = now;
+    return;
+  }
+  if ((now - lastStage5BoardMoveMs) < 25000) return;
+  lastStage5BoardMoveMs = now;
+
+  const storyIdx = (activeRoomState.storyIdx || 0) % STORIES.length;
+  const story = STORIES[storyIdx];
+  if (!story?.words?.length) return;
+  const built = buildWordSearchMatrix(`${activeRoomPin}_mv_${stageNum}_${now}`, story.words);
+  activeRoomState.grid = built.grid;
+  activeRoomState.wordPlacements = built.placements;
+  tapStartCoord = null;
+  document.querySelectorAll("#arenaWsGrid .cell.selected, #focusWsGrid .cell.selected").forEach(c => c.classList.remove("selected"));
+  renderArenaBoard(true);
+  toast("🌀 Fase 5+: As letras do tabuleiro se movimentaram! Palavras encontradas continuam marcadas.");
+}
+
 function startTwoMinMathLoop() {
   if (twoMinTimerInterval) clearInterval(twoMinTimerInterval);
   ensureRoomSharedMathClock();
+  lastStage5BoardMoveMs = Date.now();
   lastTriggeredRoomMathCycle = getSharedRoomMathCycleInfo(Date.now()).cycleIndex;
 
   const tickTimer = () => {
@@ -6529,6 +6663,7 @@ function startTwoMinMathLoop() {
       if (indEl) indEl.textContent = "⏳ Aguardando início";
       return;
     }
+    maybeMoveStage5PlusBoard();
     try {
       const { leftMs, cycleIndex } = getSharedRoomMathCycleInfo(Date.now());
       const leftSec = Math.max(0, Math.ceil(leftMs / 1000));
@@ -6571,7 +6706,9 @@ function generateMathProblem() {
     ef2_6: 6, ef2_7: 7, dificil: 7, ef2_8: 8, ef2_9: 9, extremo: 9,
     em_1: 10, em_2: 11, em_3: 12
   };
-  const tier = gradeTierMap[diff] || 5;
+  const baseTier = gradeTierMap[diff] || 5;
+  const stageBoost = Math.max(0, Number(activeRoomState?.stage || 1) - 1);
+  const tier = Math.min(12, baseTier + Math.floor(stageBoost / 2));
   const opKey = allowedOps[Math.floor(Math.random() * allowedOps.length)];
   let op = "ADICAO (+)";
   let question = "";
@@ -6672,6 +6809,7 @@ function flushPendingMathAfterQuiz() {
 }
 
 function startMathQueue(mode, count, customSubtitle = "") {
+  if (activeRoomState && activeRoomState.started === false && !isOfflineBotMode) return;
   const me = getCurrentPlayerRecord();
   if (!me || me.eliminatedPermanent || me.removedFromRoom) return;
   const rules = getRoomGameplayRules();
@@ -6879,6 +7017,22 @@ function attachPointerSelectionToGrid(gridId) {
   });
 }
 
+function isSingleCellOneLetterWordPlacement(coord) {
+  if (!coord || !activeRoomState?.grid) return false;
+  const letter = String(activeRoomState.grid?.[coord.r]?.[coord.c] || "").toUpperCase();
+  if (!letter) return false;
+  const story = STORIES[(activeRoomState.storyIdx || 0) % STORIES.length];
+  const oneLetterWords = (story?.words || []).filter(w => w.word === letter && !activeRoomState.claimedWords?.[w.word]);
+  if (!oneLetterWords.length) return false;
+  const placements = activeRoomState.wordPlacements || [];
+  if (!placements.length) return true;
+  const key = `${coord.r},${coord.c}`;
+  return oneLetterWords.some(w => {
+    const pl = placements.find(p => String(p.word || "").toUpperCase() === w.word);
+    return pl && Array.isArray(pl.coords) && pl.coords.length === 1 && pl.coords[0] === key;
+  });
+}
+
 function finishPointerSelection() {
   if (!isPointerDragging) return;
   isPointerDragging = false;
@@ -6894,11 +7048,19 @@ function finishPointerSelection() {
     if (selectedCoords.length === 1 && gridEl) {
       const clicked = selectedCoords[0];
       if (!tapStartCoord) {
+        if (isSingleCellOneLetterWordPlacement(clicked)) {
+          evaluateArenaWordSelection();
+          document.querySelectorAll("#arenaWsGrid .cell.selected, #focusWsGrid .cell.selected").forEach(c => c.classList.remove("selected"));
+          return;
+        }
         tapStartCoord = clicked;
         return;
       }
       if (tapStartCoord.r === clicked.r && tapStartCoord.c === clicked.c) {
         tapStartCoord = null;
+        if (isSingleCellOneLetterWordPlacement(clicked)) {
+          evaluateArenaWordSelection();
+        }
         document.querySelectorAll("#arenaWsGrid .cell.selected, #focusWsGrid .cell.selected").forEach(c => c.classList.remove("selected"));
         return;
       }
@@ -9183,6 +9345,51 @@ async function assertRoomActionAllowed() {
   if (!isAdminUser() && !canLockOrTesterAccessRoom() && activeRoomState.createdByRole === "admin" && !canTeacherManageRoom(activeRoomMeta)) { toast("Sem permissão."); return false; }
   activeRoomState.teacherLastActiveMs = Date.now();
   return true;
+}
+
+async function consoleStepNextStage() {
+  if (!(await assertRoomActionAllowed())) return;
+  if (!activeRoomState.started && !activeRoomState.ended) {
+    return toast("Clique em 🚀 INICIAR PARTIDA antes de avançar de fase.");
+  }
+  await advanceTournamentStageOrFinishPodium();
+}
+
+async function consoleStepPreviousStage() {
+  if (!(await assertRoomActionAllowed())) return;
+  const history = Array.isArray(activeRoomState.stageHistory) ? [...activeRoomState.stageHistory] : [];
+  if (!history.length) {
+    return toast("Você já está na primeira fase desta partida.");
+  }
+  const prevSnap = history.pop();
+  const patch = {
+    started: true,
+    ended: false,
+    closed: false,
+    stage: Number(prevSnap.stage || 1),
+    storyIdx: Number(prevSnap.storyIdx || 0),
+    grid: prevSnap.grid || activeRoomState.grid,
+    wordPlacements: prevSnap.wordPlacements || activeRoomState.wordPlacements,
+    claimedWords: prevSnap.claimedWords || {},
+    players: prevSnap.players || activeRoomState.players,
+    stageHistory: history,
+    mathCycleStartMs: Date.now()
+  };
+  if (!(await persistRoomStatePatch(patch))) return;
+  lastTriggeredRoomMathCycle = 0;
+  autoStageAdvanceInFlight = false;
+  await publishRoomEvent({
+    room_pin: activeRoomPin,
+    stage: patch.stage,
+    event_type: "ADMIN_REVERT_STAGE",
+    player_key: "admin_system",
+    bonus_points: patch.storyIdx
+  });
+  if (canAccessControlPanel()) recordAdminAuditAction(`Retornou para a Fase ${patch.stage} na sala ${activeRoomPin}`, "", activeRoomPin, "REVERT_STAGE");
+  closePodiumClassificationModal();
+  renderTeacherConsole();
+  renderAdminRoomInspector();
+  toast(`⬅️ Retornou para a Fase ${patch.stage}! Pontos e alunos restaurados.`);
 }
 
 async function consoleSendWordHint() {

@@ -2335,7 +2335,7 @@
 
     <div id="arenaWaitingStartCard" class="waiting-match-card hidden">
       <div class="waiting-hourglass-ring">⏳</div>
-      <h2 style="margin:0 0 8px 0; font-size:1.45rem; font-weight:900; color:#f8fafc;">Aguardando início da partida...</h2>
+      <h2 style="margin:0 0 8px 0; font-size:1.45rem; font-weight:900; color:#f8fafc;">AGUARDANDO INÍCIO DA PARTIDA</h2>
       <p id="arenaWaitingDesc" style="color:#cbd5e1; margin:0; font-size:0.95rem; line-height:1.5;">Você já está conectado na sala! O jogo começará automaticamente assim que o professor apertar <strong>Iniciar Partida</strong>.</p>
       <div style="margin-top:14px; font-size:0.84rem; color:#34d399; font-weight:800;">✅ Conectado à sala ao vivo! Aguardando o professor iniciar...</div>
       <div class="waiting-participants-box">
@@ -2524,6 +2524,8 @@
             <button type="button" class="btn-success btn-sm" id="btnConsoleOpenRoom" onclick="teacherSetRoomOpenState(true)">🔓 ABRIR SALA</button>
             <button type="button" class="btn-danger btn-sm" id="btnConsoleCloseRoom" onclick="teacherSetRoomOpenState(false)">🔒 FECHAR SALA</button>
             <button type="button" class="btn-success btn-sm" id="btnConsoleStartMatch" onclick="consoleStartMatch()">🚀 INICIAR PARTIDA</button>
+            <button type="button" class="btn-outline btn-sm" id="btnConsolePrevStage" onclick="consoleStepPreviousStage()" title="Voltar para a fase anterior restaurando pontos e alunos">⬅️ FASE ANTERIOR</button>
+            <button type="button" class="btn-primary btn-sm" id="btnConsoleNextStage" onclick="consoleStepNextStage()" title="Avançar para a próxima fase aplicando eliminação e recomposição">➡️ PRÓXIMA FASE</button>
             <button type="button" class="btn-gold btn-sm" id="btnConsoleClassifyMatch" onclick="consoleClassifyAndShowPodium()" title="Finaliza a rodada atual e exibe o pódio com os 3 ganhadores sem fechar a sala">🏆 ENCERRAR PARTIDA E CLASSIFICAR</button>
             <button type="button" class="btn-danger btn-sm" id="btnConsoleEndMatch" onclick="consoleFinishAndClassifyMatch()" title="Encerra a partida, limpa o placar e fecha a sala para novas entradas">🏁 ENCERRAR PARTIDA</button>
             <button type="button" class="btn-primary btn-sm" id="btnConsoleNewMatch" onclick="consoleNewMatch()">🔄 NOVA PARTIDA</button>
@@ -3540,6 +3542,8 @@
           <button type="button" class="btn-success btn-sm" onclick="teacherSetRoomOpenState(true)">🔓 ABRIR SALA</button>
           <button type="button" class="btn-danger btn-sm" onclick="teacherSetRoomOpenState(false)">🔒 FECHAR SALA</button>
           <button type="button" class="btn-success btn-sm" onclick="consoleStartMatch()">🚀 INICIAR PARTIDA</button>
+          <button type="button" class="btn-outline btn-sm" onclick="consoleStepPreviousStage()" title="Voltar para a fase anterior restaurando pontos e alunos">⬅️ FASE ANTERIOR</button>
+          <button type="button" class="btn-primary btn-sm" onclick="consoleStepNextStage()" title="Avançar para a próxima fase aplicando eliminação e recomposição">➡️ PRÓXIMA FASE</button>
           <button type="button" class="btn-gold btn-sm" onclick="consoleClassifyAndShowPodium()" title="Finaliza a rodada atual e exibe o pódio com os 3 ganhadores sem fechar a sala">🏆 ENCERRAR PARTIDA E CLASSIFICAR</button>
           <button type="button" class="btn-danger btn-sm" onclick="consoleFinishAndClassifyMatch()" title="Encerra a partida, limpa o placar e fecha a sala para novas entradas">🏁 ENCERRAR PARTIDA</button>
           <button type="button" class="btn-primary btn-sm" onclick="consoleNewMatch()">🔄 NOVA PARTIDA</button>
@@ -4112,6 +4116,6 @@
 
 <script src="/qrcode.min.js"></script>
 <script src="/jsQR.min.js"></script>
-<script src="/app.js?v=116"></script>
+<script src="/app.js?v=119"></script>
 </body>
 </html>
