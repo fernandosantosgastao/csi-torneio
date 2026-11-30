@@ -3689,7 +3689,9 @@ function syncFocusModeUi(rebuildGrid = false) {
 
   const focusGrid = document.getElementById("focusWsGrid");
   if (!focusGrid) return;
-  if (rebuildGrid || focusGrid.children.length !== GRID_SIZE * GRID_SIZE) {
+  const focusGridSig = Array.isArray(activeRoomState.grid) ? activeRoomState.grid.map(row => row.join("")).join("|") : "";
+  if (rebuildGrid || focusGrid.children.length !== GRID_SIZE * GRID_SIZE || focusGrid.dataset.gridSig !== focusGridSig) {
+    focusGrid.dataset.gridSig = focusGridSig;
     focusGrid.innerHTML = "";
     for (let r = 0; r < GRID_SIZE; r++) for (let c = 0; c < GRID_SIZE; c++) {
       const cell = document.createElement("div");
@@ -5616,8 +5618,14 @@ function markHintEventAsShown(ev) {
 function resolveWordInitialCoord(wordUpper) {
   const cleanWord = String(wordUpper || "").trim().toUpperCase();
   if (!cleanWord) return null;
-  ensureWordPlacementExists(cleanWord);
-  const matched = (activeRoomState?.wordPlacements || []).find(p => String(p.word || "").toUpperCase() === cleanWord);
+  let matched = (activeRoomState?.wordPlacements || []).find(p => String(p.word || "").toUpperCase() === cleanWord);
+  if (matched && Array.isArray(matched.coords) && matched.coords[0]) {
+    const [r, c] = String(matched.coords[0]).split(",").map(Number);
+    const cellLetter = String(activeRoomState?.grid?.[r]?.[c] || "").toUpperCase();
+    if (cellLetter === cleanWord[0]) return String(matched.coords[0]);
+  }
+  ensureWordPlacementExists(cleanWord, true);
+  matched = (activeRoomState?.wordPlacements || []).find(p => String(p.word || "").toUpperCase() === cleanWord);
   if (matched && Array.isArray(matched.coords) && matched.coords[0]) {
     const [r, c] = String(matched.coords[0]).split(",").map(Number);
     const cellLetter = String(activeRoomState?.grid?.[r]?.[c] || "").toUpperCase();
@@ -5640,13 +5648,17 @@ function blinkWordInitialOnBoard(wordUpper, displayLabel = "") {
   showStudentHintBanner(`Dica (${displayLabel || wordUpper}): letra inicial "${wordUpper[0] || ""}" piscando.`);
 }
 
-function ensureWordPlacementExists(wordUpper) {
+function ensureWordPlacementExists(wordUpper, forceRescan = false) {
   if (!activeRoomState) return;
   const cleanWord = String(wordUpper || "").trim().toUpperCase();
   if (!cleanWord) return;
   if (!Array.isArray(activeRoomState.wordPlacements)) activeRoomState.wordPlacements = [];
-  const exists = activeRoomState.wordPlacements.some(p => String(p.word || "").toUpperCase() === cleanWord);
-  if (exists) return;
+  if (forceRescan) {
+    activeRoomState.wordPlacements = activeRoomState.wordPlacements.filter(p => String(p.word || "").toUpperCase() !== cleanWord);
+  } else {
+    const exists = activeRoomState.wordPlacements.some(p => String(p.word || "").toUpperCase() === cleanWord);
+    if (exists) return;
+  }
 
   const grid = activeRoomState.grid;
   if (!Array.isArray(grid) || grid.length !== GRID_SIZE) return;
@@ -6273,14 +6285,14 @@ function reconcileRoomStateFromServer(snapRow) {
   if (!sameMatchBoard) {
     activeBoardShuffleCycle = 0;
     lastTriggeredBoardShuffleCycle = getSharedRoomBoardShuffleCycleInfo(Date.now()).cycleIndex;
-    syncActiveBoardToCurrentCycle(false);
+    syncActiveBoardToCurrentCycle(true);
   } else if (nextShuffleOffset !== prevShuffleOffset || nextShuffleStart !== prevShuffleStart) {
     lastTriggeredBoardShuffleCycle = getSharedRoomBoardShuffleCycleInfo(Date.now()).cycleIndex;
     activeBoardShuffleCycle = lastTriggeredBoardShuffleCycle;
     renderArenaBoard(true);
   } else if (nextClock !== prevClock) {
     lastTriggeredBoardShuffleCycle = getSharedRoomBoardShuffleCycleInfo(Date.now()).cycleIndex;
-    syncActiveBoardToCurrentCycle(false);
+    syncActiveBoardToCurrentCycle(true);
   }
 
   if (isStudentInActiveArena()) {
@@ -6700,7 +6712,9 @@ function renderArenaBoard(rebuildGrid = false) {
 
   const gridEl = document.getElementById("arenaWsGrid");
   if (!gridEl) return;
-  if (rebuildGrid || gridEl.children.length !== GRID_SIZE * GRID_SIZE) {
+  const gridSig = Array.isArray(activeRoomState.grid) ? activeRoomState.grid.map(row => row.join("")).join("|") : "";
+  if (rebuildGrid || gridEl.children.length !== GRID_SIZE * GRID_SIZE || gridEl.dataset.gridSig !== gridSig) {
+    gridEl.dataset.gridSig = gridSig;
     gridEl.innerHTML = "";
     for (let r = 0; r < GRID_SIZE; r++) for (let c = 0; c < GRID_SIZE; c++) {
       const cell = document.createElement("div");
