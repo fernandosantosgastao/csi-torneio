@@ -1721,11 +1721,11 @@
     </div>
 
     <div class="nav-group-item" id="navGroupSalasOnline">
-      <button type="button" class="nav-pill-btn" id="navSalasOnlineBtn" onclick="navigateToRoute('/salas/online-24h')">🌐 Salas Online</button>
+      <button type="button" class="nav-pill-btn" id="navSalasHubBtn" onclick="navigateToRoute('/salas')">🎮 Salas</button>
     </div>
 
     <div class="nav-group-item" id="navGroupSalasOffline">
-      <button type="button" class="nav-pill-btn" id="navSalasOfflineBtn" onclick="navigateToRoute('/salas/offline')">🤖 Salas Offline</button>
+      <button type="button" class="nav-pill-btn" id="navSalasOnlineBtn" onclick="navigateToRoute('/salas/salas-online')">🌐 Salas Online</button>
     </div>
 
     <div class="nav-group-item" id="navGroupCodigoEscolar">
@@ -1925,35 +1925,128 @@
     </div>
   </section>
 
+  <section id="routeSalasHub" class="route-view hidden">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <div>
+          <h2 style="margin-bottom:4px;">🎮 Central de Salas</h2>
+          <p style="margin-bottom:0; color:#cbd5e1;">Escolha a modalidade ou digite o código de acesso de uma sala específica.</p>
+        </div>
+        <button type="button" class="btn-ghost btn-sm" onclick="navigateToRoute('/')">🏠 Início</button>
+      </div>
+
+      <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:14px; padding:12px; border-radius:12px; background:rgba(15,36,76,0.72); border:1px solid rgba(56,189,248,0.28);">
+        <input type="text" id="hubAccessCodeInput" maxlength="12" placeholder="Código de acesso da sala (Ex: ON24X9)" style="flex:1; min-width:200px; text-transform:uppercase; font-weight:800;">
+        <button type="button" class="btn-gold btn-sm" onclick="enterRoomByAccessCodeFromHub()">🚪 Localizar e Entrar</button>
+      </div>
+
+      <div class="hero-actions-grid" style="margin-top:16px;">
+        <div class="action-tile" style="border-color:rgba(56,189,248,0.45);">
+          <div>
+            <div style="font-weight:900; color:var(--accent); font-size:1.05rem;">🌐 SALAS ONLINE (24H)</div>
+            <p style="font-size:0.84rem; color:#cbd5e1; margin-top:6px;">Jogue online com amigos em salas automáticas 24h (somente contas logadas, até 10 pessoas).</p>
+          </div>
+          <button type="button" class="btn-primary btn-sm" onclick="navigateToRoute('/salas/salas-online')">VER SALAS ONLINE</button>
+        </div>
+
+        <div class="action-tile" style="border-color:rgba(16,185,129,0.45);">
+          <div>
+            <div style="font-weight:900; color:var(--success); font-size:1.05rem;">🎯 SALAS OFFLINE (NÍVEIS)</div>
+            <p style="font-size:0.84rem; color:#cbd5e1; margin-top:6px;">Avance nível a nível e ganhe pontos permanentes no Ranking Offline (sincroniza ao reconectar).</p>
+          </div>
+          <button type="button" class="btn-success btn-sm" onclick="navigateToRoute('/salas/salas-offiline')">VER SALAS OFFLINE</button>
+        </div>
+
+        <div class="action-tile" style="border-color:rgba(168,85,247,0.45);">
+          <div>
+            <div style="font-weight:900; color:#e9d5ff; font-size:1.05rem;">🤖 SALAS OFFLINE COM BOT</div>
+            <p style="font-size:0.84rem; color:#cbd5e1; margin-top:6px;">Treine e dispute partidas contra bots com regras e dificuldades configuradas.</p>
+          </div>
+          <button type="button" class="btn-purple btn-sm" onclick="navigateToRoute('/salas/salas-offiline-bots')">VER SALAS OFFLINE COM BOT</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section id="routeSalasOnline24h" class="route-view hidden">
     <div class="card">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
         <div>
-          <h2 style="margin-bottom:4px;">🌐 Salas Online</h2>
-          <p style="margin-bottom:0;">Sessão: <strong id="salas24hLoggedUser" style="color:var(--gold);">Sem conta</strong>.</p>
+          <h2 style="margin-bottom:4px;">🌐 Salas Online (24h Automáticas)</h2>
+          <p style="margin-bottom:0;">Sessão: <strong id="salas24hLoggedUser" style="color:var(--gold);">Sem conta</strong> • Limite de <strong>10 jogadores</strong> por sala.</p>
         </div>
-        <button type="button" class="btn-success btn-sm" onclick="navigateToRoute('/salas/offline')">🤖 Salas Offline</button>
+        <button type="button" class="btn-ghost btn-sm" onclick="navigateToRoute('/salas')">⬅️ Central de Salas</button>
       </div>
 
-      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:10px; margin-top:14px;">
-        <input type="text" id="playerNick24h" placeholder="Seu nome no jogo (Ex: Lucas)">
-        <input type="text" id="playerClass24h" placeholder="Sua turma (Ex: 9º Ano A)">
-        <input type="text" id="customPinJoin24h" maxlength="10" placeholder="Código da sala (opcional)" style="text-transform:uppercase; letter-spacing:2px;">
-        <button type="button" class="btn-gold btn-sm" onclick="joinRoom24hByCustomPin()">🚪 Entrar na sala</button>
+      <div id="salasOnlineAuthGate" class="hidden" style="margin-top:16px; padding:18px; border-radius:14px; border:1.5px solid rgba(250,204,21,0.45); background:rgba(15,36,76,0.85); text-align:center;">
+        <h3 style="margin:0 0 8px 0; color:var(--gold);">🔒 Acesso exclusivo para contas logadas</h3>
+        <p style="margin:0 0 14px 0; color:#cbd5e1; font-size:0.9rem;">Entre na sua conta para jogar nas Salas Online 24h com seus amigos.</p>
+        <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap;">
+          <button type="button" class="btn-gold btn-sm" onclick="navigateToRoute('/entrar')">🔐 Entrar na minha conta</button>
+          <button type="button" class="btn-primary btn-sm" onclick="navigateToRoute('/cadastro')">✨ Criar conta</button>
+        </div>
       </div>
 
-      <div class="rooms-24h-grid" id="rooms24hCardsGrid"></div>
+      <div id="salasOnlineContent">
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:10px; margin-top:14px;">
+          <input type="text" id="playerNick24h" placeholder="Seu nome no jogo (Ex: Lucas)">
+          <input type="text" id="playerClass24h" placeholder="Sua turma (Ex: 9º Ano A)">
+          <input type="text" id="customPinJoin24h" maxlength="10" placeholder="Código da sala (opcional)" style="text-transform:uppercase; letter-spacing:2px;">
+          <button type="button" class="btn-gold btn-sm" onclick="joinRoom24hByCustomPin()">🚪 Entrar na sala</button>
+        </div>
+        <div class="rooms-24h-grid" id="rooms24hCardsGrid"></div>
+      </div>
     </div>
   </section>
 
   <section id="routeSalasOffline" class="route-view hidden">
-    <div class="standalone-page-card">
-      <h1 style="font-size:1.55rem; font-weight:900; margin-top:4px;">🤖 Salas Offline</h1>
-      <p style="color:#cbd5e1; font-size:0.88rem; margin-top:6px;">Jogue contra o bot. Sem conta, os dados não ficam salvos ao sair.</p>
-      <div class="duo-actions-stack">
-        <button type="button" class="duo-btn duo-btn-offline-bot" onclick="startOfflineBotSoloMatch()">▶️ Jogar com bot</button>
-        <button type="button" class="duo-btn duo-btn-home" onclick="navigateToRoute('/')">🏠 Início</button>
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <div>
+          <h2 style="margin-bottom:4px;">🎯 Salas Offline (Progressão por Níveis)</h2>
+          <p id="offlineProgressStatusText" style="margin-bottom:0; color:#cbd5e1; font-size:0.88rem;">Avance nível 1 por 1. Com conta logada, seu progresso salva e sincroniza ao reconectar.</p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn-purple btn-sm" onclick="navigateToRoute('/salas/salas-offiline-bots')">🤖 Salas com Bot</button>
+          <button type="button" class="btn-ghost btn-sm" onclick="navigateToRoute('/salas')">⬅️ Central de Salas</button>
+        </div>
       </div>
+
+      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:10px; margin-top:14px;">
+        <div class="kpi-box"><div style="font-size:0.74rem; color:var(--text-muted); font-weight:800;">NÍVEL ATUAL</div><div class="kpi-num" id="offlineMyLevelKpi">1</div></div>
+        <div class="kpi-box"><div style="font-size:0.74rem; color:var(--text-muted); font-weight:800;">PONTOS OFFLINE</div><div class="kpi-num" id="offlineMyPointsKpi" style="color:var(--gold);">0</div></div>
+        <div class="kpi-box"><div style="font-size:0.74rem; color:var(--text-muted); font-weight:800;">SINCRONIZAÇÃO</div><div class="kpi-num" id="offlineSyncStateKpi" style="font-size:1rem;">Online</div></div>
+      </div>
+
+      <div class="rooms-24h-grid" id="roomsOfflineSoloGrid" style="margin-top:14px;"></div>
+
+      <div style="margin-top:18px;">
+        <h3 style="margin:0 0 10px 0; color:var(--gold);">🏆 Ranking de Partidas Offline</h3>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead><tr><th>#</th><th>JOGADOR</th><th>NÍVEL</th><th>PONTOS OFFLINE</th></tr></thead>
+            <tbody id="offlineRankingBody">
+              <tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Carregando ranking offline...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="routeSalasOfflineBots" class="route-view hidden">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+        <div>
+          <h2 style="margin-bottom:4px;">🤖 Salas Offline com Bot</h2>
+          <p style="margin-bottom:0; color:#cbd5e1;">Jogue contra bots configurados no painel. Sem conta, os dados não ficam salvos ao sair.</p>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="button" class="btn-success btn-sm" onclick="startOfflineBotSoloMatch()">▶️ Partida Rápida com Bot</button>
+          <button type="button" class="btn-ghost btn-sm" onclick="navigateToRoute('/salas')">⬅️ Central de Salas</button>
+        </div>
+      </div>
+      <div class="rooms-24h-grid" id="roomsOfflineBotsGrid" style="margin-top:14px;"></div>
     </div>
   </section>
 
@@ -3283,6 +3376,6 @@
     }
   })();
 </script>
-<script src="/app.js?v=76"></script>
+<script src="/app.js?v=77"></script>
 </body>
 </html>
