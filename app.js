@@ -3796,12 +3796,16 @@ function kickStudentToCodeLobby(reasonMsg = "A sala está encerrada no momento."
 function renderWaitingParticipantsList() {
   const listEl = document.getElementById("arenaWaitingParticipantsList");
   const titleEl = document.getElementById("arenaWaitingParticipantsTitle");
+  const descEl = document.getElementById("arenaWaitingDesc");
+  if (descEl && activeRoomPin) {
+    descEl.innerHTML = `Você já está conectado na sala <strong style="color:var(--gold);">${escapeHtml(activeRoomPin)}</strong>! O jogo começará automaticamente assim que o professor apertar <strong>Iniciar Partida</strong>.`;
+  }
   if (!listEl || !activeRoomState) return;
   const players = Object.values(activeRoomState.players || {}).filter(p => p && !p.removedFromRoom);
   const myKey = activePlayerNick ? makePlayerKey(activePlayerNick, activePlayerClass) : "";
   if (titleEl) titleEl.textContent = `PARTICIPANTES NA SALA (${players.length}):`;
   listEl.innerHTML = players.length
-    ? players.map(p => `<span class="waiting-chip ${p.key === myKey ? "me-chip" : ""}">${escapeHtml(p.name)} (${escapeHtml(p.cls || "Geral")})</span>`).join("")
+    ? players.map(p => `<span class="waiting-chip ${p.key === myKey ? "me-chip" : ""}">${p.key === myKey ? "⭐ " : "🎓 "}${escapeHtml(p.name)} (${escapeHtml(p.cls || "Geral")})</span>`).join("")
     : `<span class="waiting-chip">Aguardando participantes...</span>`;
 }
 
@@ -5569,7 +5573,7 @@ function renderArenaBoard(rebuildGrid = false) {
   syncEliminationPenaltyUi();
   const storyIdx = (activeRoomState.storyIdx || 0) % STORIES.length;
   const story = STORIES[storyIdx];
-  document.getElementById("arenaStoryTitle").textContent = `📜 ${story.title}`;
+  document.getElementById("arenaStoryTitle").textContent = `📜 Fase ${storyIdx + 1}: "${story.title}"`;
   const storyBoxEl = document.getElementById("arenaStoryBox");
   if (storyBoxEl && (rebuildGrid || storyBoxEl.dataset.storyIdx !== String(storyIdx))) {
     storyBoxEl.innerHTML = story.html;
@@ -5604,7 +5608,7 @@ function renderArenaBoard(rebuildGrid = false) {
       const info = claimed[item.word];
       return info
         ? `<div class="chip claimed" style="background:${CLASS_COLORS[item.cls] || "#10b981"};">✅ ${escapeHtml(item.display)} (${escapeHtml(info.by)})</div>`
-        : `<div class="chip">🔍 ${escapeHtml(item.display)}</div>`;
+        : `<div class="chip">${escapeHtml(item.display)}</div>`;
     }).join("");
   }
 
@@ -5697,19 +5701,33 @@ function startTwoMinMathLoop() {
 
 function generateMathProblem() {
   const story = STORIES[(activeRoomState?.storyIdx || 0) % STORIES.length];
-  const setting = story?.mathSetting || "na rodada";
+  const setting = story?.mathSetting || "no laboratório";
   const item = (story?.mathItems || ["itens"])[Math.floor(Math.random() * (story?.mathItems?.length || 1))];
-  const a = Math.floor(Math.random() * 25) + 10;
-  const b = Math.floor(Math.random() * 15) + 5;
-  const ans = a + b;
+  const useDivision = Math.random() < 0.5;
+  let op = "ADICAO (+)";
+  let question = "";
+  let ans = 0;
+  if (useDivision) {
+    op = "DIVISAO (/)";
+    const divisor = Math.floor(Math.random() * 6) + 2;
+    const quotient = Math.floor(Math.random() * 11) + 4;
+    const total = divisor * quotient;
+    ans = quotient;
+    question = `Você precisa repartir ${total} ${item} ${setting} igualmente entre ${divisor} investigadores. Quantas unidades cada um recebe?`;
+  } else {
+    const a = Math.floor(Math.random() * 25) + 10;
+    const b = Math.floor(Math.random() * 15) + 5;
+    ans = a + b;
+    question = `Havia ${a} ${item} ${setting} e chegaram mais ${b}. Qual o total?`;
+  }
   const choices = new Set([ans]);
   while (choices.size < 4) {
-    const cand = ans + ((Math.floor(Math.random() * 5) + 1) * (Math.random() < 0.5 ? 1 : -1));
+    const cand = ans + ((Math.floor(Math.random() * 6) + 1) * (Math.random() < 0.5 ? 1 : -1));
     if (cand > 0) choices.add(cand);
   }
   return {
-    op: "ADICAO (+)",
-    question: `Havia ${a} ${item} ${setting} e chegaram mais ${b}. Qual o total?`,
+    op,
+    question,
     correct: String(ans),
     options: shuffleArray(Array.from(choices).map(String))
   };
@@ -5768,15 +5786,20 @@ function renderMathSessionModal() {
   if (!mathSessionState.active || !mathSessionState.task) return modal?.classList.add("hidden");
   document.getElementById("twoMinMathOp").textContent = mathSessionState.task.op;
   document.getElementById("twoMinMathQuestion").textContent = mathSessionState.task.question;
+  const subEl = document.getElementById("twoMinMathSubtitle");
+  if (subEl) {
+    subEl.textContent = mathSessionState.subtitle || "Resolva a operação abaixo (máximo 3 tentativas antes da recomposição):";
+  }
   const mathAttemptsEl = document.getElementById("twoMinMathAttemptsBadge");
   if (mathAttemptsEl) {
     const errorsSoFar = mathSessionState.mode === "recomposition"
       ? Number(recompState.mathErrors || 0)
       : Math.max(0, MAX_MATH_ATTEMPTS_PER_QUESTION - Number(mathSessionState.attemptsLeft ?? MAX_MATH_ATTEMPTS_PER_QUESTION));
+    const remAttempts = Math.max(0, MAX_MATH_ATTEMPTS_PER_QUESTION - errorsSoFar);
     const suffix = mathSessionState.mode === "recomposition"
       ? "Se errar, a questão será trocada! (3 erros eliminam da partida)."
       : "Se errar, a questão será trocada! (3 erros levam à recomposição).";
-    mathAttemptsEl.textContent = `⚠️ Tentativas: ${errorsSoFar}/${MAX_MATH_ATTEMPTS_PER_QUESTION} • ${suffix}`;
+    mathAttemptsEl.textContent = `Tentativas restantes: ${remAttempts} de ${MAX_MATH_ATTEMPTS_PER_QUESTION} • (Erros: ${errorsSoFar}/${MAX_MATH_ATTEMPTS_PER_QUESTION}) • ${suffix}`;
   }
   const optsBox = document.getElementById("twoMinMathOptions"); optsBox.innerHTML = "";
   mathSessionState.task.options.forEach(opt => {
@@ -5955,8 +5978,9 @@ function openGrammarQuiz(item) {
   const me = getCurrentPlayerRecord();
   if (me) me.eliminated = false;
   activeQuizItem = item; quizWrongSet = new Set(); quizTries = 0;
+  const story = STORIES[(activeRoomState?.storyIdx || 0) % STORIES.length];
   document.getElementById("quizWordLabel").textContent = item.display;
-  document.getElementById("quizContextBox").textContent = item.sentence;
+  document.getElementById("quizContextBox").textContent = `Na investigação "${story?.title || "Atual"}", observe o uso de [${String(item.word || "").toUpperCase()}] no trecho: ${item.sentence}`;
   const quizAttemptsEl = document.getElementById("quizAttemptsBadge");
   if (quizAttemptsEl) {
     quizAttemptsEl.textContent = "⚠️ Tentativas: 0/2 • Você tem apenas 2 tentativas (2 erros levam à recomposição).";
