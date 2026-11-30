@@ -699,8 +699,8 @@ th {
 @media (max-width: 640px) {
   header { padding: 10px 14px; }
   .brand { font-size: 0.96rem; }
-  .container { padding: 94px 10px 24px 10px; }
-  .card { padding: 12px; border-radius: 14px; }
+  .container { padding: 94px 6px 24px 6px; }
+  .card { padding: 10px 8px; border-radius: 14px; }
   .word-chips { gap: 5px; }
   .chip {
     padding: 4px 7px;
@@ -711,12 +711,30 @@ th {
   .ws-grid {
     max-width: 100%;
     gap: 2px;
-    padding: 6px;
+    padding: 4px;
     border-radius: 10px;
   }
   .cell {
     border-radius: 4px;
-    font-size: clamp(0.95rem, 4.4vw, 1.3rem);
+    font-size: clamp(0.95rem, 4.4vw, 1.35rem);
+  }
+}
+
+@media (max-height: 560px) and (orientation: landscape) {
+  .game-layout {
+    grid-template-columns: minmax(210px, 1fr) min(84dvh, 56vw);
+    gap: 10px;
+  }
+  .ws-grid {
+    width: min(82dvh, 54vw);
+    height: min(82dvh, 54vw);
+    max-width: none;
+    gap: 2px;
+    padding: 4px;
+  }
+  .cell {
+    font-size: clamp(0.84rem, 3.6dvh, 1.18rem);
+    border-radius: 4px;
   }
 }
 
