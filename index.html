@@ -2868,23 +2868,24 @@
 </div>
 
 <div id="recompositionChoiceModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
-  <div class="recomp-choice-card">
+  <div class="recomp-choice-card" style="border:1.5px solid var(--gold); border-radius:18px; background:linear-gradient(145deg,#0c214a,#061229); max-width:580px;">
     <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
-      <span style="color:#facc15; font-size:0.8rem; font-weight:900; letter-spacing:0.6px;">🛠️ RECOMPOSIÇÃO</span>
-      <span id="recompChoiceBadgeClock" style="background:#facc15; color:#091836; font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; font-size:0.8rem; font-weight:900; padding:4px 10px; border-radius:999px;">ESPERA: 02:00</span>
+      <span style="color:#facc15; font-size:0.82rem; font-weight:900; letter-spacing:0.5px;">🛠️ RECOMPOSIÇÃO ANTI-CHUTE</span>
+      <span id="recompChoiceBadgeClock" style="background:#f59e0b; color:#091836; font-family:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace; font-size:0.8rem; font-weight:900; padding:4px 12px; border-radius:999px;">ESPERA: 02:00</span>
     </div>
-    <h2 id="recompChoiceTitle" style="margin:0 0 8px 0; font-size:1.5rem; font-weight:900; color:#f8fafc;">Limite de 3 erros atingido</h2>
-    <p id="recompChoiceDesc" style="margin:0; font-size:0.95rem; color:#cbd5e1; line-height:1.45;">Espere <strong>2 minutos</strong> ou conclua a atividade de recomposição para voltar:</p>
+    <h2 id="recompChoiceTitle" style="margin:0 0 8px 0; font-size:1.55rem; font-weight:900; color:#f8fafc;">Você atingiu o limite de 3 erros!</h2>
+    <p id="recompChoiceDesc" style="margin:0 0 14px 0; font-size:0.95rem; color:#cbd5e1; line-height:1.45;">Espere <strong>2 minutos</strong> ou acerte <strong>3 contas</strong> para voltar (errar 3 vezes nas contas elimina você):</p>
 
     <div class="recomp-choice-btns">
       <button type="button" class="recomp-wait-btn" id="btnRecompWaitTwoMin" onclick="chooseRecompWaitTwoMinutes()">⏳ Esperar 2 minutos</button>
-      <button type="button" class="recomp-math-btn" id="btnRecompActionChoice" onclick="chooseRecompSolveThreeMath()">🧮 Resolver 3 questões de matemática</button>
-      <button type="button" class="recomp-math-btn" id="btnRecompPortChoice" style="background:linear-gradient(135deg,#38bdf8,#2563eb); color:#ffffff;" onclick="chooseRecompSolveTwoPortuguese()">📘 Resolver 2 questões de português</button>
+      <button type="button" class="recomp-math-btn" id="btnRecompActionChoice" onclick="chooseRecompSolveThreeMath()">🧮 Resolver 3 contas</button>
+      <button type="button" class="recomp-math-btn" id="btnRecompPortChoice" style="background:linear-gradient(135deg,#38bdf8,#2563eb); color:#ffffff;" onclick="chooseRecompSolveTwoPortuguese()">📘 Resolver 2 questões</button>
     </div>
 
-    <div class="recomp-countdown-box">
-      <div style="font-size:0.86rem; color:#cbd5e1; font-weight:700;">Tempo restante:</div>
-      <div class="recomp-countdown-num" id="recompChoiceCountdownNum">02:00</div>
+    <div class="recomp-countdown-box" style="margin-top:14px; border:2px dashed #facc15; border-radius:14px; padding:18px 14px; text-align:center; background:rgba(5,14,34,0.65);">
+      <div style="font-size:0.86rem; color:#cbd5e1; font-weight:700; margin-bottom:6px;">Contagem regressiva de recomposição:</div>
+      <div class="recomp-countdown-num" id="recompChoiceCountdownNum" style="font-size:2.35rem; font-weight:900; color:#facc15; line-height:1.1; margin-bottom:8px;">02:00</div>
+      <div style="font-size:0.82rem; color:#94a3b8;">Aguarde os 2 minutos ou clique no botão de atividade acima para voltar imediatamente.</div>
     </div>
   </div>
 </div>
@@ -2989,7 +2990,8 @@
     <h2 style="margin:8px 0 8px 0; color:#f8fafc; font-size:1.35rem; font-weight:900;">Resolva para liberar o tabuleiro!</h2>
     <div id="twoMinMathAttemptsBadge" class="attempts-pill" style="display:inline-block; background:rgba(244,63,94,0.16); border:1px solid rgba(244,63,94,0.55); color:#fda4af; border-radius:999px; padding:4px 12px; margin-bottom:10px;">Tentativas restantes: 3 de 3 • Se errar, a questão será trocada! (3 erros levam à recomposição).</div>
     <div id="twoMinMathSubtitle" style="font-size:0.88rem; color:#cbd5e1; margin-bottom:10px; line-height:1.45;">Resolva a operação abaixo (máximo 3 tentativas antes da recomposição):</div>
-    <p id="twoMinMathQuestion" style="background:rgba(5,14,34,0.92); padding:16px; border-radius:12px; font-size:1.05rem; line-height:1.5; margin-bottom:14px; border-left:4px solid var(--purple); color:#fff; font-weight:800;"></p>
+    <p id="twoMinMathQuestion" style="background:rgba(5,14,34,0.92); padding:16px; border-radius:12px; font-size:1.05rem; line-height:1.5; margin-bottom:12px; border-left:4px solid var(--purple); color:#fff; font-weight:800;"></p>
+    <div id="twoMinMathFeedbackBox" class="hidden" style="background:rgba(244,63,94,0.14); border:1px solid rgba(244,63,94,0.55); color:#fda4af; border-radius:10px; padding:10px 14px; font-size:0.86rem; font-weight:700; margin-bottom:12px;"></div>
     <div class="math-options" id="twoMinMathOptions"></div>
   </div>
 </div>
@@ -3130,6 +3132,6 @@
     }
   })();
 </script>
-<script src="/app.js?v=74"></script>
+<script src="/app.js?v=75"></script>
 </body>
 </html>
