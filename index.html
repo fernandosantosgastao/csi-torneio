@@ -1940,21 +1940,50 @@
       </div>
     </div>
 
+    <div class="card" style="padding:16px;">
+      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:12px;">
+        <button type="button" class="btn-gold" onclick="navigateToRoute('/noticias')" style="display:flex; flex-direction:column; align-items:flex-start; gap:4px; padding:14px 16px; text-align:left; border-radius:14px;">
+          <span style="font-size:1.05rem; font-weight:900;">📰 Portal de Notícias</span>
+          <span style="font-size:0.78rem; font-weight:600; opacity:0.88;">Comunicados, novidades e atualizações oficiais</span>
+        </button>
+
+        <button type="button" class="btn-primary" onclick="navigateToRoute('/ranking-online')" style="display:flex; flex-direction:column; align-items:flex-start; gap:4px; padding:14px 16px; text-align:left; border-radius:14px;">
+          <span style="font-size:1.05rem; font-weight:900;">🏆 Ranking Global Online</span>
+          <span style="font-size:0.78rem; font-weight:600; opacity:0.9;">Pontuação acumulada em partidas online</span>
+        </button>
+
+        <button type="button" class="btn-success" onclick="navigateToRoute('/ranking-offline')" style="display:flex; flex-direction:column; align-items:flex-start; gap:4px; padding:14px 16px; text-align:left; border-radius:14px;">
+          <span style="font-size:1.05rem; font-weight:900;">🎯 Ranking Global Offline</span>
+          <span style="font-size:0.78rem; font-weight:600; opacity:0.9;">Classificação geral das fases offline</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <section id="routeNoticias" class="route-view hidden">
     <div class="card" id="homeBlogFeedSection" style="border:1.5px solid rgba(251,191,36,0.45); background:linear-gradient(180deg, rgba(16,32,70,0.94) 0%, rgba(7,16,38,0.98) 100%);">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
         <div>
-          <h2 style="margin:0; color:var(--gold);">📢 Publicações Oficiais</h2>
+          <h2 style="margin:0; color:var(--gold);">📰 Portal de Notícias</h2>
           <p style="margin:2px 0 0 0; font-size:0.84rem; color:#cbd5e1;">Comunicados, novidades e atualizações publicadas pelo proprietário do site.</p>
         </div>
+        <button type="button" class="btn-ghost btn-sm" onclick="navigateToRoute('/')">🏠 Voltar ao Início</button>
       </div>
       <div id="homeBlogFeedList" style="display:flex; flex-direction:column; gap:14px;">
         <div style="color:var(--text-muted); font-size:0.88rem;">Carregando publicações...</div>
       </div>
     </div>
+  </section>
 
+  <section id="routeRankingOnline" class="route-view hidden">
     <div class="card card-ranking">
-      <h2>🏆 Ranking Global</h2>
-      <p style="margin-bottom:12px;">Pontuação acumulada em partidas.</p>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+        <div>
+          <h2 style="margin:0;">🏆 Ranking Global Online</h2>
+          <p style="margin:2px 0 0 0; color:#cbd5e1;">Pontuação acumulada em partidas online.</p>
+        </div>
+        <button type="button" class="btn-ghost btn-sm" onclick="navigateToRoute('/')">🏠 Voltar ao Início</button>
+      </div>
       <div style="overflow-x:auto;">
         <table>
           <thead>
@@ -1969,6 +1998,26 @@
           </thead>
           <tbody id="homeRankingBody">
             <tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Carregando ranking...</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="routeRankingOffline" class="route-view hidden">
+    <div class="card card-ranking">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+        <div>
+          <h2 style="margin:0; color:var(--gold);">🎯 Ranking Global Offline</h2>
+          <p style="margin:2px 0 0 0; color:#cbd5e1;">Classificação geral dos jogadores nas fases offline.</p>
+        </div>
+        <button type="button" class="btn-ghost btn-sm" onclick="navigateToRoute('/')">🏠 Voltar ao Início</button>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead><tr><th>#</th><th>JOGADOR</th><th>NÍVEL</th><th>PONTOS OFFLINE</th></tr></thead>
+          <tbody id="offlineGlobalRankingBody">
+            <tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Carregando ranking offline...</td></tr>
           </tbody>
         </table>
       </div>
@@ -2174,7 +2223,7 @@
   <section id="routeBlogPostDetail" class="route-view hidden">
     <div class="card" style="max-width:860px; margin:0 auto; border:1.5px solid rgba(251,191,36,0.52); background:linear-gradient(180deg, rgba(16,32,70,0.96) 0%, rgba(7,16,38,0.99) 100%);">
       <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
-        <button type="button" class="btn-outline btn-sm" onclick="navigateToRoute('/')">← Voltar às Publicações</button>
+        <button type="button" class="btn-outline btn-sm" onclick="navigateToRoute('/noticias')">← Voltar às Notícias</button>
         <span style="font-size:0.78rem; color:var(--text-muted); font-weight:700;">📰 Publicação Oficial</span>
       </div>
       <div id="blogPostDetailLoadingBox" style="text-align:center; padding:26px; color:var(--text-muted);">Carregando publicação...</div>
@@ -4026,6 +4075,6 @@
     }
   })();
 </script>
-<script src="/app.js?v=112"></script>
+<script src="/app.js?v=113"></script>
 </body>
 </html>
