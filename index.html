@@ -2116,6 +2116,7 @@
               <div class="form-group">
                 <label for="memberUserIdInput">User ID (@identificador)</label>
                 <input type="text" id="memberUserIdInput" maxlength="32" placeholder="Ex: lucas_csi">
+                <div id="memberPublicLinkHint" style="font-size:0.78rem; color:var(--accent); margin-top:4px;"></div>
               </div>
               <div class="form-group">
                 <label>E-mail cadastrado</label>
@@ -2147,6 +2148,46 @@
             <span style="font-size:0.78rem; color:#94a3b8; font-weight:700;">🛒 Loja de itens em breve!</span>
           </div>
           <div class="rooms-24h-grid" id="memberAchievementsGrid"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="routePublicMemberProfile" class="route-view hidden">
+    <div class="card" style="max-width:780px; margin:0 auto;">
+      <div id="publicMemberLoadingBox" style="text-align:center; padding:24px; color:var(--text-muted);">Carregando perfil do membro...</div>
+      <div id="publicMemberNotFoundBox" class="hidden" style="text-align:center; padding:24px;">
+        <h2 style="margin:0 0 8px 0; color:#fda4af;">👤 Membro não encontrado</h2>
+        <p style="color:#cbd5e1; margin:0 0 14px 0;">Nenhum jogador encontrado com esse User ID.</p>
+        <button type="button" class="btn-primary btn-sm" onclick="navigateToRoute('/')">🏠 Voltar ao Início</button>
+      </div>
+      <div id="publicMemberContentBox" class="hidden">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px;">
+          <div style="display:flex; align-items:center; gap:14px;">
+            <div id="publicMemberAvatar" style="width:64px; height:64px; border-radius:50%; background:linear-gradient(135deg,#38bdf8,#2563eb); color:#020817; font-size:1.5rem; font-weight:900; display:flex; align-items:center; justify-content:center; flex-shrink:0;">?</div>
+            <div>
+              <h2 id="publicMemberName" style="margin:0; font-size:1.45rem; font-weight:900; color:#f8fafc;">Jogador</h2>
+              <div id="publicMemberHandle" style="font-size:0.9rem; color:var(--accent); font-weight:800; margin-top:2px;">@usuario</div>
+            </div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-primary btn-sm" id="btnPublicMemberFollow" onclick="handlePublicMemberFollowClick()">➕ Seguir</button>
+            <button type="button" class="btn-gold btn-sm" id="btnPublicMemberFriend" onclick="handlePublicMemberFriendClick()">🤝 Adicionar Amigo</button>
+            <button type="button" class="btn-ghost btn-sm" onclick="copyPublicMemberProfileUrl()">🔗 Copiar Link</button>
+          </div>
+        </div>
+
+        <div class="kpi-strip" style="margin-top:16px;">
+          <div class="kpi-box"><div style="font-size:0.74rem; color:var(--text-muted); font-weight:800;">SEGUIDORES</div><div class="kpi-num" id="publicMemberFollowersKpi">0</div></div>
+          <div class="kpi-box"><div style="font-size:0.74rem; color:var(--text-muted); font-weight:800;">SEGUINDO</div><div class="kpi-num" id="publicMemberFollowingKpi">0</div></div>
+          <div class="kpi-box"><div style="font-size:0.74rem; color:var(--text-muted); font-weight:800;">AMIGOS</div><div class="kpi-num" id="publicMemberFriendsKpi">0</div></div>
+          <div class="kpi-box"><div style="font-size:0.74rem; color:var(--text-muted); font-weight:800;">NÍVEL</div><div class="kpi-num" id="publicMemberLevelKpi" style="color:var(--accent);">1</div></div>
+          <div class="kpi-box"><div style="font-size:0.74rem; color:var(--text-muted); font-weight:800;">PONTOS OFFLINE</div><div class="kpi-num" id="publicMemberPointsKpi" style="color:var(--gold);">0</div></div>
+        </div>
+
+        <div style="margin-top:18px;">
+          <h3 style="margin:0 0 10px 0; color:var(--gold);">🏅 Conquistas do Jogador</h3>
+          <div class="rooms-24h-grid" id="publicMemberAchievementsGrid"></div>
         </div>
       </div>
     </div>
@@ -3880,6 +3921,6 @@
     }
   })();
 </script>
-<script src="/app.js?v=97"></script>
+<script src="/app.js?v=98"></script>
 </body>
 </html>
