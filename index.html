@@ -1741,8 +1741,9 @@
       <div class="mobile-submenu-list" id="subAdmin">
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle')">📊 VISÃO GERAL</button>
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/salas')">🏫 SALAS</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/salas/24h-online')">🌐 SALAS 24H ONLINE</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/salas/offline')">🤖 SALAS OFFLINE</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/salas/salas-online')">🌐 SALAS ONLINE (24H)</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/salas/salas-offiline')">🤖 SALAS OFFLINE</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/gerar-salas/criador-de-salas')">➕ CRIADOR DE SALAS</button>
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/escolas')">🏛️ ESCOLAS</button>
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/cargos-e-convites')">👥 MEMBROS E CARGOS</button>
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/servidores-e-testes')">🛠️ SERVIDORES E DIAGNÓSTICO</button>
@@ -2271,7 +2272,10 @@
 
     <div class="sub-nav-tabs" id="adminSubRoutesNav">
       <button type="button" class="sub-tab-btn active" id="subTabOverview" onclick="navigateAdminSubRoute('/painel-de-controle')">📊 Visão geral</button>
-      <button type="button" class="sub-tab-btn" id="subTabRoomsAssign" onclick="navigateAdminSubRoute('/painel-de-controle/salas')">🏫 Salas</button>
+      <button type="button" class="sub-tab-btn" id="subTabSalasOnline" onclick="navigateAdminSubRoute('/painel-de-controle/salas/salas-online')">🌐 Salas Online</button>
+      <button type="button" class="sub-tab-btn" id="subTabSalasOffline" onclick="navigateAdminSubRoute('/painel-de-controle/salas/salas-offiline')">🤖 Salas Offline</button>
+      <button type="button" class="sub-tab-btn" id="subTabRoomCreator" onclick="navigateAdminSubRoute('/painel-de-controle/gerar-salas/criador-de-salas')">➕ Criador de Salas</button>
+      <button type="button" class="sub-tab-btn" id="subTabRoomsAssign" onclick="navigateAdminSubRoute('/painel-de-controle/salas')">🏫 Salas Escolares</button>
       <button type="button" class="sub-tab-btn" id="subTabSchools" onclick="navigateAdminSubRoute('/painel-de-controle/escolas')">🏛️ Escolas</button>
       <button type="button" class="sub-tab-btn" id="subTabRoles" onclick="navigateAdminSubRoute('/painel-de-controle/cargos-e-convites')">👥 Membros e cargos</button>
       <button type="button" class="sub-tab-btn" id="subTabServers" onclick="navigateAdminSubRoute('/painel-de-controle/servidores-e-testes')">🖥️ Servidores e diagnóstico</button>
@@ -2349,10 +2353,11 @@
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
           <h2 style="margin:0;">🏫 Salas</h2>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="btn-gold btn-xs" onclick="adminQuickCreateServerRoom('online')">➕ Gerar Sala Online (A24H - Alpha)</button>
-            <button type="button" class="btn-purple btn-xs" onclick="adminQuickCreateServerRoom('bot')">➕ Gerar Sala Bot (BOT - Alpha)</button>
-            <button type="button" class="btn-primary btn-xs" onclick="navigateAdminSubRoute('/painel-de-controle/salas/24h-online')">🌐 Abrir Sala 24h Online</button>
-            <button type="button" class="btn-success btn-xs" onclick="navigateAdminSubRoute('/painel-de-controle/salas/offline')">🤖 Abrir Sala Offline (Bots)</button>
+            <button type="button" class="btn-gold btn-xs" onclick="openRoomCreatorPreset('online')">➕ GERAR SALA ONLINE</button>
+            <button type="button" class="btn-success btn-xs" onclick="openRoomCreatorPreset('offline_solo')">➕ GERAR SALA OFFLINE</button>
+            <button type="button" class="btn-purple btn-xs" onclick="openRoomCreatorPreset('offline_bot')">🤖 GERAR SALA OFFLINE COM BOT</button>
+            <button type="button" class="btn-primary btn-xs" onclick="navigateAdminSubRoute('/painel-de-controle/salas/salas-online')">🌐 Ver Salas Online</button>
+            <button type="button" class="btn-ghost btn-xs" onclick="navigateAdminSubRoute('/painel-de-controle/salas/salas-offiline')">🤖 Ver Salas Offline</button>
             <button type="button" class="btn-ghost btn-xs" onclick="refreshControlPanel()">🔄 Atualizar Salas</button>
           </div>
         </div>
@@ -2373,6 +2378,152 @@
             </tbody>
           </table>
         </div>
+      </div>
+    </div>
+
+    <div id="adminPageSalasOnline" class="admin-subpage hidden">
+      <div class="card card-ranking">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <div>
+            <h2 style="margin:0;">🌐 Salas Online (24h Automáticas)</h2>
+            <p style="margin:4px 0 0 0; font-size:0.82rem; color:#cbd5e1;">Somente salas online com amigos (somente contas logadas, máximo <strong>10 jogadores</strong> por sala, operação automática 24h).</p>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-gold btn-xs" onclick="openRoomCreatorPreset('online')">➕ GERAR SALA ONLINE</button>
+            <button type="button" class="btn-ghost btn-xs" onclick="refreshControlPanel()">🔄 Atualizar</button>
+          </div>
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>CÓDIGO</th>
+                <th>SALA</th>
+                <th>LOTAÇÃO</th>
+                <th>OPERAÇÃO</th>
+                <th>ESTADO</th>
+                <th>AÇÕES</th>
+              </tr>
+            </thead>
+            <tbody id="ctrlRoomsOnlineBody">
+              <tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Carregando salas online...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div id="adminPageSalasOffline" class="admin-subpage hidden">
+      <div class="card card-student">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <div>
+            <h2 style="margin:0;">🤖 Salas Offline (Solo &amp; Com Bots)</h2>
+            <p style="margin:4px 0 0 0; font-size:0.82rem; color:#cbd5e1;">Salas individuais por níveis (ranking offline) e salas contra bots configuradas pelo painel.</p>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-success btn-xs" onclick="openRoomCreatorPreset('offline_solo')">➕ GERAR SALA OFFLINE</button>
+            <button type="button" class="btn-purple btn-xs" onclick="openRoomCreatorPreset('offline_bot')">🤖 GERAR SALA OFFLINE COM BOT</button>
+            <button type="button" class="btn-ghost btn-xs" onclick="refreshControlPanel()">🔄 Atualizar</button>
+          </div>
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+          <button type="button" class="sub-tab-btn active" id="btnFilterAdminOfflineAll" onclick="setAdminOfflineFilter('all')">Todas Offline</button>
+          <button type="button" class="sub-tab-btn" id="btnFilterAdminOfflineSolo" onclick="setAdminOfflineFilter('offline_solo')">🎯 Solo por Níveis</button>
+          <button type="button" class="sub-tab-btn" id="btnFilterAdminOfflineBot" onclick="setAdminOfflineFilter('offline_bot')">🤖 Com Bots</button>
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>CÓDIGO</th>
+                <th>SALA</th>
+                <th>MODALIDADE</th>
+                <th>DIFICULDADE / BOTS</th>
+                <th>ESTADO</th>
+                <th>AÇÕES</th>
+              </tr>
+            </thead>
+            <tbody id="ctrlRoomsOfflineBody">
+              <tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Carregando salas offline...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div id="adminPageRoomCreator" class="admin-subpage hidden">
+      <div class="card card-teacher" style="max-width:760px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <div>
+            <h2 style="margin:0;">🛠️ Criador de Salas</h2>
+            <p style="margin:4px 0 0 0; font-size:0.84rem; color:#cbd5e1;">Configure as regras da sala e ela será direcionada automaticamente para sua categoria.</p>
+          </div>
+          <div style="display:flex; gap:6px; flex-wrap:wrap;">
+            <button type="button" class="btn-gold btn-xs" onclick="openRoomCreatorPreset('online')">🌐 Online</button>
+            <button type="button" class="btn-success btn-xs" onclick="openRoomCreatorPreset('offline_solo')">🎯 Offline Solo</button>
+            <button type="button" class="btn-purple btn-xs" onclick="openRoomCreatorPreset('offline_bot')">🤖 Offline Bot</button>
+          </div>
+        </div>
+
+        <form id="unifiedRoomCreatorForm" onsubmit="event.preventDefault(); submitUnifiedRoomCreator();">
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:12px;">
+            <div class="form-group">
+              <label for="creatorRoomTypeSelect">Tipo de sala</label>
+              <select id="creatorRoomTypeSelect" onchange="syncRoomCreatorFormMode()">
+                <option value="online">🌐 Sala Online 24h (com amigos • máx. 10)</option>
+                <option value="offline_solo">🎯 Sala Offline (Solo por Níveis)</option>
+                <option value="offline_bot">🤖 Sala Offline com Bot</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="creatorRoomDifficultySelect">Nível de dificuldade</label>
+              <select id="creatorRoomDifficultySelect">
+                <option value="facil">🟢 Fácil</option>
+                <option value="normal" selected>🔵 Normal</option>
+                <option value="dificil">🟠 Difícil</option>
+                <option value="extremo">🔴 Extremo</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:12px;">
+            <div class="form-group">
+              <label for="creatorRoomLabelInput">Nome da sala</label>
+              <div style="display:flex; gap:6px;">
+                <input type="text" id="creatorRoomLabelInput" placeholder="Ex: Arena Relâmpago" style="flex:1;">
+                <button type="button" class="btn-ghost btn-sm" onclick="randomizeCreatorRoomName()" title="Gerar nome aleatório">🎲</button>
+              </div>
+            </div>
+            <div class="form-group">
+              <label for="creatorRoomPinInput">Código de acesso da sala</label>
+              <div style="display:flex; gap:6px;">
+                <input type="text" id="creatorRoomPinInput" maxlength="12" placeholder="Ex: ON24X9" style="text-transform:uppercase; font-weight:900; flex:1;">
+                <button type="button" class="btn-ghost btn-sm" onclick="randomizeCreatorRoomPin()" title="Gerar código aleatório">🎲</button>
+              </div>
+            </div>
+          </div>
+
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap:12px;">
+            <div class="form-group">
+              <label for="creatorRoomMaxInput">Quantidade máxima de pessoas</label>
+              <input type="number" id="creatorRoomMaxInput" min="1" max="200" value="10">
+              <div id="creatorRoomMaxHint" style="font-size:0.74rem; color:#94a3b8; margin-top:4px;">Salas online 24h têm limite máximo de 10 pessoas.</div>
+            </div>
+            <div class="form-group hidden" id="creatorRoomBotGroup">
+              <label for="creatorRoomBotCountInput">Quantidade de bots</label>
+              <input type="number" id="creatorRoomBotCountInput" min="1" max="15" value="3">
+            </div>
+            <div class="form-group">
+              <label for="creatorRoomSchoolCieInput">Código CIE (opcional)</label>
+              <input type="text" id="creatorRoomSchoolCieInput" maxlength="40" placeholder="Ex: 923400" style="text-transform:uppercase;">
+            </div>
+          </div>
+
+          <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:8px;">
+            <button type="submit" class="btn-gold">🚀 Criar sala e direcionar</button>
+            <button type="button" class="btn-ghost" onclick="navigateAdminSubRoute('/painel-de-controle/salas/salas-online')">Cancelar</button>
+          </div>
+        </form>
       </div>
     </div>
 
@@ -3132,6 +3283,6 @@
     }
   })();
 </script>
-<script src="/app.js?v=75"></script>
+<script src="/app.js?v=76"></script>
 </body>
 </html>
