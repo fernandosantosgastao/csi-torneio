@@ -3678,7 +3678,8 @@ function syncFocusModeUi(rebuildGrid = false) {
   if (!Array.isArray(activeRoomState.grid) || activeRoomState.grid.length !== GRID_SIZE) return;
 
   const story = STORIES[(activeRoomState.storyIdx || 0) % STORIES.length];
-  document.getElementById("focusStorySub").textContent = `${story.title} • Fase ${activeRoomState.stage || 1}`;
+  const stageInfo = getTournamentStageDisplayInfo(activeRoomState);
+  document.getElementById("focusStorySub").textContent = `${story.title} • ${stageInfo.phaseLabel}`;
   const claimed = activeRoomState.claimedWords || {};
   document.getElementById("focusWordChips").innerHTML = story.words.map(item => {
     const info = claimed[item.word];
@@ -5922,6 +5923,25 @@ function showStudentHintBanner(hintText) {
 
 function hideStudentHintBanner() { document.getElementById("arenaTeacherHintBanner")?.classList.add("hidden"); }
 
+function getTournamentStageDisplayInfo(stateObj = activeRoomState) {
+  const stageNum = Math.max(1, Number(stateObj?.stage || 1));
+  const activePlayersCount = Object.values(stateObj?.players || {}).filter(p => p && !p.removedFromRoom && !p.eliminatedPermanent).length;
+  let roundTag = "";
+  if (activePlayersCount > 0 && !isOfflineBotMode) {
+    if (activePlayersCount <= 5) {
+      roundTag = "Final";
+    } else {
+      const excess = activePlayersCount - 5;
+      const elimCount = Math.max(1, Math.min(excess, Math.ceil(excess / 2)));
+      if ((activePlayersCount - elimCount) <= 5) {
+        roundTag = "Semifinal";
+      }
+    }
+  }
+  const phaseLabel = roundTag ? `Fase ${stageNum} - ${roundTag}` : `Fase ${stageNum}`;
+  return { stageNum, roundTag, phaseLabel };
+}
+
 function getRankSortedPlayersForStage() {
   return Object.entries(activeRoomState?.players || {}).map(([k, v]) => ({ key: k, ...v })).filter(p => p && !p.removedFromRoom).sort((a, b) => Number(b.score || 0) - Number(a.score || 0));
 }
@@ -6549,7 +6569,8 @@ function renderArenaBoard(rebuildGrid = false) {
   const story = STORIES[storyIdx];
   const chNum = Number(story.chapterNumber || Math.ceil((storyIdx + 1) / 2));
   const epNum = Number(story.episodeOrder || (storyIdx + 1));
-  document.getElementById("arenaStoryTitle").textContent = `📖 Cap. ${chNum} • Nível ${epNum} — "${story.title}"`;
+  const stageInfo = getTournamentStageDisplayInfo(activeRoomState);
+  document.getElementById("arenaStoryTitle").textContent = `📖 Nível (${stageInfo.phaseLabel}) — "${story.title}"`;
   const storyBoxEl = document.getElementById("arenaStoryBox");
   if (storyBoxEl && (rebuildGrid || storyBoxEl.dataset.storyIdx !== String(storyIdx))) {
     storyBoxEl.innerHTML = story.html;
@@ -9850,7 +9871,8 @@ function renderTeacherConsole() {
   document.getElementById("consolePinDisplay").textContent = activeRoomState.pin;
   renderRoomQrCodeInto("consoleRoomQrBox", activeRoomState.pin);
   document.getElementById("consoleRoomName").textContent = activeRoomState.roomLabel || `Sala ${activeRoomState.pin}`;
-  document.getElementById("consoleRoomPhaseTitle").textContent = `Fase ${activeRoomState.stage || 1} • "${story.title}"`;
+  const stageInfo = getTournamentStageDisplayInfo(activeRoomState);
+  document.getElementById("consoleRoomPhaseTitle").textContent = `${stageInfo.phaseLabel} • "${story.title}"`;
   const entries = getRankSortedPlayersForStage();
   document.getElementById("consolePlayersCount").textContent = `${entries.length} na sala`;
   document.getElementById("consolePodiumGrid").innerHTML = buildPodiumCardsHtml(entries);
