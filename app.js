@@ -1292,6 +1292,9 @@ function parseControlRoutePtBr(pathname) {
   if (clean === "/painel-de-controle/modo-foco") {
     return { subKey: "focus_visual", route: "/painel-de-controle/modo-foco", schoolSlug: "", teacherSlug: "", userSlug: "" };
   }
+  if (clean === "/painel-de-controle/publicacoes") {
+    return { subKey: "blog_posts", route: "/painel-de-controle/publicacoes", schoolSlug: "", teacherSlug: "", userSlug: "" };
+  }
 
   const roomDedicatedMatch = clean.match(/^\/painel-de-controle\/salas\/([a-z0-9-]+)$/i);
   if (roomDedicatedMatch) {
@@ -1430,6 +1433,7 @@ function formatSubRouteFriendlyName(subKey) {
     room_creator: "Criador de Salas",
     stories: "Estúdio de Contos",
     focus_visual: "Modo Foco e Tabuleiro",
+    blog_posts: "Publicações / Blog",
     rooms_assign: "Salas e atribuições",
     room_detail: "Sala dedicada",
     schools: "Escolas",
@@ -1456,6 +1460,7 @@ function setControlSubpageVisibility(subKey) {
   document.getElementById("subTabRoomCreator")?.classList.toggle("active", subKey === "room_creator");
   document.getElementById("subTabStories")?.classList.toggle("active", subKey === "stories");
   document.getElementById("subTabFocusVisual")?.classList.toggle("active", subKey === "focus_visual");
+  document.getElementById("subTabBlogPosts")?.classList.toggle("active", subKey === "blog_posts");
   document.getElementById("subTabRoomsAssign")?.classList.toggle("active", subKey === "rooms_assign" || subKey === "room_detail");
   document.getElementById("subTabSchools")?.classList.toggle("active", subKey.startsWith("school"));
   document.getElementById("subTabRoles")?.classList.toggle("active", subKey === "roles_invites");
@@ -1478,6 +1483,10 @@ function setControlSubpageVisibility(subKey) {
   else if (subKey === "focus_visual") {
     document.getElementById("adminPageFocusVisual")?.classList.remove("hidden");
     openFocusVisualStudio();
+  }
+  else if (subKey === "blog_posts") {
+    document.getElementById("adminPageBlogPosts")?.classList.remove("hidden");
+    openAdminBlogStudio();
   }
   else if (subKey === "rooms_assign") document.getElementById("adminPageRoomsAssign")?.classList.remove("hidden");
   else if (subKey === "room_detail") document.getElementById("adminRoomInspector")?.classList.remove("hidden");
@@ -4530,6 +4539,8 @@ async function loadPlatformState() {
   applyFocusVisualConfigToDom();
   subscribePlatformConfigRealtime();
   loadVerifiedAccountsDirectory().catch(() => {});
+  loadSiteBlogPosts().catch(() => {});
+  subscribeSitePostsRealtime();
 
   moderatorsEmails = [];
   try {
@@ -8270,6 +8281,255 @@ function subscribePlatformConfigRealtime() {
       .channel("platform_config_live")
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "platform_config", filter: "id=eq.global" }, payload => {
         if (payload?.new) handleLivePlatformConfigPayload(payload.new);
+      })
+      .subscribe();
+  } catch (e) {}
+}
+
+let cachedSiteBlogPosts = [];
+let blogDraftAttachedImages = [];
+let sitePostsRealtimeChannel = null;
+
+function openAdminBlogStudio() {
+  const prev = document.getElementById("blogOwnerAvatarPreview");
+  const avatarUrl = currentProfile?.avatar_url || "";
+  if (prev) {
+    if (avatarUrl) { prev.src = avatarUrl; prev.classList.remove("hidden"); }
+    else { prev.classList.add("hidden"); }
+  }
+  loadSiteBlogPosts().catch(() => {});
+}
+
+function execBlogFormat(cmd, val = null) {
+  const editor = document.getElementById("blogRichEditor");
+  if (!editor) return;
+  editor.focus();
+  try { document.execCommand(cmd, false, val); } catch (e) {}
+}
+
+function promptBlogInsertLink() {
+  const url = window.prompt("Digite o link (URL completo, ex: https://educacaosp.org):");
+  if (url && /^https?:\/\//i.test(url.trim())) execBlogFormat("createLink", url.trim());
+}
+
+function compressImageFileToDataUrl(file, maxSide = 900, quality = 0.8) {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", quality));
+      };
+      img.onerror = () => resolve(String(reader.result || ""));
+      img.src = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+async function handleOwnerAvatarUpload(input) {
+  const file = input?.files?.[0];
+  if (!file) return;
+  const dataUrl = await compressImageFileToDataUrl(file, 256, 0.85);
+  const res = await callSupabaseRpc("update_my_avatar_url", { p_avatar_url: dataUrl });
+  if (res && res.ok) {
+    if (currentProfile) currentProfile.avatar_url = dataUrl;
+    const prev = document.getElementById("blogOwnerAvatarPreview");
+    if (prev) { prev.src = dataUrl; prev.classList.remove("hidden"); }
+    toast("📷 Foto de perfil atualizada!");
+  } else {
+    toast("Não foi possível salvar a foto de perfil.");
+  }
+}
+
+async function handleBlogPhotoAttach(input) {
+  const files = Array.from(input?.files || []).slice(0, 6);
+  for (const f of files) {
+    const dataUrl = await compressImageFileToDataUrl(f, 960, 0.82);
+    if (dataUrl) blogDraftAttachedImages.push(dataUrl);
+  }
+  if (input) input.value = "";
+  renderBlogAttachedPhotosPreview();
+}
+
+function removeBlogDraftPhoto(idx) {
+  blogDraftAttachedImages.splice(idx, 1);
+  renderBlogAttachedPhotosPreview();
+}
+
+function renderBlogAttachedPhotosPreview() {
+  const box = document.getElementById("blogAttachedPhotosPreview");
+  if (!box) return;
+  box.innerHTML = blogDraftAttachedImages.map((src, i) => `
+    <div style="position:relative; width:96px; height:96px; border-radius:10px; overflow:hidden; border:1px solid rgba(56,189,248,0.4);">
+      <img src="${src}" alt="Anexo" style="width:100%; height:100%; object-fit:cover;">
+      <button type="button" onclick="removeBlogDraftPhoto(${i})" style="position:absolute; top:3px; right:3px; background:rgba(2,6,23,0.85); color:#fda4af; border:none; border-radius:999px; width:22px; height:22px; cursor:pointer; font-weight:900;">×</button>
+    </div>
+  `).join("");
+}
+
+function resetBlogPostEditor() {
+  document.getElementById("blogPostEditIdInput").value = "";
+  document.getElementById("blogPostTitleInput").value = "";
+  const ed = document.getElementById("blogRichEditor");
+  if (ed) ed.innerHTML = "";
+  blogDraftAttachedImages = [];
+  renderBlogAttachedPhotosPreview();
+}
+
+async function publishOrUpdateBlogPost() {
+  if (!isAdminUser()) return toast("Apenas o administrador proprietário pode publicar.");
+  const editId = String(document.getElementById("blogPostEditIdInput")?.value || "").trim();
+  const title = String(document.getElementById("blogPostTitleInput")?.value || "").trim();
+  const contentHtml = String(document.getElementById("blogRichEditor")?.innerHTML || "").trim();
+  if (!title || !contentHtml) return toast("Escreva o título e o conteúdo da publicação.");
+
+  const payload = {
+    title,
+    content_html: contentHtml,
+    images: blogDraftAttachedImages,
+    author_id: authSession?.user?.id || null,
+    author_name: currentProfile?.full_name || "Proprietário",
+    author_handle: currentProfile?.public_user_id || "_eiytah_feeh",
+    author_avatar: currentProfile?.avatar_url || "",
+    author_verified: true,
+    author_badge: "👑 PROPRIETÁRIO • FUNDADOR",
+    published: true,
+    updated_at: new Date().toISOString()
+  };
+
+  const url = editId
+    ? `${SUPABASE_URL}/rest/v1/site_posts?id=eq.${encodeURIComponent(editId)}`
+    : `${SUPABASE_URL}/rest/v1/site_posts`;
+  const res = await fetch(url, {
+    method: editId ? "PATCH" : "POST",
+    headers: { ...getHeaders(true), "Prefer": "return=representation" },
+    body: JSON.stringify(payload)
+  });
+  if (!res.ok) return toast("Erro ao salvar publicação. Verifique se rodou o SQL atualizado.");
+  resetBlogPostEditor();
+  toast(editId ? "✅ Publicação atualizada!" : "📢 Publicado na página inicial!");
+  await loadSiteBlogPosts();
+}
+
+function editBlogPostInEditor(postId) {
+  const post = cachedSiteBlogPosts.find(p => String(p.id) === String(postId));
+  if (!post) return;
+  document.getElementById("blogPostEditIdInput").value = post.id;
+  document.getElementById("blogPostTitleInput").value = post.title || "";
+  const ed = document.getElementById("blogRichEditor");
+  if (ed) ed.innerHTML = post.content_html || "";
+  blogDraftAttachedImages = Array.isArray(post.images) ? [...post.images] : [];
+  renderBlogAttachedPhotosPreview();
+  document.getElementById("blogPostTitleInput")?.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
+async function deleteBlogPostFromDb(postId) {
+  if (!isAdminUser() || !postId) return;
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/site_posts?id=eq.${encodeURIComponent(postId)}`, {
+    method: "DELETE",
+    headers: getHeaders(true)
+  });
+  if (!res.ok) return toast("Erro ao excluir publicação.");
+  toast("Publicação excluída.");
+  await loadSiteBlogPosts();
+}
+
+async function loadSiteBlogPosts() {
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/site_posts?select=*&published=eq.true&order=created_at.desc&limit=25`, {
+      cache: "no-store",
+      headers: getHeaders(false)
+    });
+    if (res.ok) {
+      const rows = await res.json().catch(() => []);
+      if (Array.isArray(rows)) cachedSiteBlogPosts = rows;
+    }
+  } catch (e) {}
+  renderHomeBlogFeed();
+  renderAdminBlogPostsTable();
+}
+
+function renderHomeBlogFeed() {
+  const listEl = document.getElementById("homeBlogFeedList");
+  if (!listEl) return;
+  if (!cachedSiteBlogPosts.length) {
+    listEl.innerHTML = `<div style="color:var(--text-muted); font-size:0.88rem;">Nenhuma publicação oficial ainda.</div>`;
+    return;
+  }
+  listEl.innerHTML = cachedSiteBlogPosts.map(post => {
+    const avatarSrc = post.author_avatar || currentProfile?.avatar_url || "";
+    const initials = String(post.author_name || "PR").trim().slice(0, 2).toUpperCase();
+    const avatarHtml = avatarSrc
+      ? `<img src="${escapeHtml(avatarSrc)}" alt="Avatar" style="width:46px; height:46px; border-radius:50%; object-fit:cover; border:2px solid #facc15; box-shadow:0 0 12px rgba(250,204,21,0.4);">`
+      : `<div style="width:46px; height:46px; border-radius:50%; background:linear-gradient(135deg,#facc15,#f59e0b); color:#050f24; font-weight:900; display:flex; align-items:center; justify-content:center; border:2px solid #fde047; flex-shrink:0;">${escapeHtml(initials)}</div>`;
+    const handle = String(post.author_handle || "_eiytah_feeh").replace(/^@+/, "");
+    const dt = post.created_at ? new Date(post.created_at).toLocaleString("pt-BR") : "";
+    const imgs = Array.isArray(post.images) ? post.images : [];
+    const galleryHtml = imgs.length
+      ? `<div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-top:12px;">${imgs.map(src => `<img src="${src}" alt="Foto da publicação" style="width:100%; max-height:360px; object-fit:cover; border-radius:12px; border:1px solid rgba(250,204,21,0.35);">`).join("")}</div>`
+      : "";
+
+    return `
+      <article style="border-radius:16px; border:1.5px solid rgba(251,191,36,0.62); background:linear-gradient(145deg, rgba(19,37,79,0.96) 0%, rgba(8,18,44,0.98) 100%); box-shadow:0 10px 28px rgba(251,191,36,0.08); overflow:hidden;">
+        <div style="padding:12px 16px; background:linear-gradient(90deg, rgba(251,191,36,0.18), rgba(56,189,248,0.08)); border-bottom:1px solid rgba(251,191,36,0.25); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <div style="display:flex; align-items:center; gap:12px;">
+            ${avatarHtml}
+            <div>
+              <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
+                <strong style="color:#f8fafc; font-size:1rem;">${escapeHtml(post.author_name || "Proprietário")}</strong>
+                ${VERIFIED_BADGE_SVG}
+                <span style="background:linear-gradient(135deg,#facc15,#f59e0b); color:#050f24; font-size:0.68rem; font-weight:900; padding:2px 8px; border-radius:999px; letter-spacing:0.4px;">${escapeHtml(post.author_badge || "👑 PROPRIETÁRIO")}</span>
+              </div>
+              <div style="font-size:0.8rem; color:#7dd3fc; font-weight:700;">
+                <a href="/${escapeHtml(handle)}" onclick="event.preventDefault(); navigateToRoute('/${escapeJsSingle(handle)}');" style="color:#7dd3fc; text-decoration:none;">@${escapeHtml(handle)}</a>
+                ${dt ? ` • <span style="color:#94a3b8; font-weight:500;">${escapeHtml(dt)}</span>` : ""}
+              </div>
+            </div>
+          </div>
+        </div>
+        <div style="padding:16px;">
+          <h3 style="margin:0 0 10px 0; color:#fde047; font-size:1.2rem; font-weight:900;">${escapeHtml(post.title || "")}</h3>
+          <div style="color:#e2e8f0; font-size:0.96rem; line-height:1.65;">${post.content_html || ""}</div>
+          ${galleryHtml}
+        </div>
+      </article>
+    `;
+  }).join("");
+}
+
+function renderAdminBlogPostsTable() {
+  const tbody = document.getElementById("adminBlogPostsBody");
+  if (!tbody) return;
+  tbody.innerHTML = cachedSiteBlogPosts.length
+    ? cachedSiteBlogPosts.map(p => `
+      <tr>
+        <td><strong style="color:var(--gold);">${escapeHtml(p.title || "")}</strong></td>
+        <td style="font-size:0.8rem;">${p.created_at ? escapeHtml(new Date(p.created_at).toLocaleString("pt-BR")) : ""}</td>
+        <td>
+          <div class="mod-btn-row">
+            <button type="button" class="btn-primary btn-xs" onclick="editBlogPostInEditor('${escapeJsSingle(p.id)}')">✏️ Editar</button>
+            <button type="button" class="btn-danger btn-xs" onclick="deleteBlogPostFromDb('${escapeJsSingle(p.id)}')">🗑️ Excluir</button>
+          </div>
+        </td>
+      </tr>
+    `).join("")
+    : `<tr><td colspan="3" style="text-align:center; color:var(--text-muted);">Nenhuma publicação criada ainda.</td></tr>`;
+}
+
+function subscribeSitePostsRealtime() {
+  try {
+    if (sitePostsRealtimeChannel || !supabaseClient || navigator.onLine === false) return;
+    sitePostsRealtimeChannel = supabaseClient
+      .channel("site_posts_live")
+      .on("postgres_changes", { event: "*", schema: "public", table: "site_posts" }, () => {
+        loadSiteBlogPosts().catch(() => {});
       })
       .subscribe();
   } catch (e) {}
