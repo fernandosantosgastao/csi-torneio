@@ -1383,7 +1383,7 @@ function extractSalasRouteInfo(pathname) {
   return null;
 }
 
-const RESERVED_TOP_ROUTES = new Set(["/", "/index.html", "/login", "/entrar", "/cadastro", "/salas", "/membro", "/perfil", "/minha-conta", "/portal-do-professor", "/gerador-de-salas", "/conta.html", "/publicacao"]);
+const RESERVED_TOP_ROUTES = new Set(["/", "/index.html", "/login", "/entrar", "/cadastro", "/salas", "/membro", "/perfil", "/minha-conta", "/portal-do-professor", "/gerador-de-salas", "/conta.html", "/publicacao", "/noticias", "/ranking-online", "/ranking-offline"]);
 
 function extractBlogPostIdFromRoute(pathname) {
   let decoded = String(pathname || "").trim();
@@ -1414,7 +1414,7 @@ function normalizePath(pathname) {
   if (extractSalasRouteInfo(p)) return p;
   if (p === "/membro" || p === "/perfil" || p === "/minha-conta") return "/membro";
   if (p === "/portal-do-professor" || p === "/gerador-de-salas") return "/portal-do-professor";
-  if (p === "/cadastro" || p === "/entrar" || p === "/") return p;
+  if (p === "/cadastro" || p === "/entrar" || p === "/" || p === "/noticias" || p === "/ranking-online" || p === "/ranking-offline") return p;
   const blogPostId = extractBlogPostIdFromRoute(p);
   if (blogPostId) return `/publicacao/${blogPostId}`;
   const handle = extractPublicMemberHandle(p);
@@ -1552,6 +1552,9 @@ function showRouteSection(route) {
     loadPublicSchoolsForSignup(false).catch(() => {});
   }
   else if (route === "/") document.getElementById("routeHome")?.classList.remove("hidden");
+  else if (route === "/noticias") document.getElementById("routeNoticias")?.classList.remove("hidden");
+  else if (route === "/ranking-online") document.getElementById("routeRankingOnline")?.classList.remove("hidden");
+  else if (route === "/ranking-offline") document.getElementById("routeRankingOffline")?.classList.remove("hidden");
   else if (salasInfo?.kind === "salas_hub") {
     document.getElementById("routeSalasHub")?.classList.remove("hidden");
   }
@@ -1668,6 +1671,12 @@ async function navigateToRoute(targetPath, replaceState = false, persistRoute = 
     await syncSalas24hView();
   } else if (route === "/") {
     await loadGlobalRankingTable();
+  } else if (route === "/noticias") {
+    await loadSiteBlogPosts();
+  } else if (route === "/ranking-online") {
+    await loadGlobalRankingTable();
+  } else if (route === "/ranking-offline") {
+    await loadOfflineGlobalRankingTable();
   } else if (route === "/portal-do-professor") {
     syncTeacherGeneratorView();
     if (authSession && canAccessTeacherGenerator()) await loadTeacherOwnRooms();
@@ -5206,22 +5215,30 @@ async function renderOfflineSoloRoute() {
   }
 
   const rankBody = document.getElementById("offlineRankingBody");
-  if (rankBody) {
-    try {
-      let list = await callSupabaseRpc("get_offline_leaderboard", {});
-      if (!Array.isArray(list)) {
-        const rRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=full_name,public_user_id,offline_level,offline_points&offline_points=gt.0&order=offline_points.desc&limit=15`, {
-          cache: "no-store",
-          headers: getHeaders(false)
-        });
-        list = rRes.ok ? await rRes.json().catch(() => []) : [];
-      }
-      rankBody.innerHTML = Array.isArray(list) && list.length
-        ? list.map((u, idx) => `<tr><td><strong>${idx + 1}º</strong></td><td>${escapeHtml(u.player_name || u.full_name || u.public_user_id || "Jogador")}${renderVerifiedBadgeHtml(u)}</td><td>Nível ${Number(u.offline_level || 1)}</td><td><strong style="color:var(--gold);">${Number(u.offline_points || 0)}</strong></td></tr>`).join("")
-        : `<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Nenhum jogador pontuou no Ranking Offline ainda.</td></tr>`;
-    } catch (e) {
-      rankBody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Ranking offline indisponível sem conexão.</td></tr>`;
+  if (rankBody) await renderOfflineRankingIntoTbody(rankBody);
+}
+
+async function loadOfflineGlobalRankingTable() {
+  const tbody = document.getElementById("offlineGlobalRankingBody");
+  if (tbody) await renderOfflineRankingIntoTbody(tbody);
+}
+
+async function renderOfflineRankingIntoTbody(rankBody) {
+  if (!rankBody) return;
+  try {
+    let list = await callSupabaseRpc("get_offline_leaderboard", {});
+    if (!Array.isArray(list)) {
+      const rRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=full_name,public_user_id,offline_level,offline_points&offline_points=gt.0&order=offline_points.desc&limit=15`, {
+        cache: "no-store",
+        headers: getHeaders(false)
+      });
+      list = rRes.ok ? await rRes.json().catch(() => []) : [];
     }
+    rankBody.innerHTML = Array.isArray(list) && list.length
+      ? list.map((u, idx) => `<tr><td><strong>${idx + 1}º</strong></td><td>${escapeHtml(u.player_name || u.full_name || u.public_user_id || "Jogador")}${renderVerifiedBadgeHtml(u)}</td><td>Nível ${Number(u.offline_level || 1)}</td><td><strong style="color:var(--gold);">${Number(u.offline_points || 0)}</strong></td></tr>`).join("")
+      : `<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Nenhum jogador pontuou no Ranking Offline ainda.</td></tr>`;
+  } catch (e) {
+    rankBody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Ranking offline indisponível sem conexão.</td></tr>`;
   }
 }
 
