@@ -1380,6 +1380,18 @@ function extractSalasRouteInfo(pathname) {
   return null;
 }
 
+const RESERVED_TOP_ROUTES = new Set(["/", "/index.html", "/login", "/entrar", "/cadastro", "/salas", "/membro", "/perfil", "/minha-conta", "/portal-do-professor", "/gerador-de-salas", "/conta.html"]);
+
+function extractPublicMemberHandle(pathname) {
+  let decoded = String(pathname || "").trim();
+  try { decoded = decodeURIComponent(decoded); } catch (e) {}
+  const clean = decoded.replace(/\/+$/, "");
+  if (!clean || RESERVED_TOP_ROUTES.has(clean.toLowerCase())) return "";
+  if (clean.startsWith("/painel-de-controle") || clean.startsWith("/salas/")) return "";
+  const m = clean.match(/^\/@?([a-zA-Z0-9._-]{3,32})$/);
+  return m ? m[1].toLowerCase() : "";
+}
+
 function normalizePath(pathname) {
   let p = String(pathname || "/");
   try { p = decodeURIComponent(p); } catch (e) {}
@@ -1392,6 +1404,8 @@ function normalizePath(pathname) {
   if (p === "/membro" || p === "/perfil" || p === "/minha-conta") return "/membro";
   if (p === "/portal-do-professor" || p === "/gerador-de-salas") return "/portal-do-professor";
   if (p === "/cadastro" || p === "/entrar" || p === "/") return p;
+  const handle = extractPublicMemberHandle(p);
+  if (handle) return `/${handle}`;
   return "/";
 }
 
@@ -1548,6 +1562,9 @@ function showRouteSection(route) {
   } else if (route === "/membro") {
     document.getElementById("routeMembro")?.classList.remove("hidden");
     renderMemberProfileRoute();
+  } else if (extractPublicMemberHandle(route)) {
+    document.getElementById("routePublicMemberProfile")?.classList.remove("hidden");
+    openPublicMemberProfileRoute(extractPublicMemberHandle(route));
   } else if (ctrlSub) {
     document.getElementById("routeControlPanel")?.classList.remove("hidden");
     const friendly = formatSubRouteFriendlyName(ctrlSub.subKey);
@@ -5212,6 +5229,13 @@ async function renderMemberProfileRoute() {
   if (nameEl) nameEl.value = currentProfile?.full_name || "";
   if (uidEl) uidEl.value = currentProfile?.public_user_id || "";
   if (emailEl) emailEl.value = currentProfile?.email || authSession?.user?.email || "";
+  const hintEl = document.getElementById("memberPublicLinkHint");
+  if (hintEl) {
+    const h = String(currentProfile?.public_user_id || "").trim();
+    hintEl.innerHTML = h
+      ? `🔗 Perfil público: <a href="/${escapeHtml(h)}" onclick="event.preventDefault(); navigateToRoute('/${escapeJsSingle(h)}');" style="color:var(--gold); font-weight:800;">educacaosp.org/${escapeHtml(h)}</a>`
+      : `Defina um User ID para ativar seu link público (ex.: educacaosp.org/seu_id).`;
+  }
 
   const achGrid = document.getElementById("memberAchievementsGrid");
   if (achGrid) {
@@ -5266,6 +5290,113 @@ async function updateMemberPassword() {
   document.getElementById("memberNewPasswordInput").value = "";
   document.getElementById("memberConfirmPasswordInput").value = "";
   toast("🔐 Senha atualizada com sucesso!");
+}
+
+let activePublicMemberData = null;
+
+async function openPublicMemberProfileRoute(handle) {
+  const loadBox = document.getElementById("publicMemberLoadingBox");
+  const notFoundBox = document.getElementById("publicMemberNotFoundBox");
+  const contentBox = document.getElementById("publicMemberContentBox");
+  loadBox?.classList.remove("hidden");
+  notFoundBox?.classList.add("hidden");
+  contentBox?.classList.add("hidden");
+
+  const res = await callSupabaseRpc("get_public_member_profile", { p_handle: handle });
+  loadBox?.classList.add("hidden");
+  if (!res || !res.ok || !res.profile) {
+    activePublicMemberData = null;
+    notFoundBox?.classList.remove("hidden");
+    return;
+  }
+  activePublicMemberData = res;
+  contentBox?.classList.remove("hidden");
+  renderPublicMemberProfileData();
+}
+
+function renderPublicMemberProfileData() {
+  if (!activePublicMemberData?.profile) return;
+  const p = activePublicMemberData.profile;
+  const isSelf = !!(authSession?.user?.id && String(authSession.user.id) === String(p.id));
+  const initials = String(p.full_name || p.public_user_id || "?").trim().slice(0, 2).toUpperCase();
+  document.getElementById("publicMemberAvatar").textContent = initials;
+  document.getElementById("publicMemberName").innerHTML = `${escapeHtml(p.full_name || p.public_user_id)}${p.verified_account ? VERIFIED_BADGE_SVG : ""}`;
+  document.getElementById("publicMemberHandle").textContent = `@${p.public_user_id || ""}`;
+
+  document.getElementById("publicMemberFollowersKpi").textContent = String(Number(activePublicMemberData.followers_count || 0));
+  document.getElementById("publicMemberFollowingKpi").textContent = String(Number(activePublicMemberData.following_count || 0));
+  document.getElementById("publicMemberFriendsKpi").textContent = String(Number(activePublicMemberData.friends_count || 0));
+  document.getElementById("publicMemberLevelKpi").textContent = String(Number(p.offline_level || 1));
+  document.getElementById("publicMemberPointsKpi").textContent = String(Number(p.offline_points || 0));
+
+  const followBtn = document.getElementById("btnPublicMemberFollow");
+  const friendBtn = document.getElementById("btnPublicMemberFriend");
+  if (followBtn) {
+    followBtn.classList.toggle("hidden", isSelf);
+    followBtn.textContent = activePublicMemberData.is_following ? "✓ Seguindo" : "➕ Seguir";
+  }
+  if (friendBtn) {
+    friendBtn.classList.toggle("hidden", isSelf);
+    const st = activePublicMemberData.friendship_status || "none";
+    const dir = activePublicMemberData.friendship_direction || "";
+    if (st === "accepted") friendBtn.textContent = "✓ Amigos";
+    else if (st === "pending" && dir === "incoming") friendBtn.textContent = "🤝 Aceitar Amizade";
+    else if (st === "pending") friendBtn.textContent = "⏳ Solicitação Enviada";
+    else friendBtn.textContent = "🤝 Adicionar Amigo";
+  }
+
+  const unlocked = new Set(Array.isArray(p.achievements) ? p.achievements : []);
+  const achGrid = document.getElementById("publicMemberAchievementsGrid");
+  if (achGrid) {
+    achGrid.innerHTML = MEMBER_ACHIEVEMENT_CATALOG.map(a => {
+      const ok = unlocked.has(a.id);
+      return `
+        <div class="room-24h-card" style="opacity:${ok ? "1" : "0.5"}; border-color:${ok ? "var(--gold)" : "rgba(148,163,184,0.28)"};">
+          <div>
+            <div style="font-size:0.76rem; color:${ok ? "var(--gold)" : "#94a3b8"}; font-weight:800;">${ok ? "🏆 DESBLOQUEADA" : "🔒 BLOQUEADA"}</div>
+            <div style="font-size:1.05rem; font-weight:900; color:#f8fafc; margin-top:4px;">${escapeHtml(a.title)}</div>
+            <div style="font-size:0.82rem; color:#cbd5e1; margin-top:4px;">${escapeHtml(a.desc)}</div>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+}
+
+async function handlePublicMemberFollowClick() {
+  if (!authSession) { toast("Faça login para seguir este membro."); return navigateToRoute("/entrar"); }
+  const targetId = activePublicMemberData?.profile?.id;
+  if (!targetId) return;
+  const res = await callSupabaseRpc("toggle_follow_member", { p_target_id: targetId });
+  if (!res || !res.ok) return toast(res?.message || "Erro ao seguir membro.");
+  activePublicMemberData.is_following = !!res.is_following;
+  activePublicMemberData.followers_count = Number(res.followers_count || 0);
+  renderPublicMemberProfileData();
+  toast(res.is_following ? "✅ Agora você está seguindo este membro!" : "Você deixou de seguir este membro.");
+}
+
+async function handlePublicMemberFriendClick() {
+  if (!authSession) { toast("Faça login para adicionar amigos."); return navigateToRoute("/entrar"); }
+  const targetId = activePublicMemberData?.profile?.id;
+  if (!targetId) return;
+  const curStatus = activePublicMemberData.friendship_status || "none";
+  const dir = activePublicMemberData.friendship_direction || "";
+  let action = "request";
+  if (curStatus === "accepted") action = "remove";
+  else if (curStatus === "pending" && dir === "incoming") action = "accept";
+  else if (curStatus === "pending") action = "remove";
+
+  const res = await callSupabaseRpc("manage_member_friendship", { p_target_id: targetId, p_action: action });
+  if (!res || !res.ok) return toast(res?.message || "Erro ao atualizar amizade.");
+  await openPublicMemberProfileRoute(activePublicMemberData.profile.public_user_id);
+  toast(res.status === "accepted" ? "🤝 Amizade aceita!" : (res.status === "pending" ? "📩 Solicitação de amizade enviada!" : "Amizade removida."));
+}
+
+async function copyPublicMemberProfileUrl() {
+  const handle = activePublicMemberData?.profile?.public_user_id;
+  if (!handle) return;
+  const url = `${window.location.origin}/${handle}`;
+  try { await navigator.clipboard.writeText(url); toast(`🔗 Link copiado: ${url}`); } catch (e) { toast(url); }
 }
 
 async function restoreMatchIfSavedAfterReload() {
