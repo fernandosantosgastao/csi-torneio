@@ -1721,11 +1721,7 @@
 <header>
   <button type="button" class="mobile-menu-toggle" id="btnMobileMenuToggle" onclick="event.stopPropagation(); toggleMobileNavDrawer();" aria-label="Abrir menu">☰</button>
 
-  <button type="button" class="brand" style="cursor:pointer; background:transparent; border:none; padding:0; color:inherit; font:inherit;" onclick="navigateToRoute('/')" aria-label="Ir para o início">
-    🏆 CSI TORNEIO <span class="brand-pill">REALTIME</span>
-  </button>
-
-  <nav class="nav-pills" id="mainNavPills" onclick="event.stopPropagation()">
+  <nav class="nav-pills" id="mainNavPills" style="flex:1 1 auto; min-width:0;" onclick="event.stopPropagation()">
     <div class="mobile-drawer-head">
       <div class="mobile-drawer-user">
         <span class="mobile-drawer-avatar" id="mobileDrawerAvatar">👤</span>
@@ -1772,6 +1768,7 @@
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/gerar-salas/criador-de-salas')">➕ CRIADOR DE SALAS</button>
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/contos')">📚 CONTOS E PALAVRAS</button>
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/modo-foco')">🎯 MODO FOCO &amp; TABULEIRO</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/publicacoes')">📝 PUBLICAÇÕES / BLOG</button>
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/escolas')">🏛️ ESCOLAS</button>
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/cargos-e-convites')">👥 MEMBROS E CARGOS</button>
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/servidores-e-testes')">🛠️ SERVIDORES E DIAGNÓSTICO</button>
@@ -1931,6 +1928,18 @@
           </div>
           <button type="button" class="btn-purple" onclick="navigateToRoute('/painel-de-controle')">🎮 Painel de Controle</button>
         </div>
+      </div>
+    </div>
+
+    <div class="card" id="homeBlogFeedSection" style="border:1.5px solid rgba(251,191,36,0.45); background:linear-gradient(180deg, rgba(16,32,70,0.94) 0%, rgba(7,16,38,0.98) 100%);">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+        <div>
+          <h2 style="margin:0; color:var(--gold);">📢 Publicações Oficiais</h2>
+          <p style="margin:2px 0 0 0; font-size:0.84rem; color:#cbd5e1;">Comunicados, novidades e atualizações publicadas pelo proprietário do site.</p>
+        </div>
+      </div>
+      <div id="homeBlogFeedList" style="display:flex; flex-direction:column; gap:14px;">
+        <div style="color:var(--text-muted); font-size:0.88rem;">Carregando publicações...</div>
       </div>
     </div>
 
@@ -2513,6 +2522,7 @@
       <button type="button" class="sub-tab-btn" id="subTabRoomCreator" onclick="navigateAdminSubRoute('/painel-de-controle/gerar-salas/criador-de-salas')">➕ Criador de Salas</button>
       <button type="button" class="sub-tab-btn" id="subTabStories" onclick="navigateAdminSubRoute('/painel-de-controle/contos')">📚 Contos</button>
       <button type="button" class="sub-tab-btn" id="subTabFocusVisual" onclick="navigateAdminSubRoute('/painel-de-controle/modo-foco')">🎯 Modo Foco &amp; Tabuleiro</button>
+      <button type="button" class="sub-tab-btn" id="subTabBlogPosts" onclick="navigateAdminSubRoute('/painel-de-controle/publicacoes')">📝 Publicações / Blog</button>
       <button type="button" class="sub-tab-btn" id="subTabRoomsAssign" onclick="navigateAdminSubRoute('/painel-de-controle/salas')">🏫 Salas Escolares</button>
       <button type="button" class="sub-tab-btn" id="subTabSchools" onclick="navigateAdminSubRoute('/painel-de-controle/escolas')">🏛️ Escolas</button>
       <button type="button" class="sub-tab-btn" id="subTabRoles" onclick="navigateAdminSubRoute('/painel-de-controle/cargos-e-convites')">👥 Membros e cargos</button>
@@ -3007,6 +3017,73 @@
             <div style="font-size:0.78rem; color:var(--accent); font-weight:800; margin-bottom:10px;" id="focusStudioPreviewLabel">PRÉVIA EM TEMPO REAL — CELULAR VERTICAL</div>
             <div id="focusVisualPreviewStage" style="border:2px solid rgba(56,189,248,0.45); border-radius:16px; background:#071633; padding:10px; box-sizing:border-box; overflow:hidden; transition:all 0.2s ease;"></div>
           </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="adminPageBlogPosts" class="admin-subpage hidden">
+      <div class="card card-teacher" style="margin-bottom:16px; border-color:rgba(251,191,36,0.55);">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:12px;">
+          <div>
+            <h2 style="margin:0; color:var(--gold);">📝 Publicações da Página Inicial (Blog do Proprietário)</h2>
+            <p style="margin:4px 0 0 0; font-size:0.84rem; color:#cbd5e1;">Escreva livremente com formatação completa e anexe fotos. Tudo aparece em destaque na página inicial.</p>
+          </div>
+          <div style="display:flex; align-items:center; gap:10px;">
+            <img id="blogOwnerAvatarPreview" src="" alt="Foto" class="hidden" style="width:42px; height:42px; border-radius:50%; object-fit:cover; border:2px solid var(--gold);">
+            <label class="btn-ghost btn-xs" style="cursor:pointer;">
+              📷 Foto de Perfil
+              <input type="file" id="blogOwnerAvatarFileInput" accept="image/*" class="hidden" onchange="handleOwnerAvatarUpload(this)">
+            </label>
+          </div>
+        </div>
+
+        <input type="hidden" id="blogPostEditIdInput" value="">
+        <div class="form-group">
+          <label for="blogPostTitleInput">Título da Publicação</label>
+          <input type="text" id="blogPostTitleInput" placeholder="Ex: Grande Atualização do Torneio!">
+        </div>
+
+        <div class="form-group">
+          <label>Conteúdo (100% livre — formate como quiser)</label>
+          <div style="display:flex; gap:6px; flex-wrap:wrap; padding:8px; background:rgba(5,14,34,0.9); border:1px solid rgba(56,189,248,0.3); border-bottom:none; border-radius:10px 10px 0 0;">
+            <button type="button" class="btn-ghost btn-xs" onclick="execBlogFormat('bold')" title="Negrito"><strong>B</strong></button>
+            <button type="button" class="btn-ghost btn-xs" onclick="execBlogFormat('italic')" title="Itálico"><em>I</em></button>
+            <button type="button" class="btn-ghost btn-xs" onclick="execBlogFormat('underline')" title="Sublinhado"><u>U</u></button>
+            <button type="button" class="btn-ghost btn-xs" onclick="execBlogFormat('formatBlock', 'h3')" title="Título">H2</button>
+            <button type="button" class="btn-ghost btn-xs" onclick="execBlogFormat('formatBlock', 'p')" title="Parágrafo">P</button>
+            <button type="button" class="btn-ghost btn-xs" onclick="execBlogFormat('insertUnorderedList')" title="Lista">• Lista</button>
+            <button type="button" class="btn-ghost btn-xs" onclick="execBlogFormat('justifyLeft')" title="Alinhar à esquerda">⬅️</button>
+            <button type="button" class="btn-ghost btn-xs" onclick="execBlogFormat('justifyCenter')" title="Centralizar">↔️</button>
+            <button type="button" class="btn-ghost btn-xs" onclick="execBlogFormat('justifyRight')" title="Alinhar à direita">➡️</button>
+            <button type="button" class="btn-ghost btn-xs" onclick="execBlogFormat('justifyFull')" title="Justificar">📰 Justificar</button>
+            <input type="color" value="#f8fafc" title="Cor do texto" onchange="execBlogFormat('foreColor', this.value)" style="width:28px; height:26px; padding:0; border:none; background:transparent; cursor:pointer;">
+            <button type="button" class="btn-ghost btn-xs" onclick="promptBlogInsertLink()" title="Inserir link">🔗 Link</button>
+            <label class="btn-primary btn-xs" style="cursor:pointer;">
+              🖼️ Anexar Foto
+              <input type="file" id="blogPostPhotoFileInput" accept="image/*" multiple class="hidden" onchange="handleBlogPhotoAttach(this)">
+            </label>
+            <button type="button" class="btn-ghost btn-xs" onclick="execBlogFormat('removeFormat')" title="Limpar formatação">🧹</button>
+          </div>
+          <div id="blogRichEditor" contenteditable="true" style="min-height:170px; padding:14px; background:#071633; color:#f8fafc; border:1px solid rgba(56,189,248,0.3); border-radius:0 0 10px 10px; line-height:1.65; outline:none; overflow-y:auto;"></div>
+        </div>
+
+        <div id="blogAttachedPhotosPreview" style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px;"></div>
+
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button type="button" class="btn-gold btn-sm" onclick="publishOrUpdateBlogPost()">🚀 Publicar na Página Inicial</button>
+          <button type="button" class="btn-ghost btn-sm" onclick="resetBlogPostEditor()">🧹 Limpar / Novo Post</button>
+        </div>
+      </div>
+
+      <div class="card card-ranking">
+        <h3 style="margin:0 0 10px 0;">📋 Publicações Realizadas</h3>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead><tr><th>TÍTULO</th><th>DATA</th><th>AÇÕES</th></tr></thead>
+            <tbody id="adminBlogPostsBody">
+              <tr><td colspan="3" style="text-align:center; color:var(--text-muted);">Carregando publicações...</td></tr>
+            </tbody>
+          </table>
         </div>
       </div>
     </div>
@@ -3921,6 +3998,6 @@
     }
   })();
 </script>
-<script src="/app.js?v=98"></script>
+<script src="/app.js?v=99"></script>
 </body>
 </html>
