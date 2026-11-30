@@ -2743,9 +2743,31 @@
         </div>
 
         <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:10px;">
+          <input type="hidden" id="storyEditorDbIdInput" value="">
+          <input type="hidden" id="storyEditorBuiltinKeyInput" value="">
           <div class="form-group">
-            <label for="storyEditorTitleInput">Título do Texto</label>
-            <input type="text" id="storyEditorTitleInput" placeholder="Ex: O Mistério da Biblioteca Antiga">
+            <label for="storyEditorTitleInput">Título do Texto / Capítulo</label>
+            <input type="text" id="storyEditorTitleInput" placeholder="Ex: O Nascimento sob as Estrelas">
+          </div>
+          <div class="form-group">
+            <label for="storyEditorSagaInput">Nome da História / Saga Contínua</label>
+            <input type="text" id="storyEditorSagaInput" value="A Jornada da Princesa Aurora" placeholder="Ex: A Jornada da Princesa Aurora">
+          </div>
+          <div class="form-group">
+            <label for="storyEditorChapterInput">Capítulo</label>
+            <input type="number" id="storyEditorChapterInput" min="1" max="99" value="1">
+          </div>
+          <div class="form-group">
+            <label for="storyEditorEpisodeInput">Nível / Episódio na História</label>
+            <input type="number" id="storyEditorEpisodeInput" min="1" max="999" value="1">
+          </div>
+          <div class="form-group">
+            <label for="storyEditorQuizModeSelect">Tipo de Questões</label>
+            <select id="storyEditorQuizModeSelect">
+              <option value="misto">🧩 Misto (Classes + Verbos no Indicativo)</option>
+              <option value="morfologia">📘 Somente Classes Gramaticais</option>
+              <option value="indicativo">⚡ Foco em Conjugação (Modo Indicativo)</option>
+            </select>
           </div>
           <div class="form-group">
             <label for="storyEditorGenreSelect">Gênero Textual</label>
@@ -2796,7 +2818,8 @@
         </div>
         <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:12px;">
           <button type="button" class="btn-primary btn-sm" onclick="autoExtractStoryWords()">🔍 Filtrar 16 Palavras Automaticamente</button>
-          <button type="button" class="btn-gold btn-sm" onclick="publishStoryToDatabase()">🚀 Publicar Texto no Jogo</button>
+          <button type="button" class="btn-gold btn-sm" id="btnPublishStorySave" onclick="publishStoryToDatabase()">🚀 Publicar / Salvar Texto no Jogo</button>
+          <button type="button" class="btn-ghost btn-xs" onclick="resetStoryEditorForm()">🧹 Limpar / Novo</button>
           <span id="storyFilterStatusBadge" style="font-size:0.82rem; color:#94a3b8;">Aguardando texto para filtrar.</span>
         </div>
 
@@ -3545,7 +3568,7 @@
     <h2 style="margin:6px 0 10px 0; font-size:1.35rem; font-weight:900;">Palavra: "<span id="quizWordLabel" style="color:var(--accent);"></span>"</h2>
     <div id="quizAttemptsBadge" class="attempts-pill" style="display:block; margin-bottom:10px; text-align:center;">⚠️ Tentativas: 0/2 • Você tem apenas 2 tentativas (2 erros levam à recomposição).</div>
     <div id="quizContextBox" style="background:rgba(5,14,34,0.92); padding:14px; border-radius:12px; font-size:0.94rem; line-height:1.55; margin-bottom:12px; border-left:4px solid var(--gold); color:#e2e8f0;"></div>
-    <div style="font-size:0.88rem; color:#cbd5e1; margin-bottom:10px;">Selecione a <strong>classe gramatical</strong> dessa palavra no contexto acima:</div>
+    <div id="quizQuestionPrompt" style="font-size:0.88rem; color:#cbd5e1; margin-bottom:10px;">Selecione a <strong>classe gramatical</strong> dessa palavra no contexto acima:</div>
     <div id="quizFeedbackBox" class="hidden" style="margin-bottom:10px; padding:10px; border-radius:8px; font-size:0.85rem; background:rgba(244,63,94,0.16); color:#fda4af;"></div>
     <div class="class-options" id="quizClassOptions"></div>
     <button type="button" class="btn-ghost btn-sm" style="margin-top:14px; width:100%; background:rgba(15,36,76,0.85); border:1px solid rgba(148,163,184,0.28);" onclick="closeGrammarQuizModal()">Cancelar</button>
@@ -3857,6 +3880,6 @@
     }
   })();
 </script>
-<script src="/app.js?v=91"></script>
+<script src="/app.js?v=92"></script>
 </body>
 </html>
