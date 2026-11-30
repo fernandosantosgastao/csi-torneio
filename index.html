@@ -62,7 +62,10 @@
     }
 
     body.pseudo-fullscreen-active .container {
-      padding-top: 12px !important;
+      padding-top: calc(14px + env(safe-area-inset-top, 0px)) !important;
+      padding-left: calc(10px + env(safe-area-inset-left, 0px)) !important;
+      padding-right: calc(10px + env(safe-area-inset-right, 0px)) !important;
+      padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)) !important;
       max-width: 100% !important;
     }
 
@@ -72,13 +75,16 @@
 
     body.pseudo-fullscreen-active #floatingExitPseudoFullscreenBtn {
       position: fixed;
-      top: 10px;
-      right: 10px;
+      top: calc(10px + env(safe-area-inset-top, 0px));
+      right: calc(10px + env(safe-area-inset-right, 0px));
       z-index: 9998;
     }
 
     body:not(.auth-standalone-active) .container {
-      padding-top: 74px !important;
+      padding-top: calc(74px + env(safe-area-inset-top, 0px)) !important;
+      padding-left: calc(12px + env(safe-area-inset-left, 0px));
+      padding-right: calc(12px + env(safe-area-inset-right, 0px));
+      padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px));
       margin-top: 0 !important;
     }
 
@@ -247,7 +253,7 @@
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 16px;
+      padding: calc(16px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) calc(16px + env(safe-area-inset-bottom, 0px)) calc(16px + env(safe-area-inset-left, 0px));
       z-index: 300;
       overflow-y: auto;
     }
@@ -256,7 +262,7 @@
     #orientationReviewModal, #recompositionChoiceModal { z-index: 320; }
     #twoMinMathModal { z-index: 330; }
     #eliminatedPlayerModal, #podiumClassificationModal { z-index: 340; }
-    #beautifulPopupModal, #forgotPasswordModal, #closedRoomsAlertModal, #onlineBreakdownModal, #editMemberModal, #grantCoinsModal, #editRoomRulesModal, #schoolRequestModal { z-index: 350; }
+    #beautifulPopupModal, #forgotPasswordModal, #closedRoomsAlertModal, #onlineBreakdownModal, #editMemberModal, #grantCoinsModal, #editRoomRulesModal, #viewStoryModal, #schoolRequestModal { z-index: 350; }
 
     .modal-card {
       background: linear-gradient(145deg, #0c214a, #061229);
@@ -664,7 +670,7 @@
       min-height: 58px;
       background: #030718;
       border-bottom: 1px solid rgba(148, 163, 184, 0.16);
-      padding: 8px 16px;
+      padding: calc(8px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) 8px calc(16px + env(safe-area-inset-left, 0px));
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -1112,7 +1118,7 @@
       background: #020817;
       z-index: 250;
       overflow-y: auto;
-      padding: 10px;
+      padding: calc(10px + env(safe-area-inset-top, 0px)) calc(10px + env(safe-area-inset-right, 0px)) calc(12px + env(safe-area-inset-bottom, 0px)) calc(10px + env(safe-area-inset-left, 0px));
       display: flex;
       flex-direction: column;
       gap: 10px;
@@ -1764,6 +1770,8 @@
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/salas/salas-online')">🌐 SALAS ONLINE (24H)</button>
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/salas/salas-offiline')">🤖 SALAS OFFLINE</button>
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/gerar-salas/criador-de-salas')">➕ CRIADOR DE SALAS</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/contos')">📚 CONTOS E PALAVRAS</button>
+        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/modo-foco')">🎯 MODO FOCO &amp; TABULEIRO</button>
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/escolas')">🏛️ ESCOLAS</button>
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/cargos-e-convites')">👥 MEMBROS E CARGOS</button>
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/servidores-e-testes')">🛠️ SERVIDORES E DIAGNÓSTICO</button>
@@ -2462,6 +2470,8 @@
       <button type="button" class="sub-tab-btn" id="subTabSalasOnline" onclick="navigateAdminSubRoute('/painel-de-controle/salas/salas-online')">🌐 Salas Online</button>
       <button type="button" class="sub-tab-btn" id="subTabSalasOffline" onclick="navigateAdminSubRoute('/painel-de-controle/salas/salas-offiline')">🤖 Salas Offline</button>
       <button type="button" class="sub-tab-btn" id="subTabRoomCreator" onclick="navigateAdminSubRoute('/painel-de-controle/gerar-salas/criador-de-salas')">➕ Criador de Salas</button>
+      <button type="button" class="sub-tab-btn" id="subTabStories" onclick="navigateAdminSubRoute('/painel-de-controle/contos')">📚 Contos</button>
+      <button type="button" class="sub-tab-btn" id="subTabFocusVisual" onclick="navigateAdminSubRoute('/painel-de-controle/modo-foco')">🎯 Modo Foco &amp; Tabuleiro</button>
       <button type="button" class="sub-tab-btn" id="subTabRoomsAssign" onclick="navigateAdminSubRoute('/painel-de-controle/salas')">🏫 Salas Escolares</button>
       <button type="button" class="sub-tab-btn" id="subTabSchools" onclick="navigateAdminSubRoute('/painel-de-controle/escolas')">🏛️ Escolas</button>
       <button type="button" class="sub-tab-btn" id="subTabRoles" onclick="navigateAdminSubRoute('/painel-de-controle/cargos-e-convites')">👥 Membros e cargos</button>
@@ -2663,12 +2673,20 @@
               </select>
             </div>
             <div class="form-group">
-              <label for="creatorRoomDifficultySelect">Nível de dificuldade</label>
+              <label for="creatorRoomDifficultySelect">Nível de dificuldade (1º EF I ao 3º EM)</label>
               <select id="creatorRoomDifficultySelect">
-                <option value="facil">🟢 Fácil</option>
-                <option value="normal" selected>🔵 Normal</option>
-                <option value="dificil">🟠 Difícil</option>
-                <option value="extremo">🔴 Extremo</option>
+                <option value="ef1_1">1º Ano EF I — Contas básicas até 10</option>
+                <option value="ef1_2">2º Ano EF I — Somas e subtrações até 30</option>
+                <option value="ef1_3">3º Ano EF I — Tabuada inicial e até 100</option>
+                <option value="ef1_4">4º Ano EF I — Multiplicação e divisão exata</option>
+                <option value="ef1_5" selected>5º Ano EF I — Operações e frações simples</option>
+                <option value="ef2_6">6º Ano EF II — Múltiplos, divisores e %</option>
+                <option value="ef2_7">7º Ano EF II — Inteiros e equações 1º grau</option>
+                <option value="ef2_8">8º Ano EF II — Expressões e equações</option>
+                <option value="ef2_9">9º Ano EF II — Potências, raízes e 2º grau</option>
+                <option value="em_1">1º Ano EM — Funções afins e quadráticas</option>
+                <option value="em_2">2º Ano EM — PA, PG e matrizes simples</option>
+                <option value="em_3">3º Ano EM — Combinatória e probabilidade</option>
               </select>
             </div>
           </div>
@@ -2711,6 +2729,193 @@
             <button type="button" class="btn-ghost" onclick="navigateAdminSubRoute('/painel-de-controle/salas/salas-online')">Cancelar</button>
           </div>
         </form>
+      </div>
+    </div>
+
+    <div id="adminPageStories" class="admin-subpage hidden">
+      <div class="card card-teacher" style="margin-bottom:16px;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <div>
+            <h2 style="margin:0;">📚 Estúdio de Textos, Gêneros Textuais e Níveis</h2>
+            <p style="margin:4px 0 0 0; font-size:0.84rem; color:#cbd5e1;">Publique contos, crônicas, fábulas, notícias, poemas e qualquer gênero textual, escolhendo em quais níveis escolares eles aparecem.</p>
+          </div>
+          <button type="button" class="btn-ghost btn-xs" onclick="loadPublishedStoriesFromDb()">🔄 Atualizar Lista</button>
+        </div>
+
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:10px;">
+          <div class="form-group">
+            <label for="storyEditorTitleInput">Título do Texto</label>
+            <input type="text" id="storyEditorTitleInput" placeholder="Ex: O Mistério da Biblioteca Antiga">
+          </div>
+          <div class="form-group">
+            <label for="storyEditorGenreSelect">Gênero Textual</label>
+            <select id="storyEditorGenreSelect" onchange="toggleCustomGenreInput()">
+              <option value="Conto">📖 Conto</option>
+              <option value="Crônica">📰 Crônica</option>
+              <option value="Fábula">🦊 Fábula</option>
+              <option value="Notícia / Reportagem">🗞️ Notícia / Reportagem</option>
+              <option value="Poema / Poesia">✍️ Poema / Poesia</option>
+              <option value="Artigo de Opinião">💬 Artigo de Opinião</option>
+              <option value="Carta / E-mail">✉️ Carta / E-mail</option>
+              <option value="Diário / Relato">📓 Diário / Relato</option>
+              <option value="Resenha">⭐ Resenha</option>
+              <option value="Texto Científico">🔬 Texto Científico / Informativo</option>
+              <option value="Lenda / Mito">🐉 Lenda / Mito</option>
+              <option value="Instrucional / Bula">📋 Instrucional / Bula</option>
+              <option value="__custom__">✨ Outro Gênero (digitar)...</option>
+            </select>
+          </div>
+          <div class="form-group hidden" id="storyEditorCustomGenreGroup">
+            <label for="storyEditorCustomGenreInput">Qual gênero textual?</label>
+            <input type="text" id="storyEditorCustomGenreInput" placeholder="Ex: Cordel, Biografia, Entrevista...">
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>Níveis onde este texto pode aparecer:</label>
+          <div style="display:flex; gap:10px; flex-wrap:wrap; padding:10px; border-radius:10px; background:rgba(5,14,34,0.65); border:1px solid rgba(56,189,248,0.22); font-size:0.8rem; font-weight:700;">
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer; color:var(--gold);"><input type="checkbox" id="storyLvlAll" value="all" checked onchange="onStoryLevelAllToggle()"> Todos os Níveis</label>
+            <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" class="story-lvl-chk" value="ef1_1"> 1º EF</label>
+            <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" class="story-lvl-chk" value="ef1_2"> 2º EF</label>
+            <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" class="story-lvl-chk" value="ef1_3"> 3º EF</label>
+            <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" class="story-lvl-chk" value="ef1_4"> 4º EF</label>
+            <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" class="story-lvl-chk" value="ef1_5"> 5º EF</label>
+            <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" class="story-lvl-chk" value="ef2_6"> 6º EF</label>
+            <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" class="story-lvl-chk" value="ef2_7"> 7º EF</label>
+            <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" class="story-lvl-chk" value="ef2_8"> 8º EF</label>
+            <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" class="story-lvl-chk" value="ef2_9"> 9º EF</label>
+            <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" class="story-lvl-chk" value="em_1"> 1º EM</label>
+            <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" class="story-lvl-chk" value="em_2"> 2º EM</label>
+            <label style="display:inline-flex; align-items:center; gap:4px; cursor:pointer;"><input type="checkbox" class="story-lvl-chk" value="em_3"> 3º EM</label>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="storyEditorBodyInput">Texto completo</label>
+          <textarea id="storyEditorBodyInput" rows="6" placeholder="Escreva o texto aqui. Use frases completas com pelo menos 16 palavras distintas (entre 3 e 12 letras) para o filtro automático montar o caça-palavras." style="width:100%; padding:10px; border-radius:10px; background:#071633; color:#f8fafc; border:1px solid rgba(148,163,184,0.3); font-family:inherit;"></textarea>
+        </div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center; margin-bottom:12px;">
+          <button type="button" class="btn-primary btn-sm" onclick="autoExtractStoryWords()">🔍 Filtrar 16 Palavras Automaticamente</button>
+          <button type="button" class="btn-gold btn-sm" onclick="publishStoryToDatabase()">🚀 Publicar Texto no Jogo</button>
+          <span id="storyFilterStatusBadge" style="font-size:0.82rem; color:#94a3b8;">Aguardando texto para filtrar.</span>
+        </div>
+
+        <div id="storyExtractedPreviewWrap" class="hidden" style="overflow-x:auto; margin-top:10px;">
+          <table>
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>PALAVRA</th>
+                <th>CLASSE GRAMATICAL</th>
+                <th>CONTEXTO DETECTADO</th>
+              </tr>
+            </thead>
+            <tbody id="storyExtractedWordsBody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card card-ranking">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+          <h3 style="margin:0;">📖 Todos os Textos (Enviados &amp; Padrão)</h3>
+          <span id="publishedStoriesCountBadge" style="font-size:0.8rem; color:var(--accent); font-weight:800;">0 textos ativos</span>
+        </div>
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>TÍTULO / GÊNERO</th>
+                <th>NÍVEIS</th>
+                <th>AUTOR / ORIGEM</th>
+                <th>AÇÕES</th>
+              </tr>
+            </thead>
+            <tbody id="publishedStoriesListBody">
+              <tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Carregando textos...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div id="adminPageFocusVisual" class="admin-subpage hidden">
+      <div class="card card-teacher" style="margin-bottom:16px;">
+        <h2 style="margin:0 0 6px 0;">🎯 Controle do Modo Foco</h2>
+        <p style="margin:0 0 12px 0; font-size:0.84rem; color:#cbd5e1;">Desative o botão de Modo Foco para todos os jogadores e defina a mensagem exibida quando alguém clicar nele.</p>
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap:12px; align-items:end;">
+          <div class="form-group" style="margin-bottom:0;">
+            <label style="display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-size:0.92rem;">
+              <input type="checkbox" id="focusDisableToggleChk">
+              <span>🚫 Desabilitar Modo Foco (botão fica cinza)</span>
+            </label>
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="focusDisabledMessageInput">Mensagem ao clicar no botão desativado</label>
+            <input type="text" id="focusDisabledMessageInput" placeholder="Ex: O Modo Foco está temporariamente desativado para ajustes.">
+          </div>
+          <button type="button" class="btn-gold btn-sm" onclick="saveFocusDisableToggleOnly()">💾 Salvar Status do Modo Foco</button>
+        </div>
+      </div>
+
+      <div id="focusStudioDesktopOnlyError" class="card hidden" style="border-color:var(--danger); background:rgba(244,63,94,0.12); text-align:center;">
+        <h3 style="margin:0 0 6px 0; color:#fda4af;">💻 Recurso exclusivo para Computador</h3>
+        <p style="margin:0; color:#e2e8f0; font-size:0.9rem;">O painel interativo de visualização do Modo Foco e Tabuleiro para diferentes telas e orientações só pode ser usado em um computador (tela larga).</p>
+      </div>
+
+      <div id="focusStudioEditorBox" class="card card-ranking">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <div>
+            <h2 style="margin:0;">🖥️ Estúdio Visual do Modo Foco &amp; Tabuleiro</h2>
+            <p style="margin:4px 0 0 0; font-size:0.84rem; color:#cbd5e1;">Ajuste por dispositivo e orientação com prévia em tempo real. Só altera a visualização do tabuleiro e das palavras.</p>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-ghost btn-xs" onclick="resetFocusVisualSettings()">↩️ Padrão</button>
+            <button type="button" class="btn-gold btn-sm" onclick="saveFocusVisualSettingsToPlatform()">🚀 Enviar e Atualizar no Site</button>
+          </div>
+        </div>
+
+        <div style="display:grid; grid-template-columns: 320px 1fr; gap:16px; align-items:start;">
+          <div style="background:rgba(5,14,34,0.75); border:1px solid rgba(56,189,248,0.25); border-radius:14px; padding:14px;">
+            <div class="form-group">
+              <label for="focusStudioDeviceSelect">Dispositivo e Posição</label>
+              <select id="focusStudioDeviceSelect" onchange="loadFocusStudioProfileInputs()">
+                <option value="mobile_portrait">📱 Celular Vertical (360×640)</option>
+                <option value="mobile_landscape">📱 Celular Horizontal (740×360)</option>
+                <option value="tablet">📲 Tablet (820×600)</option>
+                <option value="desktop">💻 Computador (1200×720)</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="focusStudioGridSizeRange">Tamanho da Grade no Modo Foco (<strong id="focusStudioGridSizeVal">86%</strong>)</label>
+              <input type="range" id="focusStudioGridSizeRange" min="48" max="98" value="86" oninput="onFocusStudioControlChange()">
+            </div>
+            <div class="form-group">
+              <label for="focusStudioCellFontRange">Tamanho da Letra na Grade (<strong id="focusStudioCellFontVal">16px</strong>)</label>
+              <input type="range" id="focusStudioCellFontRange" min="11" max="28" value="16" oninput="onFocusStudioControlChange()">
+            </div>
+            <div class="form-group">
+              <label for="focusStudioCellGapRange">Espaço entre Letras (<strong id="focusStudioCellGapVal">2px</strong>)</label>
+              <input type="range" id="focusStudioCellGapRange" min="1" max="6" value="2" oninput="onFocusStudioControlChange()">
+            </div>
+            <div class="form-group">
+              <label for="focusStudioChipFontRange">Tamanho das Palavras/Chips (<strong id="focusStudioChipFontVal">12px</strong>)</label>
+              <input type="range" id="focusStudioChipFontRange" min="10" max="18" value="12" oninput="onFocusStudioControlChange()">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="focusStudioWordsPosSelect">Posição das Palavras no Modo Foco</label>
+              <select id="focusStudioWordsPosSelect" onchange="onFocusStudioControlChange()">
+                <option value="top">⬆️ Acima do tabuleiro</option>
+                <option value="left">⬅️ Ao lado esquerdo</option>
+                <option value="bottom">⬇️ Abaixo do tabuleiro</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="background:rgba(2,8,23,0.92); border:1px solid rgba(148,163,184,0.22); border-radius:14px; padding:14px; display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:420px; overflow:auto;">
+            <div style="font-size:0.78rem; color:var(--accent); font-weight:800; margin-bottom:10px;" id="focusStudioPreviewLabel">PRÉVIA EM TEMPO REAL — CELULAR VERTICAL</div>
+            <div id="focusVisualPreviewStage" style="border:2px solid rgba(56,189,248,0.45); border-radius:16px; background:#071633; padding:10px; box-sizing:border-box; overflow:hidden; transition:all 0.2s ease;"></div>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -3334,6 +3539,19 @@
   </div>
 </div>
 
+<div id="viewStoryModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+  <div class="modal-card" style="border-color:var(--accent); max-width:640px; max-height:90dvh; overflow-y:auto;">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
+      <span id="viewStoryGenreBadge" style="background:rgba(56,189,248,0.2); color:#7dd3fc; border:1px solid rgba(56,189,248,0.45); font-size:0.75rem; font-weight:900; padding:4px 10px; border-radius:999px;">📖 GÊNERO</span>
+      <button type="button" class="btn-ghost btn-xs" onclick="closeViewStoryModal()">✖️ Fechar</button>
+    </div>
+    <h2 id="viewStoryTitle" style="margin:0 0 8px 0; color:var(--gold);">Título</h2>
+    <div id="viewStoryLevelsLine" style="font-size:0.8rem; color:#94a3b8; margin-bottom:10px;"></div>
+    <div id="viewStoryHtmlBox" class="story-box" style="margin-bottom:12px;"></div>
+    <button type="button" class="btn-primary btn-sm" style="width:100%;" onclick="closeViewStoryModal()">Fechar Visualização</button>
+  </div>
+</div>
+
 <div id="editRoomRulesModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
   <div class="modal-card" style="border-color:var(--accent); max-width:680px; max-height:92dvh; overflow-y:auto;">
     <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
@@ -3362,12 +3580,24 @@
           </select>
         </div>
         <div class="form-group">
-          <label for="editRoomDifficultySelect">Nível de dificuldade</label>
+          <label for="editRoomDifficultySelect">Nível de dificuldade (1º EF I ao 3º EM)</label>
           <select id="editRoomDifficultySelect">
-            <option value="facil">🟢 Fácil</option>
-            <option value="normal">🔵 Normal</option>
-            <option value="dificil">🟠 Difícil</option>
-            <option value="extremo">🔴 Extremo</option>
+            <option value="ef1_1">1º Ano EF I — Contas básicas até 10</option>
+            <option value="ef1_2">2º Ano EF I — Somas e subtrações até 30</option>
+            <option value="ef1_3">3º Ano EF I — Tabuada inicial e até 100</option>
+            <option value="ef1_4">4º Ano EF I — Multiplicação e divisão exata</option>
+            <option value="ef1_5">5º Ano EF I — Operações e frações simples</option>
+            <option value="ef2_6">6º Ano EF II — Múltiplos, divisores e %</option>
+            <option value="ef2_7">7º Ano EF II — Inteiros e equações 1º grau</option>
+            <option value="ef2_8">8º Ano EF II — Expressões e equações</option>
+            <option value="ef2_9">9º Ano EF II — Potências, raízes e 2º grau</option>
+            <option value="em_1">1º Ano EM — Funções afins e quadráticas</option>
+            <option value="em_2">2º Ano EM — PA, PG e matrizes simples</option>
+            <option value="em_3">3º Ano EM — Combinatória e probabilidade</option>
+            <option value="facil">🟢 Fácil (legado)</option>
+            <option value="normal">🔵 Normal (legado)</option>
+            <option value="dificil">🟠 Difícil (legado)</option>
+            <option value="extremo">🔴 Extremo (legado)</option>
           </select>
         </div>
         <div class="form-group">
@@ -3412,6 +3642,17 @@
           <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="editRuleEnableMathChk" checked> Desafios Matemáticos</label>
           <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="editRuleEnableRecompChk" checked> Recomposição Anti-Chute</label>
           <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="editRuleEnableOrientationChk" checked> Orientação e Revisão</label>
+        </div>
+        <div style="margin-top:12px; padding-top:10px; border-top:1px solid rgba(148,163,184,0.2);">
+          <div style="font-size:0.78rem; font-weight:800; color:#fde047; margin-bottom:8px;">🧮 TIPOS DE CONTAS MATEMÁTICAS PERMITIDAS NESTA SALA:</div>
+          <div style="display:flex; gap:12px; flex-wrap:wrap; font-size:0.82rem; font-weight:700;">
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" id="editMathOpAdd" checked> Adição (+)</label>
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" id="editMathOpSub" checked> Subtração (-)</label>
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" id="editMathOpMul" checked> Multiplicação (×)</label>
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" id="editMathOpDiv" checked> Divisão (÷)</label>
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" id="editMathOpFracPct"> Frações / %</label>
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" id="editMathOpAlgFunc"> Álgebra / Funções</label>
+          </div>
         </div>
       </div>
 
@@ -3588,6 +3829,6 @@
     }
   })();
 </script>
-<script src="/app.js?v=83"></script>
+<script src="/app.js?v=88"></script>
 </body>
 </html>
