@@ -3756,6 +3756,42 @@ function saveActiveMatchContext(extra = {}) {
 
 function clearSavedMatchContext() { try { localStorage.removeItem(ACTIVE_MATCH_STORAGE_KEY); } catch (e) {} clearPendingMathSession(); }
 
+const VERIFIED_BADGE_SVG = `<svg class="csi-verified-badge" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3750 3749.999967" width="16" height="16" preserveAspectRatio="xMidYMid meet" aria-label="Conta Verificada" title="Conta Verificada" style="display:inline-block; vertical-align:-3px; margin-left:5px; flex-shrink:0;"><path fill="#ff0073" d="M 2376.785156 0 L 2683.304688 473.929688 L 3247.054688 502.144531 L 3275.535156 1065.804688 L 3749.730469 1372.054688 L 3492.5 1874.554688 L 3750 2376.785156 L 3276.070312 2683.304688 L 3247.855469 3247.054688 L 2684.195312 3275.535156 L 2377.945312 3749.734375 L 1875.445312 3492.5 L 1373.214844 3750 L 1066.695312 3276.070312 L 502.945312 3247.855469 L 474.464844 2684.195312 L 0.269531 2377.945312 L 257.5 1875.445312 L 0 1373.214844 L 473.929688 1066.695312 L 502.144531 502.945312 L 1065.804688 474.464844 L 1372.054688 0.269531 L 1874.554688 257.5 Z M 2376.785156 0 " fill-opacity="1" fill-rule="nonzero"/><path fill="#ffffff" d="M 1642.5 2522.769531 L 1062.410156 1942.855469 L 1251.875 1753.480469 L 1645.355469 2146.964844 L 2499.644531 1318.929688 L 2686.070312 1511.25 Z M 1642.5 2522.769531 " fill-opacity="1" fill-rule="nonzero"/></svg>`;
+let verifiedAccountNamesSet = new Set();
+let verifiedAccountEmailsSet = new Set();
+
+async function loadVerifiedAccountsDirectory() {
+  try {
+    const rows = await callSupabaseRpc("get_verified_account_directory", {});
+    if (Array.isArray(rows)) {
+      verifiedAccountNamesSet = new Set(rows.map(r => String(r.full_name || "").trim().toLowerCase()).filter(Boolean));
+      verifiedAccountEmailsSet = new Set(rows.map(r => String(r.email || "").trim().toLowerCase()).filter(Boolean));
+    }
+  } catch (e) {}
+}
+
+function isVerifiedIdentity(nameOrObj, maybeEmail = "") {
+  if (nameOrObj && typeof nameOrObj === "object") {
+    if (nameOrObj.verified_account) return true;
+    const nm = String(nameOrObj.name || nameOrObj.full_name || nameOrObj.player_name || "").trim().toLowerCase();
+    const em = String(nameOrObj.email || "").trim().toLowerCase();
+    if (em && verifiedAccountEmailsSet.has(em)) return true;
+    if (nm && verifiedAccountNamesSet.has(nm)) return true;
+    if (currentProfile?.verified_account && nm && nm === String(currentProfile.full_name || "").trim().toLowerCase()) return true;
+    return false;
+  }
+  const nm = String(nameOrObj || "").trim().toLowerCase();
+  const em = String(maybeEmail || "").trim().toLowerCase();
+  if (em && verifiedAccountEmailsSet.has(em)) return true;
+  if (nm && verifiedAccountNamesSet.has(nm)) return true;
+  if (currentProfile?.verified_account && nm && nm === String(currentProfile.full_name || "").trim().toLowerCase()) return true;
+  return false;
+}
+
+function renderVerifiedBadgeHtml(nameOrObj, maybeEmail = "") {
+  return isVerifiedIdentity(nameOrObj, maybeEmail) ? VERIFIED_BADGE_SVG : "";
+}
+
 function getOfflineStoryProgressKey(pin = activeRoomPin) {
   const uid = authSession?.user?.id || "guest";
   return `csi_story_prog_${uid}_${String(pin || "SOLO01").trim().toUpperCase()}`;
@@ -3896,42 +3932,6 @@ async function startOfflineBotSoloMatch(customPin = "SOLO01", customCategory = "
   document.querySelectorAll(".route-view").forEach(sec => sec.classList.add("hidden"));
   document.getElementById("activeArenaSection")?.classList.remove("hidden");
   document.getElementById("btnLeaveActiveRoom")?.classList.remove("hidden");
-const VERIFIED_BADGE_SVG = `<svg class="csi-verified-badge" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 3750 3749.999967" width="16" height="16" preserveAspectRatio="xMidYMid meet" aria-label="Conta Verificada" title="Conta Verificada" style="display:inline-block; vertical-align:-3px; margin-left:5px; flex-shrink:0;"><path fill="#ff0073" d="M 2376.785156 0 L 2683.304688 473.929688 L 3247.054688 502.144531 L 3275.535156 1065.804688 L 3749.730469 1372.054688 L 3492.5 1874.554688 L 3750 2376.785156 L 3276.070312 2683.304688 L 3247.855469 3247.054688 L 2684.195312 3275.535156 L 2377.945312 3749.734375 L 1875.445312 3492.5 L 1373.214844 3750 L 1066.695312 3276.070312 L 502.945312 3247.855469 L 474.464844 2684.195312 L 0.269531 2377.945312 L 257.5 1875.445312 L 0 1373.214844 L 473.929688 1066.695312 L 502.144531 502.945312 L 1065.804688 474.464844 L 1372.054688 0.269531 L 1874.554688 257.5 Z M 2376.785156 0 " fill-opacity="1" fill-rule="nonzero"/><path fill="#ffffff" d="M 1642.5 2522.769531 L 1062.410156 1942.855469 L 1251.875 1753.480469 L 1645.355469 2146.964844 L 2499.644531 1318.929688 L 2686.070312 1511.25 Z M 1642.5 2522.769531 " fill-opacity="1" fill-rule="nonzero"/></svg>`;
-let verifiedAccountNamesSet = new Set();
-let verifiedAccountEmailsSet = new Set();
-
-async function loadVerifiedAccountsDirectory() {
-  try {
-    const rows = await callSupabaseRpc("get_verified_account_directory", {});
-    if (Array.isArray(rows)) {
-      verifiedAccountNamesSet = new Set(rows.map(r => String(r.full_name || "").trim().toLowerCase()).filter(Boolean));
-      verifiedAccountEmailsSet = new Set(rows.map(r => String(r.email || "").trim().toLowerCase()).filter(Boolean));
-    }
-  } catch (e) {}
-}
-
-function isVerifiedIdentity(nameOrObj, maybeEmail = "") {
-  if (nameOrObj && typeof nameOrObj === "object") {
-    if (nameOrObj.verified_account) return true;
-    const nm = String(nameOrObj.name || nameOrObj.full_name || nameOrObj.player_name || "").trim().toLowerCase();
-    const em = String(nameOrObj.email || "").trim().toLowerCase();
-    if (em && verifiedAccountEmailsSet.has(em)) return true;
-    if (nm && verifiedAccountNamesSet.has(nm)) return true;
-    if (currentProfile?.verified_account && nm && nm === String(currentProfile.full_name || "").trim().toLowerCase()) return true;
-    return false;
-  }
-  const nm = String(nameOrObj || "").trim().toLowerCase();
-  const em = String(maybeEmail || "").trim().toLowerCase();
-  if (em && verifiedAccountEmailsSet.has(em)) return true;
-  if (nm && verifiedAccountNamesSet.has(nm)) return true;
-  if (currentProfile?.verified_account && nm && nm === String(currentProfile.full_name || "").trim().toLowerCase()) return true;
-  return false;
-}
-
-function renderVerifiedBadgeHtml(nameOrObj, maybeEmail = "") {
-  return isVerifiedIdentity(nameOrObj, maybeEmail) ? VERIFIED_BADGE_SVG : "";
-}
-
   document.getElementById("arenaPlayerTitle").innerHTML = `${escapeHtml(hasBots ? `${nick} • Bot Lulu` : nick)}${renderVerifiedBadgeHtml(nick, currentProfile?.email || "")}`;
   document.getElementById("arenaRoomSub").textContent = authSession ? `(Conta conectada • Nível ${targetStage})` : "(Sem conta)";
 
