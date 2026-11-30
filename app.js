@@ -5027,7 +5027,7 @@ async function saveMemberProfileSettings() {
     currentProfile.full_name = res.full_name || fullName;
     currentProfile.public_user_id = res.public_user_id || publicUserId;
   }
-  updateAuthHeaderUi();
+  syncMenuRoleVisibility();
   renderMemberProfileRoute();
   toast("✅ Dados da conta atualizados!");
 }
