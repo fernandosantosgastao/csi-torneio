@@ -3,7 +3,7 @@
 // Salve este arquivo na raiz pública (mesma pasta de index.html e app.js).
 // =============================================================================
 
-const CACHE_VERSION = "csi-torneio-offline-v98";
+const CACHE_VERSION = "csi-torneio-offline-v100";
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -11,7 +11,7 @@ const CORE_ASSETS = [
   "/",
   "/index.html",
   "/conta.html",
-  "/app.js?v=98",
+  "/app.js?v=100",
   "/app.js",
   "/style.css",
   "/manifest.json"
@@ -88,7 +88,7 @@ const OFFLINE_FALLBACK_HTML = `<!DOCTYPE html>
     <h1>🤖 CSI Torneio — Modo Offline</h1>
     <p>Você está sem conexão com a internet no momento. O cache completo ainda está sendo sincronizado ou foi limpo pelo navegador.</p>
     <div class="btn-row">
-      <button type="button" class="btn-offline" onclick="window.location.href='/salas/offline'">🤖 Abrir Salas Offline (Bots)</button>
+      <button type="button" class="btn-offline" onclick="window.location.href='/salas/salas-offiline'">🎯 Abrir Salas Offline</button>
       <button type="button" class="btn-retry" onclick="window.location.reload()">🔄 Tentar novamente</button>
     </div>
   </div>
