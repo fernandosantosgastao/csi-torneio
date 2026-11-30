@@ -2168,7 +2168,20 @@
       </div>
 
       <div id="memberDashboardContent">
-        <div class="kpi-strip">
+        <div class="card" style="margin-bottom:16px; border:1.5px solid rgba(251,191,36,0.42); background:linear-gradient(145deg, rgba(16,32,70,0.92), rgba(7,16,38,0.96));">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+          <div>
+            <h3 style="margin:0; color:var(--gold); font-size:1.02rem;">🛠️ Manutenção &amp; Controle Global de Salas</h3>
+            <p style="margin:4px 0 0 0; font-size:0.82rem; color:#cbd5e1;">Feche novas entradas preservando aulas em andamento ou encerre todas as salas com recompensa em moedas.</p>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-gold btn-sm" onclick="adminCloseAllNonTeacherActiveRooms()" title="Fecha todas as salas (exceto aulas em andamento com professor ativo)">🔒 Fechar Salas</button>
+            <button type="button" class="btn-danger btn-sm" onclick="openEmergencyEndAllRoomsModal()" title="Expulsa todos os jogadores de todas as salas para manutenção e permite recompensar com moedas">🚨 Encerrar Salas (Manutenção)</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="kpi-strip">
           <div class="kpi-box"><div style="font-size:0.74rem; color:var(--text-muted); font-weight:800;">PONTOS OFFLINE</div><div class="kpi-num" id="memberKpiPoints" style="color:var(--gold);">0</div></div>
           <div class="kpi-box"><div style="font-size:0.74rem; color:var(--text-muted); font-weight:800;">NÍVEL OFFLINE</div><div class="kpi-num" id="memberKpiLevel">1</div></div>
           <div class="kpi-box"><div style="font-size:0.74rem; color:var(--text-muted); font-weight:800;">MOEDAS (LOJA EM BREVE)</div><div class="kpi-num" id="memberKpiCoins" style="color:#facc15;">🪙 0</div></div>
@@ -2617,6 +2630,19 @@
     </div>
 
     <div id="adminPageOverview" class="admin-subpage">
+      <div class="card" style="margin-bottom:16px; border:1.5px solid rgba(251,191,36,0.42); background:linear-gradient(145deg, rgba(16,32,70,0.92), rgba(7,16,38,0.96));">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+          <div>
+            <h3 style="margin:0; color:var(--gold); font-size:1.02rem;">🛠️ Manutenção &amp; Controle Global de Salas</h3>
+            <p style="margin:4px 0 0 0; font-size:0.82rem; color:#cbd5e1;">Feche novas entradas preservando aulas em andamento ou encerre todas as salas com recompensa em moedas.</p>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-gold btn-sm" onclick="adminCloseAllNonTeacherActiveRooms()" title="Fecha todas as salas (exceto aulas em andamento com professor ativo)">🔒 Fechar Salas</button>
+            <button type="button" class="btn-danger btn-sm" onclick="openEmergencyEndAllRoomsModal()" title="Expulsa todos os jogadores de todas as salas para manutenção e permite recompensar com moedas">🚨 Encerrar Salas (Manutenção)</button>
+          </div>
+        </div>
+      </div>
+
       <div class="kpi-strip">
         <div class="kpi-box">
           <div style="font-size:0.76rem; color:var(--text-muted); font-weight:800;">ONLINE AGORA</div>
@@ -2722,6 +2748,8 @@
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
             <button type="button" class="btn-gold btn-xs" onclick="openRoomCreatorPreset('online')">➕ GERAR SALA ONLINE</button>
+            <button type="button" class="btn-gold btn-xs" onclick="adminCloseAllNonTeacherActiveRooms()">🔒 Fechar Salas</button>
+            <button type="button" class="btn-danger btn-xs" onclick="openEmergencyEndAllRoomsModal()">🚨 Encerrar Salas</button>
             <button type="button" class="btn-ghost btn-xs" onclick="refreshControlPanel()">🔄 Atualizar</button>
           </div>
         </div>
@@ -4126,8 +4154,42 @@
   </div>
 </div>
 
+<div class="modal-backdrop hidden" id="emergencyEndAllRoomsModal" onclick="if(event.target===this) closeEmergencyEndAllRoomsModal();">
+  <div class="modal-card" style="max-width:480px;">
+    <h3 style="margin:0 0 6px 0; color:#fda4af;">🚨 Encerrar Todas as Salas (Manutenção)</h3>
+    <p id="emergencyEndRoomsSummary" style="font-size:0.86rem; color:#cbd5e1; margin:0 0 12px 0;">Esta ação removerá absolutamente todos os jogadores de todas as salas ativas e bloqueará novas entradas.</p>
+
+    <div style="padding:12px; border-radius:12px; background:rgba(15,23,42,0.75); border:1px solid rgba(251,191,36,0.35); margin-bottom:12px;">
+      <label style="display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-weight:800; color:#fde047; font-size:0.9rem;">
+        <input type="checkbox" id="emergencyRewardCoinsChk" checked onchange="document.getElementById('emergencyRewardCoinsFields')?.classList.toggle('hidden', !this.checked)">
+        🪙 Recompensar jogadores expulsos com moedas
+      </label>
+      <div id="emergencyRewardCoinsFields" style="margin-top:10px;">
+        <label for="emergencyRewardCoinsInput" style="font-size:0.8rem; color:#cbd5e1;">Moedas para cada jogador expulso (com conta)</label>
+        <input type="number" id="emergencyRewardCoinsInput" min="0" max="10000" value="50" style="width:100%; margin-top:4px; font-weight:900;">
+        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
+          <button type="button" class="btn-outline btn-xs" onclick="document.getElementById('emergencyRewardCoinsInput').value='25'">+25</button>
+          <button type="button" class="btn-outline btn-xs" onclick="document.getElementById('emergencyRewardCoinsInput').value='50'">+50</button>
+          <button type="button" class="btn-outline btn-xs" onclick="document.getElementById('emergencyRewardCoinsInput').value='100'">+100</button>
+          <button type="button" class="btn-outline btn-xs" onclick="document.getElementById('emergencyRewardCoinsInput').value='200'">+200</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label for="emergencyEndReasonInput">Motivo (opcional)</label>
+      <input type="text" id="emergencyEndReasonInput" value="Manutenção emergencial do servidor" placeholder="Ex: Manutenção programada">
+    </div>
+
+    <div style="display:flex; justify-content:flex-end; gap:10px; flex-wrap:wrap; margin-top:12px;">
+      <button type="button" class="btn-ghost btn-sm" onclick="closeEmergencyEndAllRoomsModal()">Cancelar</button>
+      <button type="button" class="btn-danger btn-sm" id="btnConfirmEmergencyEndAll" onclick="executeEmergencyEndAllRooms()">🚨 Confirmar Encerramento Geral</button>
+    </div>
+  </div>
+</div>
+
 <script src="/qrcode.min.js"></script>
 <script src="/jsQR.min.js"></script>
-<script src="/app.js?v=128"></script>
+<script src="/app.js?v=129"></script>
 </body>
 </html>

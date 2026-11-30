@@ -10510,6 +10510,192 @@ async function submitGrantCoinsModal() {
   toast(`🪙 Saldo atualizado para ${res.coins} moedas!`);
 }
 
+async function fetchAllActiveRoomsForMaintenance() {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/salas?select=pin,owner_id,room_category,closed,deleted_at,admin_locked,admin_deleted,state&limit=300`, {
+    cache: "no-store",
+    headers: getHeaders(false)
+  });
+  if (!res.ok) return [];
+  const rows = await res.json().catch(() => []);
+  return Array.isArray(rows)
+    ? rows.filter(r => r && !r.deleted_at && !r.admin_deleted && !r.state?.adminDeleted)
+    : [];
+}
+
+async function adminCloseAllNonTeacherActiveRooms() {
+  if (!isAdminOrModeratorUser()) return toast("Apenas administradores e moderadores podem fechar todas as salas.");
+  toast("⏳ Fechando salas sem aula em andamento...");
+  const rooms = await fetchAllActiveRoomsForMaintenance();
+  if (!rooms.length) return toast("Nenhuma sala ativa encontrada.");
+
+  const nowMs = Date.now();
+  let closedCount = 0;
+  let keptTeacherCount = 0;
+
+  for (const r of rooms) {
+    const s = r.state || {};
+    const isTeacherRoom = !!(s.isTeacherRoom || s.createdByRole === "teacher");
+    const hasMatchInProgress = !!(s.started && !s.ended && !r.closed && !s.closed);
+    const teacherActiveRecently = (nowMs - Number(s.teacherLastActiveMs || 0)) <= 15 * 60 * 1000;
+    if (isTeacherRoom && hasMatchInProgress && teacherActiveRecently) {
+      keptTeacherCount++;
+      continue;
+    }
+
+    const nextState = { ...s, closed: true, entriesLocked: true };
+    const rpcRes = await callSupabaseRpc("set_room_access_state", {
+      p_pin: r.pin,
+      p_action: "close",
+      p_extra: { entriesLocked: true }
+    });
+    if (!rpcRes || rpcRes.ok === false) {
+      await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(r.pin)}`, {
+        method: "PATCH",
+        headers: { ...getHeaders(true), "Prefer": "return=minimal" },
+        body: JSON.stringify({ closed: true, state: nextState, updated_at: new Date().toISOString() })
+      }).catch(() => {});
+    }
+    closedCount++;
+  }
+
+  recordAdminAuditAction(
+    `Fechou ${closedCount} sala(s) para novas entradas`,
+    `${keptTeacherCount} sala(s) de professor em partida mantida(s) aberta(s)`,
+    "",
+    "CLOSE_ALL_ROOMS"
+  );
+  await refreshControlPanel();
+  toast(`🔒 ${closedCount} sala(s) fechada(s)! ${keptTeacherCount} sala(s) com professor em partida foram mantidas abertas.`);
+}
+
+async function openEmergencyEndAllRoomsModal() {
+  if (!isAdminOrModeratorUser()) return toast("Apenas administradores e moderadores podem encerrar todas as salas.");
+  const modal = document.getElementById("emergencyEndAllRoomsModal");
+  const summaryEl = document.getElementById("emergencyEndRoomsSummary");
+  if (!modal) return;
+
+  const rooms = await fetchAllActiveRoomsForMaintenance();
+  let totalPlayers = 0;
+  rooms.forEach(r => {
+    const players = Object.values(r.state?.players || {}).filter(p => p && !p.removedFromRoom && p.key !== "p_bot_lulu");
+    totalPlayers += players.length;
+  });
+
+  if (summaryEl) {
+    summaryEl.innerHTML = `Serão encerradas <strong>${rooms.length} sala(s)</strong> e removidos <strong>${totalPlayers} jogador(es)</strong> ativo(s) imediatamente para manutenção.`;
+  }
+  modal.classList.remove("hidden");
+}
+
+function closeEmergencyEndAllRoomsModal() {
+  document.getElementById("emergencyEndAllRoomsModal")?.classList.add("hidden");
+}
+
+async function executeEmergencyEndAllRooms() {
+  if (!isAdminOrModeratorUser()) return toast("Acesso negado.");
+  const btn = document.getElementById("btnConfirmEmergencyEndAll");
+  if (btn) { btn.disabled = true; btn.textContent = "⏳ Encerrando..."; }
+
+  try {
+    const rewardEnabled = !!document.getElementById("emergencyRewardCoinsChk")?.checked;
+    const rewardCoins = rewardEnabled
+      ? Math.max(0, parseInt(document.getElementById("emergencyRewardCoinsInput")?.value || "0", 10) || 0)
+      : 0;
+    const reason = String(document.getElementById("emergencyEndReasonInput")?.value || "").trim() || "Manutenção emergencial do servidor";
+
+    const rooms = await fetchAllActiveRoomsForMaintenance();
+    const expelledPlayers = [];
+
+    for (const r of rooms) {
+      const s = r.state || {};
+      Object.values(s.players || {}).forEach(p => {
+        if (p && !p.removedFromRoom && p.key !== "p_bot_lulu") {
+          expelledPlayers.push(p);
+        }
+      });
+
+      const nextState = {
+        ...s,
+        started: false,
+        ended: true,
+        closed: true,
+        entriesLocked: true,
+        players: {},
+        claimedWords: {}
+      };
+      await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(r.pin)}`, {
+        method: "PATCH",
+        headers: { ...getHeaders(true), "Prefer": "return=minimal" },
+        body: JSON.stringify({ closed: true, state: nextState, updated_at: new Date().toISOString() })
+      }).catch(() => {});
+
+      await fetch(`${SUPABASE_URL}/rest/v1/sala_eventos`, {
+        method: "POST",
+        headers: { ...getHeaders(true), "Prefer": "return=minimal" },
+        body: JSON.stringify({
+          room_pin: r.pin,
+          stage: Number(s.stage || 1),
+          event_type: "ADMIN_END_MATCH",
+          player_key: "admin_system",
+          player_name: getActionActorLabel()
+        })
+      }).catch(() => {});
+    }
+
+    let rewardedAccounts = 0;
+    if (rewardCoins > 0 && expelledPlayers.length) {
+      if (!Array.isArray(cachedUsersForAdmin) || !cachedUsersForAdmin.length) {
+        const uRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=id,full_name,display_name,username,email,coins&limit=500`, {
+          cache: "no-store",
+          headers: getHeaders(false)
+        }).catch(() => null);
+        if (uRes && uRes.ok) {
+          cachedUsersForAdmin = await uRes.json().catch(() => []);
+        }
+      }
+
+      const norm = v => String(v || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+      const targetUserIds = new Set();
+      expelledPlayers.forEach(p => {
+        const directId = String(p.user_id || p.userId || "").trim();
+        if (directId) {
+          targetUserIds.add(directId);
+          return;
+        }
+        const pName = norm(p.name);
+        if (!pName) return;
+        const match = (cachedUsersForAdmin || []).find(u =>
+          norm(u.full_name) === pName ||
+          norm(u.display_name) === pName ||
+          norm(u.username) === pName
+        );
+        if (match?.id) targetUserIds.add(String(match.id));
+      });
+
+      for (const uid of targetUserIds) {
+        const gRes = await callSupabaseRpc("admin_grant_member_coins", {
+          p_target_user_id: uid,
+          p_coins_delta: rewardCoins,
+          p_reason: `Compensação (${reason})`
+        });
+        if (gRes?.ok) rewardedAccounts++;
+      }
+    }
+
+    recordAdminAuditAction(
+      `Encerrou ${rooms.length} sala(s) para manutenção`,
+      `${expelledPlayers.length} jogador(es) removido(s); ${rewardedAccounts} conta(s) recompensada(s) com ${rewardCoins} moedas`,
+      "",
+      "EMERGENCY_END_ALL_ROOMS"
+    );
+    closeEmergencyEndAllRoomsModal();
+    await refreshControlPanel();
+    toast(`🚨 ${rooms.length} sala(s) encerrada(s), ${expelledPlayers.length} jogador(es) removido(s)${rewardCoins > 0 ? ` e ${rewardedAccounts} conta(s) recompensada(s) com ${rewardCoins} moedas!` : "."}`);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "🚨 Confirmar Encerramento Geral"; }
+  }
+}
+
 function openEditMemberModal(userId) {
   if (!canAccessControlPanel()) return toast("Acesso negado.");
   const member = (cachedUsersForAdmin || []).find(u => String(u.id) === String(userId));
