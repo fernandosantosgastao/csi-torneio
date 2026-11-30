@@ -220,6 +220,7 @@ let teacherHeartbeatInterval = null;
 let teacherPortalHeartbeatInterval = null;
 let guestInactivityTimer = null;
 let lastProcessedEventId = 0;
+let lastHandledBroadcastCmdId = 0;
 const seenEventIds = new Set();
 let eventStreamChannel = null;
 let roomStateChannel = null;
@@ -421,9 +422,11 @@ function teardownActiveRoomSession(options = {}) {
   if (!keepOffline) isOfflineBotMode = false;
   mathSessionState.active = false;
   mathSessionState.task = null;
+  pendingMathAfterQuiz = null;
   activeQuizItem = null;
   autoStageAdvanceInFlight = false;
   lastProcessedEventId = 0;
+  lastHandledBroadcastCmdId = 0;
   seenEventIds.clear();
   lastTriggeredRoomMathCycle = 0;
   activeRoomPin = "";
@@ -3544,6 +3547,7 @@ function openMatchFocusMode() {
 function closeMatchFocusMode() { document.getElementById("matchFocusModeOverlay")?.classList.add("hidden"); }
 
 let mathSessionState = { active: false, mode: null, remainingCount: 0, totalCount: 0, attemptsLeft: MAX_MATH_ATTEMPTS_PER_QUESTION, task: null, subtitle: "", lastStageObserved: null };
+let pendingMathAfterQuiz = null;
 let activeQuizItem = null;
 let quizWrongSet = new Set();
 let quizTries = 0;
@@ -3933,6 +3937,7 @@ async function triggerPermanentEliminationFromRecomposition(reasonMsg = "Você e
 
 function openRecompositionChoiceModal(reason = recompState.reason || "all", targetItem = recompState.targetWordItem || activeQuizItem, wrongClassesArr = recompState.wrongClasses || Array.from(quizWrongSet)) {
   if (isCurrentPlayerPermanentlyEliminated()) return;
+  pendingMathAfterQuiz = null;
   const normalizedReason = reason === "math" ? "math" : (reason === "grammar" ? "grammar" : "all");
   const me = getCurrentPlayerRecord();
   if (me) me.eliminated = true;
@@ -4529,6 +4534,7 @@ async function activatePlayerArena(pin, nick, cls, roomRow, skipJoinEvent = fals
   activePlayerNick = nick;
   activePlayerClass = cls || "Geral";
   lastProcessedEventId = 0;
+  lastHandledBroadcastCmdId = Number(roomRow?.state?.lastBroadcastCmd?.id || 0);
   seenEventIds.clear();
   autoStageAdvanceInFlight = false;
   lastTriggeredRoomMathCycle = getSharedRoomMathCycleInfo().cycleIndex;
@@ -4981,33 +4987,16 @@ function applyEventToLocalRoom(ev, opts = {}) {
   } else if (ev.event_type === "ADMIN_SEND_HINT" && isStudentInActiveArena()) {
     const tKey = ev.target_player_key || pk;
     if (!tKey || (myKey && tKey === myKey)) showStudentHintBanner(String(ev.word || "Atenção à frase.").trim());
-  } else if (ev.event_type === "ADMIN_TRIGGER_RECOMP" && isStudentInActiveArena()) {
+  } else if ((ev.event_type === "ADMIN_TRIGGER_RECOMP" || ev.event_type === "ADMIN_TRIGGER_MATH" || ev.event_type === "ADMIN_TRIGGER_ORIENTATION") && isStudentInActiveArena() && !isReplay) {
     const tKey = ev.target_player_key || "";
     if (!tKey || (myKey && tKey === myKey)) {
-      const me = getCurrentPlayerRecord();
-      if (me && !me.eliminatedPermanent && !me.removedFromRoom) {
-        const w = String(ev.word || "").toUpperCase();
-        const reason = w === "MATH" ? "math" : (w === "GRAMMAR" ? "grammar" : "all");
-        me.eliminated = true;
-        openRecompositionChoiceModal(reason, null, []);
-      }
-    }
-  } else if (ev.event_type === "ADMIN_TRIGGER_MATH" && isStudentInActiveArena()) {
-    const tKey = ev.target_player_key || "";
-    if (!tKey || (myKey && tKey === myKey)) {
-      const me = getCurrentPlayerRecord();
-      if (me && !me.eliminatedPermanent && !me.removedFromRoom && !mathSessionState.active) {
-        startMathQueue("timer", 1, "Desafio Matemático enviado pelo professor!");
-      }
-    }
-  } else if (ev.event_type === "ADMIN_TRIGGER_ORIENTATION" && isStudentInActiveArena()) {
-    const tKey = ev.target_player_key || "";
-    if (!tKey || (myKey && tKey === myKey)) {
-      const me = getCurrentPlayerRecord();
-      if (me && !me.eliminatedPermanent && !me.removedFromRoom) {
-        const story = STORIES[(activeRoomState?.storyIdx || 0) % STORIES.length];
-        const sampleWord = (story?.words || [])[0] || { word: "CABANA", cls: "Substantivo" };
-        openOrientationReviewModal(sampleWord, ["Substantivo", "Adjetivo", "Verbo"]);
+      const cmdType = ev.event_type === "ADMIN_TRIGGER_MATH"
+        ? "math"
+        : (ev.event_type === "ADMIN_TRIGGER_ORIENTATION" ? "orientation" : "recomp");
+      const nowId = Date.now();
+      if (nowId - lastHandledBroadcastCmdId > 3000) {
+        lastHandledBroadcastCmdId = nowId;
+        executeBroadcastModalCommand(cmdType);
       }
     }
   }
@@ -5229,12 +5218,44 @@ function reconcileRoomStateFromServer(snapRow) {
     }
   }
 
+  if (isStudentInActiveArena() && s.lastBroadcastCmd && s.lastBroadcastCmd.id) {
+    const cmdId = Number(s.lastBroadcastCmd.id || 0);
+    const cmdTs = Number(s.lastBroadcastCmd.ts || cmdId || 0);
+    const isFreshCmd = (Date.now() - cmdTs) <= 45000;
+    if (cmdId > lastHandledBroadcastCmdId && isFreshCmd) {
+      lastHandledBroadcastCmdId = cmdId;
+      executeBroadcastModalCommand(String(s.lastBroadcastCmd.type || "recomp"));
+    }
+  }
+
   if (prevStoryIdx !== activeRoomState.storyIdx || prevStage !== activeRoomState.stage) {
     autoStageAdvanceInFlight = false;
     renderArenaBoard(true);
     syncFocusModeUi(true);
   }
   return true;
+}
+
+function executeBroadcastModalCommand(cmdType) {
+  if (!isStudentInActiveArena()) return;
+  const me = getCurrentPlayerRecord();
+  if (me && (me.eliminatedPermanent || me.removedFromRoom)) return;
+  const kind = String(cmdType || "recomp").toLowerCase();
+
+  if (kind === "math") {
+    startMathQueue("timer", 1, "Desafio Matemático enviado pelo professor!");
+    return;
+  }
+
+  if (kind === "orientation" || kind === "grammar") {
+    const story = STORIES[(activeRoomState?.storyIdx || 0) % STORIES.length];
+    const sampleWord = (story?.words || [])[0] || { word: "CABANA", cls: "Substantivo" };
+    openOrientationReviewModal(sampleWord, ["Substantivo", "Adjetivo", "Verbo"]);
+    return;
+  }
+
+  if (me) me.eliminated = true;
+  openRecompositionChoiceModal("all", null, []);
 }
 
 async function pollRoomEventsIncremental(cleanPin) {
@@ -5589,9 +5610,33 @@ function generateMathProblem() {
   };
 }
 
+function isGrammarQuizOpen() {
+  const modal = document.getElementById("grammarQuizModal");
+  return !!(activeQuizItem && modal && !modal.classList.contains("hidden"));
+}
+
+function flushPendingMathAfterQuiz() {
+  if (!pendingMathAfterQuiz) return;
+  const me = getCurrentPlayerRecord();
+  if (!me || me.eliminatedPermanent || me.removedFromRoom || me.eliminated || recompState.active || orientationState.active) {
+    pendingMathAfterQuiz = null;
+    return;
+  }
+  const queued = pendingMathAfterQuiz;
+  pendingMathAfterQuiz = null;
+  startMathQueue(queued.mode, queued.count, queued.subtitle);
+}
+
 function startMathQueue(mode, count, customSubtitle = "") {
   const me = getCurrentPlayerRecord();
   if (!me || me.eliminatedPermanent || me.removedFromRoom) return;
+  if (mode !== "recomposition" && (me.eliminated || recompState.active || orientationState.active)) return;
+  if (mode !== "recomposition" && isGrammarQuizOpen()) {
+    if (!pendingMathAfterQuiz || mode === "all_words_16") {
+      pendingMathAfterQuiz = { mode, count, subtitle: customSubtitle };
+    }
+    return;
+  }
   mathSessionState = {
     active: true,
     mode,
@@ -5623,11 +5668,10 @@ function renderMathSessionModal() {
     const errorsSoFar = mathSessionState.mode === "recomposition"
       ? Number(recompState.mathErrors || 0)
       : Math.max(0, MAX_MATH_ATTEMPTS_PER_QUESTION - Number(mathSessionState.attemptsLeft ?? MAX_MATH_ATTEMPTS_PER_QUESTION));
-    const currentAttempt = Math.min(MAX_MATH_ATTEMPTS_PER_QUESTION, errorsSoFar + 1);
     const suffix = mathSessionState.mode === "recomposition"
-      ? "Você tem apenas 3 tentativas (3 erros eliminam da partida)."
-      : "Você tem apenas 3 tentativas (3 erros levam à recomposição).";
-    mathAttemptsEl.textContent = `⚠️ Tentativa ${currentAttempt}/${MAX_MATH_ATTEMPTS_PER_QUESTION} • ${suffix}`;
+      ? "Se errar, a questão será trocada! (3 erros eliminam da partida)."
+      : "Se errar, a questão será trocada! (3 erros levam à recomposição).";
+    mathAttemptsEl.textContent = `⚠️ Tentativas: ${errorsSoFar}/${MAX_MATH_ATTEMPTS_PER_QUESTION} • ${suffix}`;
   }
   const optsBox = document.getElementById("twoMinMathOptions"); optsBox.innerHTML = "";
   mathSessionState.task.options.forEach(opt => {
@@ -5810,14 +5854,18 @@ function openGrammarQuiz(item) {
   document.getElementById("quizContextBox").textContent = item.sentence;
   const quizAttemptsEl = document.getElementById("quizAttemptsBadge");
   if (quizAttemptsEl) {
-    quizAttemptsEl.textContent = "⚠️ Tentativa 1/2 • Você tem apenas 2 tentativas (2 erros levam à recomposição).";
+    quizAttemptsEl.textContent = "⚠️ Tentativas: 0/2 • Você tem apenas 2 tentativas (2 erros levam à recomposição).";
   }
   document.getElementById("quizFeedbackBox")?.classList.add("hidden");
   renderGrammarChoiceButtons(); document.getElementById("grammarQuizModal")?.classList.remove("hidden");
   syncEliminationPenaltyUi();
 }
 
-function closeGrammarQuizModal() { document.getElementById("grammarQuizModal")?.classList.add("hidden"); }
+function closeGrammarQuizModal() {
+  document.getElementById("grammarQuizModal")?.classList.add("hidden");
+  activeQuizItem = null;
+  flushPendingMathAfterQuiz();
+}
 
 function renderGrammarChoiceButtons() {
   const box = document.getElementById("quizClassOptions"); if (!box) return; box.innerHTML = "";
@@ -5855,20 +5903,21 @@ async function checkGrammarChoice(cls) {
     if (activeRoomState?.claimedWords?.[word]?.by === activePlayerNick || isOfflineBotMode) {
       toast(`✅ Correto! +${pts} pts (${itemToClaim.cls})`);
     }
+    flushPendingMathAfterQuiz();
   } else {
     quizTries++; quizWrongSet.add(cls); renderGrammarChoiceButtons();
     const quizAttemptsEl = document.getElementById("quizAttemptsBadge");
     if (quizAttemptsEl) {
-      const nextTry = Math.min(2, quizTries + 1);
-      quizAttemptsEl.textContent = `⚠️ Tentativa ${nextTry}/2 • Você tem apenas 2 tentativas (2 erros levam à recomposição).`;
+      quizAttemptsEl.textContent = `⚠️ Tentativas: ${quizTries}/2 • Você tem apenas 2 tentativas (2 erros levam à recomposição).`;
     }
     const fb = document.getElementById("quizFeedbackBox");
     if (fb) { fb.textContent = `Incorreto (${quizTries}/2). Dica: ${activeQuizItem.hint}`; fb.classList.remove("hidden"); }
     if (quizTries >= 2) {
       const failedItem = activeQuizItem;
       const wrongList = Array.from(quizWrongSet);
+      pendingMathAfterQuiz = null;
       activeQuizItem = null;
-      closeGrammarQuizModal();
+      document.getElementById("grammarQuizModal")?.classList.add("hidden");
       const me = getCurrentPlayerRecord();
       if (me) me.eliminated = true;
       openRecompositionChoiceModal("grammar", failedItem, wrongList);
@@ -7239,33 +7288,41 @@ initPortal();
 
 async function consoleTriggerRecompModal(kind = "recomp") {
   if (!(await assertRoomActionAllowed())) return;
-  if (kind === "math") {
-    await publishRoomEvent({
-      room_pin: activeRoomPin,
-      event_type: "ADMIN_TRIGGER_MATH",
-      player_key: "admin_system",
-      player_name: getActionActorLabel()
-    });
+  const cmdType = kind === "math" ? "math" : ((kind === "orientation" || kind === "grammar") ? "orientation" : "recomp");
+  const cmdId = Date.now();
+
+  const savedOk = await persistRoomStatePatch({
+    lastBroadcastCmd: {
+      id: cmdId,
+      type: cmdType,
+      ts: cmdId
+    }
+  });
+
+  const evType = cmdType === "math"
+    ? "ADMIN_TRIGGER_MATH"
+    : (cmdType === "orientation" ? "ADMIN_TRIGGER_ORIENTATION" : "ADMIN_TRIGGER_RECOMP");
+
+  publishRoomEvent({
+    room_pin: activeRoomPin,
+    event_type: evType,
+    player_key: "admin_system",
+    player_name: getActionActorLabel(),
+    word: cmdType === "recomp" ? "ALL" : null
+  }).catch(() => {});
+
+  if (!savedOk) {
+    return toast("⚠️ Não foi possível enviar o comando para a sala. Verifique sua conexão.");
+  }
+
+  if (cmdType === "math") {
     if (canAccessControlPanel()) recordAdminAuditAction(`Enviou Desafio Matemático para os jogadores da sala ${activeRoomPin}`, "", activeRoomPin, "TRIGGER_MATH");
     return toast("🧮 Desafio Matemático enviado para os jogadores da sala!");
   }
-  if (kind === "orientation" || kind === "grammar") {
-    await publishRoomEvent({
-      room_pin: activeRoomPin,
-      event_type: "ADMIN_TRIGGER_ORIENTATION",
-      player_key: "admin_system",
-      player_name: getActionActorLabel()
-    });
+  if (cmdType === "orientation") {
     if (canAccessControlPanel()) recordAdminAuditAction(`Enviou Orientação e Revisão para os jogadores da sala ${activeRoomPin}`, "", activeRoomPin, "TRIGGER_ORIENTATION");
     return toast("📘 Orientação e Revisão enviada para os jogadores da sala!");
   }
-  await publishRoomEvent({
-    room_pin: activeRoomPin,
-    event_type: "ADMIN_TRIGGER_RECOMP",
-    player_key: "admin_system",
-    player_name: getActionActorLabel(),
-    word: "ALL"
-  });
   if (canAccessControlPanel()) recordAdminAuditAction(`Enviou Recomposição (2 min + 3 opções) para os jogadores da sala ${activeRoomPin}`, "", activeRoomPin, "TRIGGER_RECOMP");
   toast("🛠️ Tela de Recomposição (2 min + 3 opções) enviada para os jogadores da sala!");
 }

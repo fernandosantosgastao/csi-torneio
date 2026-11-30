@@ -249,6 +249,18 @@
       color: #f8fafc;
     }
 
+    .attempts-pill {
+      display: block;
+      background: rgba(250, 204, 21, 0.14);
+      border: 1px solid rgba(250, 204, 21, 0.55);
+      color: #fde047;
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 0.82rem;
+      font-weight: 800;
+      line-height: 1.35;
+    }
+
     .orientation-modal-card {
       background: linear-gradient(145deg, #111827, #090d16);
       border: 2px solid #facc15;
@@ -2854,7 +2866,7 @@
   <div class="modal-card">
     <div style="font-size:0.8rem; color:var(--gold); font-weight:800;">⚡ PALAVRA ENCONTRADA</div>
     <h2 style="margin:6px 0 8px 0;">"<span id="quizWordLabel" style="color:var(--accent);"></span>"</h2>
-    <div id="quizAttemptsBadge" class="attempts-pill" style="display:block; margin-bottom:10px; text-align:center;">⚠️ Tentativa 1/2 • Você tem apenas 2 tentativas (2 erros levam à recomposição).</div>
+    <div id="quizAttemptsBadge" class="attempts-pill" style="display:block; margin-bottom:10px; text-align:center;">⚠️ Tentativas: 0/2 • Você tem apenas 2 tentativas (2 erros levam à recomposição).</div>
     <div id="quizContextBox" style="background:var(--bg-panel); padding:12px; border-radius:10px; font-size:0.92rem; margin-bottom:12px; border-left:4px solid var(--gold);"></div>
     <div id="quizFeedbackBox" class="hidden" style="margin-bottom:10px; padding:10px; border-radius:8px; font-size:0.85rem; background:rgba(244,63,94,0.16); color:#fda4af;"></div>
     <div class="class-options" id="quizClassOptions"></div>
@@ -2869,7 +2881,7 @@
       <span id="twoMinMathOp" style="background:var(--purple); color:#fff; font-size:0.75rem; font-weight:800; padding:3px 9px; border-radius:999px;">CONTA</span>
     </div>
     <h2 style="margin:8px 0 6px 0; color:#f3e8ff;">Resolva para continuar</h2>
-    <div id="twoMinMathAttemptsBadge" class="attempts-pill" style="display:block; margin-bottom:10px; text-align:center;">⚠️ Tentativa 1/3 • Você tem apenas 3 tentativas (3 erros levam à recomposição).</div>
+    <div id="twoMinMathAttemptsBadge" class="attempts-pill" style="display:block; margin-bottom:10px; text-align:center;">⚠️ Tentativas: 0/3 • Se errar, a questão será trocada! (3 erros levam à recomposição).</div>
     <p id="twoMinMathQuestion" style="background:var(--bg-panel); padding:14px; border-radius:12px; font-size:1.05rem; margin-bottom:12px; border-left:4px solid var(--purple); color:#fff; font-weight:700;"></p>
     <div class="math-options" id="twoMinMathOptions"></div>
   </div>
@@ -3011,6 +3023,6 @@
     }
   })();
 </script>
-<script src="/app.js?v=70"></script>
+<script src="/app.js?v=72"></script>
 </body>
 </html>
