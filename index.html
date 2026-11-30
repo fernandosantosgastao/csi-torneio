@@ -3071,7 +3071,10 @@
 
         <div id="blogAttachedPhotosPreview" style="display:flex; gap:10px; flex-wrap:wrap; margin-bottom:12px;"></div>
 
-        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+          <label style="display:inline-flex; align-items:center; gap:6px; font-size:0.86rem; font-weight:800; color:var(--gold); cursor:pointer;">
+            <input type="checkbox" id="blogPostPinnedChk"> 📌 Fixar publicação no topo
+          </label>
           <button type="button" class="btn-gold btn-sm" onclick="publishOrUpdateBlogPost()">🚀 Publicar na Página Inicial</button>
           <button type="button" class="btn-ghost btn-sm" onclick="resetBlogPostEditor()">🧹 Limpar / Novo Post</button>
         </div>
@@ -4000,6 +4003,6 @@
     }
   })();
 </script>
-<script src="/app.js?v=105"></script>
+<script src="/app.js?v=107"></script>
 </body>
 </html>
