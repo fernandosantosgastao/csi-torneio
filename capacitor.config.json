@@ -1,0 +1,9 @@
+{
+  "appId": "br.com.csitorneio.app",
+  "webDir": "www",
+  "appName": "CSI Torneio",
+  "server": {
+    "androidScheme": "https",
+    "cleartext": false
+  }
+}

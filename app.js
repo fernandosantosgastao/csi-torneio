@@ -5403,12 +5403,39 @@ async function handlePublicMemberFriendClick() {
   toast(res.status === "accepted" ? "🤝 Amizade aceita!" : (res.status === "pending" ? "📩 Solicitação de amizade enviada!" : "Amizade removida."));
 }
 
-async function copyPublicMemberProfileUrl() {
+function copyPublicMemberProfileUrl() {
   const handle = activePublicMemberData?.profile?.public_user_id;
   if (!handle) return;
   const url = `${window.location.origin}/${handle}`;
-  try { await navigator.clipboard.writeText(url); toast(`🔗 Link copiado: ${url}`); } catch (e) { toast(url); }
+  try { navigator.clipboard.writeText(url); toast(`🔗 Link copiado: ${url}`); } catch (e) { toast(url); }
 }
+
+window.handleAndroidBackGesture = function handleAndroidBackGesture() {
+  const focusOverlay = document.getElementById("matchFocusModeOverlay");
+  if (focusOverlay && !focusOverlay.classList.contains("hidden")) {
+    closeMatchFocusMode();
+    return "handled";
+  }
+  const openModal = Array.from(document.querySelectorAll(".modal-backdrop")).find(m => !m.classList.contains("hidden"));
+  if (openModal && openModal.id !== "twoMinMathModal" && openModal.id !== "recompositionChoiceModal" && openModal.id !== "orientationReviewModal") {
+    openModal.classList.add("hidden");
+    return "handled";
+  }
+  if (isStudentInActiveArena()) {
+    leaveCurrentMatchToHub();
+    return "handled";
+  }
+  const curPath = String(window.location.pathname || "/").replace(/\/+$/, "") || "/";
+  if (curPath !== "/") {
+    if (window.history.length > 1) {
+      window.history.back();
+    } else {
+      navigateToRoute("/", true);
+    }
+    return "handled";
+  }
+  return "exit";
+};
 
 async function restoreMatchIfSavedAfterReload() {
   if (!authSession || isTeacherOnlyUser()) return;
