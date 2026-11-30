@@ -3554,6 +3554,47 @@ window.addEventListener("online", () => {
 window.addEventListener("offline", () => { isDeviceActuallyOffline = true; updateSystemHealthIndicator("error", "Sem conexão com a internet."); });
 window.addEventListener("online", () => { isDeviceActuallyOffline = false; loadPlatformState().catch(() => {}); });
 
+let liveNetworkWatchdogTimer = null;
+function startLiveNetworkWatchdog() {
+  if (liveNetworkWatchdogTimer) return;
+  liveNetworkWatchdogTimer = setInterval(async () => {
+    if (document.visibilityState !== "visible") return;
+    if (navigator.onLine === false) {
+      if (!isDeviceActuallyOffline) {
+        isDeviceActuallyOffline = true;
+        updateSystemHealthIndicator("error", "Sem conexão com a internet.");
+      }
+      return;
+    }
+    try {
+      const ac = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const tid = ac ? setTimeout(() => { try { ac.abort(); } catch (e) {} }, 3000) : null;
+      const t0 = performance.now();
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/platform_config?id=eq.global&select=id`, {
+        method: "GET",
+        cache: "no-store",
+        headers: { "apikey": SUPABASE_KEY },
+        signal: ac ? ac.signal : undefined
+      });
+      if (tid) clearTimeout(tid);
+      lastMeasuredLatencyMs = Math.round(performance.now() - t0);
+      if (res.ok) {
+        const wasOffline = isDeviceActuallyOffline;
+        isDeviceActuallyOffline = false;
+        updateSystemHealthIndicator(lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS ? "slow" : "online");
+        if (wasOffline) flushPendingOfflineProgressSync().catch(() => {});
+      } else {
+        isDeviceActuallyOffline = true;
+        updateSystemHealthIndicator("error", "Sem conexão com a internet.");
+      }
+    } catch (e) {
+      isDeviceActuallyOffline = true;
+      updateSystemHealthIndicator("error", "Sem conexão com a internet.");
+    }
+  }, 8000);
+}
+startLiveNetworkWatchdog();
+
 function syncPseudoFullscreenExitButton() {
   const existing = document.getElementById("floatingExitPseudoFullscreenBtn");
   if (pseudoFullscreenActive) {
@@ -8439,17 +8480,24 @@ function renderBlogAttachedPhotosPreview() {
 function resetBlogPostEditor() {
   document.getElementById("blogPostEditIdInput").value = "";
   document.getElementById("blogPostTitleInput").value = "";
+  const pinChk = document.getElementById("blogPostPinnedChk");
+  if (pinChk) pinChk.checked = false;
   const ed = document.getElementById("blogRichEditor");
   if (ed) ed.innerHTML = "";
   blogDraftAttachedImages = [];
   renderBlogAttachedPhotosPreview();
 }
 
+function canPublishBlogPosts() {
+  return !!(isAdminUser() || (authSession && currentProfile?.can_publish_posts));
+}
+
 async function publishOrUpdateBlogPost() {
-  if (!isAdminUser()) return toast("Apenas o administrador proprietário pode publicar.");
+  if (!canPublishBlogPosts()) return toast("Você não tem permissão para publicar no site.");
   const editId = String(document.getElementById("blogPostEditIdInput")?.value || "").trim();
   const title = String(document.getElementById("blogPostTitleInput")?.value || "").trim();
   const contentHtml = String(document.getElementById("blogRichEditor")?.innerHTML || "").trim();
+  const isPinned = isAdminUser() ? !!document.getElementById("blogPostPinnedChk")?.checked : false;
   if (!title || !contentHtml) return toast("Escreva o título e o conteúdo da publicação.");
 
   const payload = {
@@ -8457,11 +8505,12 @@ async function publishOrUpdateBlogPost() {
     content_html: contentHtml,
     images: blogDraftAttachedImages,
     author_id: authSession?.user?.id || null,
-    author_name: currentProfile?.full_name || "Proprietário",
+    author_name: currentProfile?.full_name || "Autor",
     author_handle: currentProfile?.public_user_id || "_eiytah_feeh",
     author_avatar: currentProfile?.avatar_url || "",
-    author_verified: true,
-    author_badge: "👑 PROPRIETÁRIO • FUNDADOR",
+    author_verified: !!(isAdminUser() || currentProfile?.verified_account),
+    author_badge: isAdminUser() ? "👑 PROPRIETÁRIO • FUNDADOR" : "✍️ COLABORADOR",
+    pinned: isPinned,
     published: true,
     updated_at: new Date().toISOString()
   };
@@ -8485,6 +8534,8 @@ function editBlogPostInEditor(postId) {
   if (!post) return;
   document.getElementById("blogPostEditIdInput").value = post.id;
   document.getElementById("blogPostTitleInput").value = post.title || "";
+  const pinChk = document.getElementById("blogPostPinnedChk");
+  if (pinChk) pinChk.checked = !!post.pinned;
   const ed = document.getElementById("blogRichEditor");
   if (ed) ed.innerHTML = post.content_html || "";
   blogDraftAttachedImages = Array.isArray(post.images) ? [...post.images] : [];
@@ -8492,8 +8543,16 @@ function editBlogPostInEditor(postId) {
   document.getElementById("blogPostTitleInput")?.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
+async function togglePinBlogPost(postId, nextPinned = true) {
+  if (!isAdminUser()) return toast("Apenas o administrador pode fixar publicações.");
+  const res = await callSupabaseRpc("admin_toggle_pin_site_post", { p_post_id: postId, p_pinned: !!nextPinned });
+  if (!res || !res.ok) return toast(res?.message || "Erro ao fixar publicação.");
+  toast(nextPinned ? "📌 Publicação fixada no topo!" : "Publicação desafixada.");
+  await loadSiteBlogPosts();
+}
+
 async function deleteBlogPostFromDb(postId) {
-  if (!isAdminUser() || !postId) return;
+  if (!canPublishBlogPosts() || !postId) return;
   const res = await fetch(`${SUPABASE_URL}/rest/v1/site_posts?id=eq.${encodeURIComponent(postId)}`, {
     method: "DELETE",
     headers: getHeaders(true)
@@ -8505,13 +8564,21 @@ async function deleteBlogPostFromDb(postId) {
 
 async function loadSiteBlogPosts() {
   try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/site_posts?select=*&published=eq.true&order=created_at.desc&limit=25`, {
+    let res = await fetch(`${SUPABASE_URL}/rest/v1/site_posts?select=*&published=eq.true&order=pinned.desc,created_at.desc&limit=25`, {
       cache: "no-store",
       headers: getHeaders(false)
     });
+    if (res.status === 400) {
+      res = await fetch(`${SUPABASE_URL}/rest/v1/site_posts?select=*&published=eq.true&order=created_at.desc&limit=25`, {
+        cache: "no-store",
+        headers: getHeaders(false)
+      });
+    }
     if (res.ok) {
       const rows = await res.json().catch(() => []);
-      if (Array.isArray(rows)) cachedSiteBlogPosts = rows;
+      if (Array.isArray(rows)) {
+        cachedSiteBlogPosts = rows.sort((a, b) => (Number(!!b.pinned) - Number(!!a.pinned)) || (new Date(b.created_at || 0) - new Date(a.created_at || 0)));
+      }
     }
   } catch (e) {}
   renderHomeBlogFeed();
@@ -8546,8 +8613,9 @@ function renderHomeBlogFeed() {
             <div>
               <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
                 <strong style="color:#f8fafc; font-size:1rem;">${escapeHtml(post.author_name || "Proprietário")}</strong>
-                ${VERIFIED_BADGE_SVG}
+                ${post.author_verified !== false ? VERIFIED_BADGE_SVG : ""}
                 <span style="background:linear-gradient(135deg,#facc15,#f59e0b); color:#050f24; font-size:0.68rem; font-weight:900; padding:2px 8px; border-radius:999px; letter-spacing:0.4px;">${escapeHtml(post.author_badge || "👑 PROPRIETÁRIO")}</span>
+                ${post.pinned ? `<span style="background:rgba(56,189,248,0.22); color:#7dd3fc; border:1px solid rgba(56,189,248,0.5); font-size:0.68rem; font-weight:900; padding:2px 8px; border-radius:999px;">📌 FIXADO</span>` : ""}
               </div>
               <div style="font-size:0.8rem; color:#7dd3fc; font-weight:700;">
                 <a href="/${escapeHtml(handle)}" onclick="event.preventDefault(); navigateToRoute('/${escapeJsSingle(handle)}');" style="color:#7dd3fc; text-decoration:none;">@${escapeHtml(handle)}</a>
@@ -8572,10 +8640,11 @@ function renderAdminBlogPostsTable() {
   tbody.innerHTML = cachedSiteBlogPosts.length
     ? cachedSiteBlogPosts.map(p => `
       <tr>
-        <td><strong style="color:var(--gold);">${escapeHtml(p.title || "")}</strong></td>
+        <td><strong style="color:var(--gold);">${p.pinned ? "📌 " : ""}${escapeHtml(p.title || "")}</strong></td>
         <td style="font-size:0.8rem;">${p.created_at ? escapeHtml(new Date(p.created_at).toLocaleString("pt-BR")) : ""}</td>
         <td>
           <div class="mod-btn-row">
+            ${isAdminUser() ? `<button type="button" class="btn-gold btn-xs" onclick="togglePinBlogPost('${escapeJsSingle(p.id)}', ${p.pinned ? "false" : "true"})">${p.pinned ? "📌 Desafixar" : "📌 Fixar"}</button>` : ""}
             <button type="button" class="btn-primary btn-xs" onclick="editBlogPostInEditor('${escapeJsSingle(p.id)}')">✏️ Editar</button>
             <button type="button" class="btn-danger btn-xs" onclick="deleteBlogPostFromDb('${escapeJsSingle(p.id)}')">🗑️ Excluir</button>
           </div>
@@ -9187,12 +9256,27 @@ function renderAdminMembersTable() {
             <button type="button" class="btn-primary btn-xs" onclick="openEditMemberModal('${safeIdJs}')">✏️ Editar</button>
             ${isAdminOrModeratorUser() ? `<button type="button" class="btn-gold btn-xs" onclick="openGrantCoinsModal('${safeIdJs}')">🪙 Moedas</button>` : ""}
             ${isAdminOrModeratorUser() ? `<button type="button" class="btn-xs ${u.verified_account ? "btn-danger" : "btn-success"}" onclick="toggleAdminVerifyAccount('${safeIdJs}', ${u.verified_account ? "false" : "true"})">${u.verified_account ? "✖️ Tirar Selo" : "☑️ Verificar"}</button>` : ""}
+            ${isMaster ? `<button type="button" class="btn-xs ${u.can_publish_posts ? "btn-purple" : "btn-ghost"}" onclick="toggleAdminCanPublishPosts('${safeIdJs}', ${u.can_publish_posts ? "false" : "true"})">${u.can_publish_posts ? "📝 Publica: SIM" : "📝 Publica: NÃO"}</button>` : ""}
             <button type="button" class="btn-ghost btn-xs" onclick="prefillResetPassword('${safeEmailJs}')">🔑 Senha</button>
           </div>
         </td>
       </tr>
     `;
   }).join("");
+}
+
+async function toggleAdminCanPublishPosts(userId, nextAllowed = true) {
+  if (!isAdminUser()) return toast("Apenas o administrador pode definir quem publica no site.");
+  const res = await callSupabaseRpc("admin_set_can_publish_posts", {
+    p_target_user_id: userId,
+    p_can_publish: !!nextAllowed
+  });
+  if (!res || !res.ok) return toast(res?.message || "Erro ao atualizar permissão de publicação.");
+  const member = (cachedUsersForAdmin || []).find(u => String(u.id) === String(userId));
+  if (member) member.can_publish_posts = !!nextAllowed;
+  if (currentProfile && String(currentProfile.id) === String(userId)) currentProfile.can_publish_posts = !!nextAllowed;
+  renderAdminMembersTable();
+  toast(nextAllowed ? "📝 Usuário liberado para escrever publicações no site!" : "Permissão de publicar no site removida.");
 }
 
 async function toggleAdminVerifyAccount(userId, nextVerified = true) {
