@@ -35,8 +35,24 @@
 
     .container {
       max-width: 1200px;
+      width: 100%;
+      box-sizing: border-box;
       margin: 0 auto;
       padding: 16px;
+    }
+
+    .route-view,
+    .admin-subpage,
+    .game-layout > *,
+    .teacher-layout > * {
+      min-width: 0;
+      max-width: 100%;
+    }
+
+    [style*="overflow-x:auto"],
+    [style*="overflow-x: auto"] {
+      max-width: 100%;
+      -webkit-overflow-scrolling: touch;
     }
 
     body.pseudo-fullscreen-active header,
@@ -98,6 +114,9 @@
       border-radius: 16px;
       padding: 20px;
       margin-bottom: 16px;
+      min-width: 0;
+      max-width: 100%;
+      box-sizing: border-box;
     }
 
     .form-group {
@@ -237,7 +256,7 @@
     #orientationReviewModal, #recompositionChoiceModal { z-index: 320; }
     #twoMinMathModal { z-index: 330; }
     #eliminatedPlayerModal, #podiumClassificationModal { z-index: 340; }
-    #beautifulPopupModal, #forgotPasswordModal, #closedRoomsAlertModal, #onlineBreakdownModal, #editMemberModal, #schoolRequestModal { z-index: 350; }
+    #beautifulPopupModal, #forgotPasswordModal, #closedRoomsAlertModal, #onlineBreakdownModal, #editMemberModal, #grantCoinsModal, #schoolRequestModal { z-index: 350; }
 
     .modal-card {
       background: linear-gradient(145deg, #0c214a, #061229);
@@ -1238,9 +1257,10 @@
       }
 
       .brand {
-        font-size: 0.9rem;
+        font-size: 0.84rem;
         flex: 1 1 auto;
         min-width: 0;
+        white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
       }
@@ -2881,7 +2901,7 @@
           <h2>👥 Membros e Contas</h2>
           <input type="text" id="ctrlMemberSearchInput" oninput="renderAdminMembersTable()" placeholder="🔎 Pesquisar membro por nome, e-mail, telefone ou CIE..." style="width:100%; margin-bottom:10px; box-sizing:border-box;">
           <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
-            <input type="email" id="ctrlResetEmailInput" placeholder="E-mail para redefinir senha" style="flex:1;">
+            <input type="email" id="ctrlResetEmailInput" placeholder="E-mail para redefinir senha" style="flex:1; min-width:190px;">
             <button type="button" class="btn-gold btn-sm" onclick="controlSendPasswordReset()">🔑 Redefinir senha</button>
           </div>
           <div style="overflow-x:auto;">
@@ -3314,6 +3334,35 @@
   </div>
 </div>
 
+<div id="grantCoinsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
+  <div class="modal-card" style="border-color:var(--gold); max-width:460px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
+      <span style="background:rgba(250,204,21,0.2); color:#fde047; border:1px solid rgba(250,204,21,0.5); font-size:0.75rem; font-weight:900; padding:4px 10px; border-radius:999px;">🪙 CONCEDER MOEDAS</span>
+      <button type="button" class="btn-ghost btn-xs" onclick="closeGrantCoinsModal()">✖️ Fechar</button>
+    </div>
+    <h2 id="grantCoinsTargetName" style="margin:0 0 4px 0; font-size:1.2rem; color:#f8fafc;">Jogador</h2>
+    <p id="grantCoinsCurrentInfo" style="margin:0 0 12px 0; font-size:0.86rem; color:#cbd5e1;">Saldo atual: 🪙 0</p>
+    <input type="hidden" id="grantCoinsTargetIdInput" value="">
+    <div style="display:flex; gap:6px; flex-wrap:wrap; margin-bottom:12px;">
+      <button type="button" class="btn-ghost btn-xs" onclick="setGrantCoinsPreset(10)">+10</button>
+      <button type="button" class="btn-ghost btn-xs" onclick="setGrantCoinsPreset(50)">+50</button>
+      <button type="button" class="btn-ghost btn-xs" onclick="setGrantCoinsPreset(100)">+100</button>
+      <button type="button" class="btn-ghost btn-xs" onclick="setGrantCoinsPreset(500)">+500</button>
+    </div>
+    <form onsubmit="event.preventDefault(); submitGrantCoinsModal();">
+      <div class="form-group">
+        <label for="grantCoinsAmountInput">Quantidade de moedas (use negativo para remover)</label>
+        <input type="number" id="grantCoinsAmountInput" value="50" style="font-weight:900; color:var(--gold);">
+      </div>
+      <div class="form-group">
+        <label for="grantCoinsReasonInput">Motivo (opcional)</label>
+        <input type="text" id="grantCoinsReasonInput" placeholder="Ex: Premiação de torneio">
+      </div>
+      <button type="submit" class="btn-gold" style="width:100%;">🪙 Confirmar Moedas</button>
+    </form>
+  </div>
+</div>
+
 <div id="editMemberModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
   <div class="modal-card" style="max-width:620px;">
     <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
@@ -3450,6 +3499,6 @@
     }
   })();
 </script>
-<script src="/app.js?v=80"></script>
+<script src="/app.js?v=82"></script>
 </body>
 </html>
