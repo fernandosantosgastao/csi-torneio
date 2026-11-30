@@ -2164,6 +2164,22 @@
     </div>
   </section>
 
+  <section id="routeBlogPostDetail" class="route-view hidden">
+    <div class="card" style="max-width:860px; margin:0 auto; border:1.5px solid rgba(251,191,36,0.52); background:linear-gradient(180deg, rgba(16,32,70,0.96) 0%, rgba(7,16,38,0.99) 100%);">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+        <button type="button" class="btn-outline btn-sm" onclick="navigateToRoute('/')">← Voltar às Publicações</button>
+        <span style="font-size:0.78rem; color:var(--text-muted); font-weight:700;">📰 Publicação Oficial</span>
+      </div>
+      <div id="blogPostDetailLoadingBox" style="text-align:center; padding:26px; color:var(--text-muted);">Carregando publicação...</div>
+      <div id="blogPostDetailNotFoundBox" class="hidden" style="text-align:center; padding:26px;">
+        <h2 style="margin:0 0 8px 0; color:#fda4af;">📰 Publicação não encontrada</h2>
+        <p style="color:#cbd5e1; margin:0 0 14px 0;">Esta publicação pode ter sido removida ou ainda não foi publicada.</p>
+        <button type="button" class="btn-primary btn-sm" onclick="navigateToRoute('/')">🏠 Voltar ao Início</button>
+      </div>
+      <div id="blogPostDetailContentBox" class="hidden"></div>
+    </div>
+  </section>
+
   <section id="routePublicMemberProfile" class="route-view hidden">
     <div class="card" style="max-width:780px; margin:0 auto;">
       <div id="publicMemberLoadingBox" style="text-align:center; padding:24px; color:var(--text-muted);">Carregando perfil do membro...</div>
@@ -4003,6 +4019,6 @@
     }
   })();
 </script>
-<script src="/app.js?v=107"></script>
+<script src="/app.js?v=108"></script>
 </body>
 </html>
