@@ -2763,6 +2763,8 @@ function recordAdminAuditAction(actionSummary, detail = "", targetPin = null, ac
   }
 }
 
+let isDeviceActuallyOffline = typeof navigator !== "undefined" ? !navigator.onLine : false;
+
 function updateSystemHealthIndicator(level, customLabel = "") {
   lastHealthLevel = level;
   const pill = document.getElementById("systemHealthPill");
@@ -2770,7 +2772,7 @@ function updateSystemHealthIndicator(level, customLabel = "") {
   pill.classList.remove("status-slow", "status-error");
   const isStaff = canAccessControlPanel();
 
-  if (!navigator.onLine) {
+  if (!navigator.onLine || isDeviceActuallyOffline || String(customLabel || "").toLowerCase().includes("sem conexão")) {
     lastHealthLevel = "error"; lastHealthSummary = "Sem conexão com a internet.";
     pill.classList.add("status-error"); pill.textContent = "🔴 SEM REDE";
     renderDiagnosticsBox(); return;
@@ -3549,7 +3551,8 @@ window.addEventListener("unhandledrejection", (event) => recordSystemIssue("Erro
 window.addEventListener("online", () => {
   ensureFreshAuthSession(false).catch(() => {}).finally(() => runSystemHealthCheck(false));
 });
-window.addEventListener("offline", () => updateSystemHealthIndicator("error", "Sem conexão com a internet."));
+window.addEventListener("offline", () => { isDeviceActuallyOffline = true; updateSystemHealthIndicator("error", "Sem conexão com a internet."); });
+window.addEventListener("online", () => { isDeviceActuallyOffline = false; loadPlatformState().catch(() => {}); });
 
 function syncPseudoFullscreenExitButton() {
   const existing = document.getElementById("floatingExitPseudoFullscreenBtn");
@@ -7181,11 +7184,11 @@ async function createManagedClassRoom() {
   activeRoomPin = pin;
   const teacherSchoolCie = String(currentProfile?.school_cie || "").trim().toUpperCase();
   const teacherSchoolName = String(currentProfile?.school_name || "").trim();
-  activeRoomState = { pin, roomLabel: label, maxStudents, isTeacherRoom: true, schoolCie: teacherSchoolCie, schoolName: teacherSchoolName, createdByRole: getEffectiveRole(), started: false, ended: false, closed: false, entriesLocked: false, autoRecompCount: Math.max(1, Number(document.getElementById("newClassAutoRecompInput")?.value || 2)), teacherLastActiveMs: Date.now(), mathCycleStartMs: Date.now(), stage: 1, storyIdx: STORIES.indexOf(story), grid: built.grid, wordPlacements: built.placements, claimedWords: {}, players: {}, removedPlayers: {} };
-  activeRoomMeta = { pin, owner_id: authSession.user.id, school_cie: teacherSchoolCie || null, closed: false, state: activeRoomState };
+  activeRoomState = { pin, roomLabel: label, maxStudents, roomCategory: "school", isTeacherRoom: true, schoolCie: teacherSchoolCie, schoolName: teacherSchoolName, createdByRole: getEffectiveRole(), started: false, ended: false, closed: false, entriesLocked: false, autoRecompCount: Math.max(1, Number(document.getElementById("newClassAutoRecompInput")?.value || 2)), teacherLastActiveMs: Date.now(), mathCycleStartMs: Date.now(), stage: 1, storyIdx: STORIES.indexOf(story), grid: built.grid, wordPlacements: built.placements, claimedWords: {}, players: {}, removedPlayers: {} };
+  activeRoomMeta = { pin, owner_id: authSession.user.id, school_cie: teacherSchoolCie || null, room_category: "school", closed: false, state: activeRoomState };
 
   const baseCreatePayload = { pin, owner_id: authSession.user.id, closed: false, state: activeRoomState, updated_at: new Date().toISOString() };
-  let createRes = await fetch(`${SUPABASE_URL}/rest/v1/salas`, { method: "POST", headers: { ...getHeaders(true), "Prefer": "resolution=merge-duplicates" }, body: JSON.stringify({ ...baseCreatePayload, school_cie: teacherSchoolCie || null }) });
+  let createRes = await fetch(`${SUPABASE_URL}/rest/v1/salas`, { method: "POST", headers: { ...getHeaders(true), "Prefer": "resolution=merge-duplicates" }, body: JSON.stringify({ ...baseCreatePayload, room_category: "school", school_cie: teacherSchoolCie || null }) });
   if (createRes.status === 400) {
     await fetch(`${SUPABASE_URL}/rest/v1/salas`, { method: "POST", headers: { ...getHeaders(true), "Prefer": "resolution=merge-duplicates" }, body: JSON.stringify(baseCreatePayload) });
   }
