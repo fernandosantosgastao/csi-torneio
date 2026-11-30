@@ -1383,14 +1383,22 @@ function extractSalasRouteInfo(pathname) {
   return null;
 }
 
-const RESERVED_TOP_ROUTES = new Set(["/", "/index.html", "/login", "/entrar", "/cadastro", "/salas", "/membro", "/perfil", "/minha-conta", "/portal-do-professor", "/gerador-de-salas", "/conta.html"]);
+const RESERVED_TOP_ROUTES = new Set(["/", "/index.html", "/login", "/entrar", "/cadastro", "/salas", "/membro", "/perfil", "/minha-conta", "/portal-do-professor", "/gerador-de-salas", "/conta.html", "/publicacao"]);
+
+function extractBlogPostIdFromRoute(pathname) {
+  let decoded = String(pathname || "").trim();
+  try { decoded = decodeURIComponent(decoded); } catch (e) {}
+  const clean = decoded.replace(/\/+$/, "");
+  const m = clean.match(/^\/publicacao\/([a-zA-Z0-9_-]{4,64})$/i);
+  return m ? m[1] : "";
+}
 
 function extractPublicMemberHandle(pathname) {
   let decoded = String(pathname || "").trim();
   try { decoded = decodeURIComponent(decoded); } catch (e) {}
   const clean = decoded.replace(/\/+$/, "");
   if (!clean || RESERVED_TOP_ROUTES.has(clean.toLowerCase())) return "";
-  if (clean.startsWith("/painel-de-controle") || clean.startsWith("/salas/")) return "";
+  if (clean.startsWith("/painel-de-controle") || clean.startsWith("/salas/") || clean.startsWith("/publicacao")) return "";
   const m = clean.match(/^\/@?([a-zA-Z0-9._-]{3,32})$/);
   return m ? m[1].toLowerCase() : "";
 }
@@ -1407,6 +1415,8 @@ function normalizePath(pathname) {
   if (p === "/membro" || p === "/perfil" || p === "/minha-conta") return "/membro";
   if (p === "/portal-do-professor" || p === "/gerador-de-salas") return "/portal-do-professor";
   if (p === "/cadastro" || p === "/entrar" || p === "/") return p;
+  const blogPostId = extractBlogPostIdFromRoute(p);
+  if (blogPostId) return `/publicacao/${blogPostId}`;
   const handle = extractPublicMemberHandle(p);
   if (handle) return `/${handle}`;
   return "/";
@@ -1571,6 +1581,9 @@ function showRouteSection(route) {
   } else if (route === "/membro") {
     document.getElementById("routeMembro")?.classList.remove("hidden");
     renderMemberProfileRoute();
+  } else if (extractBlogPostIdFromRoute(route)) {
+    document.getElementById("routeBlogPostDetail")?.classList.remove("hidden");
+    openBlogPostDetailRoute(extractBlogPostIdFromRoute(route));
   } else if (extractPublicMemberHandle(route)) {
     document.getElementById("routePublicMemberProfile")?.classList.remove("hidden");
     openPublicMemberProfileRoute(extractPublicMemberHandle(route));
@@ -8392,6 +8405,74 @@ function subscribePlatformConfigRealtime() {
 let cachedSiteBlogPosts = [];
 let blogDraftAttachedImages = [];
 let sitePostsRealtimeChannel = null;
+let blogPostEngagementById = {};
+let activeBlogPostDetailId = "";
+
+function getBlogVisitorKey() {
+  try {
+    const storageKey = "csi_blog_visitor_key_v1";
+    let key = localStorage.getItem(storageKey) || "";
+    if (!key || key.length < 8) {
+      key = `vis_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+      localStorage.setItem(storageKey, key);
+    }
+    return key;
+  } catch (e) {
+    return "vis_fallback_browser";
+  }
+}
+
+function getBlogGuestAuthorName() {
+  try { return localStorage.getItem("csi_blog_guest_name_v1") || ""; } catch (e) { return ""; }
+}
+
+function setBlogGuestAuthorName(name) {
+  try { localStorage.setItem("csi_blog_guest_name_v1", String(name || "").trim().slice(0, 60)); } catch (e) {}
+}
+
+function extractBlogPlainExcerpt(html) {
+  const raw = String(html || "")
+    .replace(/<(br|\/p|\/div|\/li|\/h[1-6])\b[^>]*>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/\s+/g, " ")
+    .trim();
+  return raw;
+}
+
+function getBlogPostEngagement(postId) {
+  const key = String(postId || "");
+  if (!blogPostEngagementById[key]) {
+    blogPostEngagementById[key] = { likeCount: 0, likedByMe: false, commentCount: 0, comments: [] };
+  }
+  return blogPostEngagementById[key];
+}
+
+function getCurrentBlogCommenterIdentity() {
+  if (authSession) {
+    const role = getEffectiveRole();
+    const badge = isAdminUser()
+      ? "👑 PROPRIETÁRIO"
+      : role === "moderator"
+      ? "🛡️ MODERADOR"
+      : role === "teacher"
+      ? "🎓 PROFESSOR"
+      : "⭐ MEMBRO";
+    return {
+      user_id: authSession.user.id,
+      visitor_key: null,
+      author_name: String(currentProfile?.display_name || currentProfile?.username || authSession.user.email?.split("@")[0] || "Membro").trim(),
+      author_handle: String(currentProfile?.username || "").replace(/^@+/, "").trim() || null,
+      author_avatar: currentProfile?.avatar_url || null,
+      author_badge: badge,
+      author_verified: !!(isAdminUser() || currentProfile?.verified)
+    };
+  }
+  return null;
+}
 
 function openAdminBlogStudio() {
   const prev = document.getElementById("blogOwnerAvatarPreview");
@@ -8562,6 +8643,67 @@ async function deleteBlogPostFromDb(postId) {
   await loadSiteBlogPosts();
 }
 
+async function loadSitePostsEngagementSummary(postIds) {
+  const ids = (Array.isArray(postIds) ? postIds : []).map(id => String(id || "").trim()).filter(Boolean);
+  if (!ids.length) return;
+  try {
+    const inParam = `(${ids.join(",")})`;
+    const [likesRes, commentsRes] = await Promise.all([
+      fetch(`${SUPABASE_URL}/rest/v1/site_post_likes?select=id,post_id,user_id,visitor_key&post_id=in.${encodeURIComponent(inParam)}`, {
+        cache: "no-store",
+        headers: getHeaders(false)
+      }),
+      fetch(`${SUPABASE_URL}/rest/v1/site_post_comments?select=id,post_id&post_id=in.${encodeURIComponent(inParam)}`, {
+        cache: "no-store",
+        headers: getHeaders(false)
+      })
+    ]);
+    const myUid = authSession?.user?.id || "";
+    const myVisitor = getBlogVisitorKey();
+
+    if (likesRes.ok) {
+      const likes = await likesRes.json().catch(() => []);
+      ids.forEach(pid => {
+        const entry = getBlogPostEngagement(pid);
+        const rows = Array.isArray(likes) ? likes.filter(r => String(r.post_id) === pid) : [];
+        entry.likeCount = rows.length;
+        entry.likedByMe = rows.some(r => (myUid && String(r.user_id || "") === myUid) || (!myUid && !r.user_id && String(r.visitor_key || "") === myVisitor));
+      });
+    }
+    if (commentsRes.ok) {
+      const comments = await commentsRes.json().catch(() => []);
+      ids.forEach(pid => {
+        const entry = getBlogPostEngagement(pid);
+        const rows = Array.isArray(comments) ? comments.filter(r => String(r.post_id) === pid) : [];
+        entry.commentCount = rows.length;
+      });
+    }
+  } catch (e) {}
+  renderHomeBlogFeed();
+  if (activeBlogPostDetailId && ids.includes(String(activeBlogPostDetailId))) {
+    const activePost = cachedSiteBlogPosts.find(p => String(p.id) === String(activeBlogPostDetailId));
+    if (activePost) renderBlogPostDetailView(activePost);
+  }
+}
+
+async function loadBlogPostComments(postId) {
+  if (!postId) return [];
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/site_post_comments?select=*&post_id=eq.${encodeURIComponent(postId)}&order=created_at.asc&limit=200`, {
+      cache: "no-store",
+      headers: getHeaders(false)
+    });
+    if (res.ok) {
+      const rows = await res.json().catch(() => []);
+      const entry = getBlogPostEngagement(postId);
+      entry.comments = Array.isArray(rows) ? rows : [];
+      entry.commentCount = entry.comments.length;
+      return entry.comments;
+    }
+  } catch (e) {}
+  return getBlogPostEngagement(postId).comments || [];
+}
+
 async function loadSiteBlogPosts() {
   try {
     let res = await fetch(`${SUPABASE_URL}/rest/v1/site_posts?select=*&published=eq.true&order=pinned.desc,created_at.desc&limit=25`, {
@@ -8583,6 +8725,34 @@ async function loadSiteBlogPosts() {
   } catch (e) {}
   renderHomeBlogFeed();
   renderAdminBlogPostsTable();
+  loadSitePostsEngagementSummary(cachedSiteBlogPosts.map(p => p.id)).catch(() => {});
+}
+
+function renderBlogAuthorHeaderHtml(post) {
+  const avatarSrc = post.author_avatar || "";
+  const initials = String(post.author_name || "PR").trim().slice(0, 2).toUpperCase();
+  const avatarHtml = avatarSrc
+    ? `<img src="${escapeHtml(avatarSrc)}" alt="Avatar" style="width:46px; height:46px; border-radius:50%; object-fit:cover; border:2px solid #facc15; box-shadow:0 0 12px rgba(250,204,21,0.4); flex-shrink:0;">`
+    : `<div style="width:46px; height:46px; border-radius:50%; background:linear-gradient(135deg,#facc15,#f59e0b); color:#050f24; font-weight:900; display:flex; align-items:center; justify-content:center; border:2px solid #fde047; flex-shrink:0;">${escapeHtml(initials)}</div>`;
+  const handle = String(post.author_handle || "_eiytah_feeh").replace(/^@+/, "");
+  const dt = post.created_at ? new Date(post.created_at).toLocaleString("pt-BR") : "";
+  return `
+    <div style="display:flex; align-items:center; gap:12px;">
+      ${avatarHtml}
+      <div>
+        <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
+          <strong style="color:#f8fafc; font-size:1rem;">${escapeHtml(post.author_name || "Proprietário")}</strong>
+          ${post.author_verified !== false ? VERIFIED_BADGE_SVG : ""}
+          <span style="background:linear-gradient(135deg,#facc15,#f59e0b); color:#050f24; font-size:0.68rem; font-weight:900; padding:2px 8px; border-radius:999px; letter-spacing:0.4px;">${escapeHtml(post.author_badge || "👑 PROPRIETÁRIO")}</span>
+          ${post.pinned ? `<span style="background:rgba(56,189,248,0.22); color:#7dd3fc; border:1px solid rgba(56,189,248,0.5); font-size:0.68rem; font-weight:900; padding:2px 8px; border-radius:999px;">📌 FIXADO</span>` : ""}
+        </div>
+        <div style="font-size:0.8rem; color:#7dd3fc; font-weight:700;">
+          <a href="/${escapeHtml(handle)}" onclick="event.preventDefault(); navigateToRoute('/${escapeJsSingle(handle)}');" style="color:#7dd3fc; text-decoration:none;">@${escapeHtml(handle)}</a>
+          ${dt ? ` • <span style="color:#94a3b8; font-weight:500;">${escapeHtml(dt)}</span>` : ""}
+        </div>
+      </div>
+    </div>
+  `;
 }
 
 function renderHomeBlogFeed() {
@@ -8593,45 +8763,300 @@ function renderHomeBlogFeed() {
     return;
   }
   listEl.innerHTML = cachedSiteBlogPosts.map(post => {
-    const avatarSrc = post.author_avatar || currentProfile?.avatar_url || "";
-    const initials = String(post.author_name || "PR").trim().slice(0, 2).toUpperCase();
-    const avatarHtml = avatarSrc
-      ? `<img src="${escapeHtml(avatarSrc)}" alt="Avatar" style="width:46px; height:46px; border-radius:50%; object-fit:cover; border:2px solid #facc15; box-shadow:0 0 12px rgba(250,204,21,0.4);">`
-      : `<div style="width:46px; height:46px; border-radius:50%; background:linear-gradient(135deg,#facc15,#f59e0b); color:#050f24; font-weight:900; display:flex; align-items:center; justify-content:center; border:2px solid #fde047; flex-shrink:0;">${escapeHtml(initials)}</div>`;
-    const handle = String(post.author_handle || "_eiytah_feeh").replace(/^@+/, "");
-    const dt = post.created_at ? new Date(post.created_at).toLocaleString("pt-BR") : "";
     const imgs = Array.isArray(post.images) ? post.images : [];
-    const galleryHtml = imgs.length
-      ? `<div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-top:12px;">${imgs.map(src => `<img src="${src}" alt="Foto da publicação" style="width:100%; max-height:360px; object-fit:cover; border-radius:12px; border:1px solid rgba(250,204,21,0.35);">`).join("")}</div>`
+    const coverHtml = imgs.length
+      ? `<div style="position:relative; margin-top:12px;">
+          <img src="${imgs[0]}" alt="Capa da publicação" style="width:100%; max-height:190px; object-fit:cover; border-radius:12px; border:1px solid rgba(250,204,21,0.35); cursor:pointer;" onclick="navigateToRoute('/publicacao/${escapeJsSingle(post.id)}')">
+          ${imgs.length > 1 ? `<span style="position:absolute; right:10px; bottom:10px; background:rgba(2,8,23,0.82); color:#fde047; border:1px solid rgba(250,204,21,0.45); border-radius:999px; padding:3px 10px; font-size:0.75rem; font-weight:800;">📷 +${imgs.length - 1} foto(s)</span>` : ""}
+        </div>`
       : "";
+    const excerptText = extractBlogPlainExcerpt(post.content_html || "");
+    const eng = getBlogPostEngagement(post.id);
+    const postUrl = `/publicacao/${encodeURIComponent(post.id)}`;
 
     return `
       <article style="border-radius:16px; border:1.5px solid rgba(251,191,36,0.62); background:linear-gradient(145deg, rgba(19,37,79,0.96) 0%, rgba(8,18,44,0.98) 100%); box-shadow:0 10px 28px rgba(251,191,36,0.08); overflow:hidden;">
         <div style="padding:12px 16px; background:linear-gradient(90deg, rgba(251,191,36,0.18), rgba(56,189,248,0.08)); border-bottom:1px solid rgba(251,191,36,0.25); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-          <div style="display:flex; align-items:center; gap:12px;">
-            ${avatarHtml}
-            <div>
-              <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
-                <strong style="color:#f8fafc; font-size:1rem;">${escapeHtml(post.author_name || "Proprietário")}</strong>
-                ${post.author_verified !== false ? VERIFIED_BADGE_SVG : ""}
-                <span style="background:linear-gradient(135deg,#facc15,#f59e0b); color:#050f24; font-size:0.68rem; font-weight:900; padding:2px 8px; border-radius:999px; letter-spacing:0.4px;">${escapeHtml(post.author_badge || "👑 PROPRIETÁRIO")}</span>
-                ${post.pinned ? `<span style="background:rgba(56,189,248,0.22); color:#7dd3fc; border:1px solid rgba(56,189,248,0.5); font-size:0.68rem; font-weight:900; padding:2px 8px; border-radius:999px;">📌 FIXADO</span>` : ""}
-              </div>
-              <div style="font-size:0.8rem; color:#7dd3fc; font-weight:700;">
-                <a href="/${escapeHtml(handle)}" onclick="event.preventDefault(); navigateToRoute('/${escapeJsSingle(handle)}');" style="color:#7dd3fc; text-decoration:none;">@${escapeHtml(handle)}</a>
-                ${dt ? ` • <span style="color:#94a3b8; font-weight:500;">${escapeHtml(dt)}</span>` : ""}
-              </div>
-            </div>
-          </div>
+          ${renderBlogAuthorHeaderHtml(post)}
         </div>
         <div style="padding:16px;">
-          <h3 style="margin:0 0 10px 0; color:#fde047; font-size:1.2rem; font-weight:900;">${escapeHtml(post.title || "")}</h3>
-          <div style="color:#e2e8f0; font-size:0.96rem; line-height:1.65;">${post.content_html || ""}</div>
-          ${galleryHtml}
+          <h3 style="margin:0 0 8px 0; color:#fde047; font-size:1.18rem; font-weight:900; cursor:pointer;" onclick="navigateToRoute('${escapeJsSingle(postUrl)}')">${escapeHtml(post.title || "")}</h3>
+          <div style="color:#e2e8f0; font-size:0.95rem; line-height:1.55; display:-webkit-box; -webkit-line-clamp:4; -webkit-box-orient:vertical; overflow:hidden;">${escapeHtml(excerptText)}</div>
+          ${coverHtml}
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-top:14px; padding-top:12px; border-top:1px solid rgba(148,163,184,0.18);">
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="${eng.likedByMe ? "btn-gold" : "btn-outline"} btn-xs" onclick="toggleBlogPostLike('${escapeJsSingle(post.id)}')" style="border-radius:999px; font-weight:800;">
+                ${eng.likedByMe ? "❤️" : "🤍"} ${eng.likeCount}
+              </button>
+              <button type="button" class="btn-outline btn-xs" onclick="navigateToRoute('${escapeJsSingle(postUrl)}')" style="border-radius:999px; font-weight:800;">
+                💬 ${eng.commentCount} comentário${eng.commentCount === 1 ? "" : "s"}
+              </button>
+            </div>
+            <button type="button" class="btn-primary btn-sm" onclick="navigateToRoute('${escapeJsSingle(postUrl)}')">📖 Ler mais →</button>
+          </div>
         </div>
       </article>
     `;
   }).join("");
+}
+
+async function openBlogPostDetailRoute(postId) {
+  activeBlogPostDetailId = String(postId || "").trim();
+  const loadingEl = document.getElementById("blogPostDetailLoadingBox");
+  const notFoundEl = document.getElementById("blogPostDetailNotFoundBox");
+  const contentEl = document.getElementById("blogPostDetailContentBox");
+  if (!loadingEl || !notFoundEl || !contentEl) return;
+
+  loadingEl.classList.remove("hidden");
+  notFoundEl.classList.add("hidden");
+  contentEl.classList.add("hidden");
+
+  let post = cachedSiteBlogPosts.find(p => String(p.id) === activeBlogPostDetailId) || null;
+  if (!post) {
+    try {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/site_posts?select=*&id=eq.${encodeURIComponent(activeBlogPostDetailId)}&published=eq.true&limit=1`, {
+        cache: "no-store",
+        headers: getHeaders(false)
+      });
+      if (res.ok) {
+        const rows = await res.json().catch(() => []);
+        if (Array.isArray(rows) && rows[0]) {
+          post = rows[0];
+          if (!cachedSiteBlogPosts.some(p => String(p.id) === String(post.id))) {
+            cachedSiteBlogPosts.push(post);
+          }
+        }
+      }
+    } catch (e) {}
+  }
+
+  loadingEl.classList.add("hidden");
+  if (!post) {
+    notFoundEl.classList.remove("hidden");
+    return;
+  }
+
+  renderBlogPostDetailView(post);
+  contentEl.classList.remove("hidden");
+
+  await Promise.all([
+    loadSitePostsEngagementSummary([post.id]),
+    loadBlogPostComments(post.id)
+  ]);
+  if (activeBlogPostDetailId === String(post.id)) {
+    renderBlogPostDetailView(post);
+  }
+}
+
+function renderBlogPostDetailView(post) {
+  const contentEl = document.getElementById("blogPostDetailContentBox");
+  if (!contentEl || !post) return;
+  const imgs = Array.isArray(post.images) ? post.images : [];
+  const galleryHtml = imgs.length
+    ? `<div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap:12px; margin-top:16px;">${imgs.map(src => `<img src="${src}" alt="Foto da publicação" style="width:100%; max-height:440px; object-fit:cover; border-radius:12px; border:1px solid rgba(250,204,21,0.35);">`).join("")}</div>`
+    : "";
+  const eng = getBlogPostEngagement(post.id);
+  const comments = Array.isArray(eng.comments) ? eng.comments : [];
+  const myUid = authSession?.user?.id || "";
+  const myVisitor = getBlogVisitorKey();
+  const canModerate = isAdminUser() || getEffectiveRole() === "moderator";
+  const savedGuestName = getBlogGuestAuthorName();
+
+  const commentsHtml = comments.length
+    ? comments.map(c => {
+        const cInitials = String(c.author_name || "US").trim().slice(0, 2).toUpperCase();
+        const cAvatar = c.author_avatar
+          ? `<img src="${escapeHtml(c.author_avatar)}" alt="Avatar" style="width:36px; height:36px; border-radius:50%; object-fit:cover; border:1.5px solid rgba(56,189,248,0.6); flex-shrink:0;">`
+          : `<div style="width:36px; height:36px; border-radius:50%; background:linear-gradient(135deg,#38bdf8,#2563eb); color:#020817; font-size:0.82rem; font-weight:900; display:flex; align-items:center; justify-content:center; flex-shrink:0;">${escapeHtml(cInitials)}</div>`;
+        const cHandle = String(c.author_handle || "").replace(/^@+/, "");
+        const cDate = c.created_at ? new Date(c.created_at).toLocaleString("pt-BR") : "";
+        const canDelete = canModerate || (myUid && String(c.user_id || "") === myUid) || (!myUid && !c.user_id && String(c.visitor_key || "") === myVisitor);
+        return `
+          <div style="padding:12px 14px; border-radius:12px; background:rgba(15,23,42,0.72); border:1px solid rgba(148,163,184,0.2);">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
+              <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+                ${cAvatar}
+                <div style="min-width:0;">
+                  <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
+                    <strong style="color:#f8fafc; font-size:0.92rem;">${escapeHtml(c.author_name || "Usuário")}</strong>
+                    ${c.author_verified ? VERIFIED_BADGE_SVG : ""}
+                    ${c.author_badge ? `<span style="background:rgba(56,189,248,0.18); color:#7dd3fc; border:1px solid rgba(56,189,248,0.35); font-size:0.65rem; font-weight:800; padding:1px 7px; border-radius:999px;">${escapeHtml(c.author_badge)}</span>` : ""}
+                  </div>
+                  <div style="font-size:0.75rem; color:#94a3b8;">
+                    ${cHandle ? `<a href="/${escapeHtml(cHandle)}" onclick="event.preventDefault(); navigateToRoute('/${escapeJsSingle(cHandle)}');" style="color:#7dd3fc; text-decoration:none; font-weight:700;">@${escapeHtml(cHandle)}</a> • ` : ""}
+                    ${escapeHtml(cDate)}
+                  </div>
+                </div>
+              </div>
+              ${canDelete ? `<button type="button" class="btn-danger btn-xs" onclick="deleteBlogPostComment('${escapeJsSingle(post.id)}', '${escapeJsSingle(c.id)}')" title="Excluir comentário">🗑️</button>` : ""}
+            </div>
+            <div style="margin-top:8px; color:#e2e8f0; font-size:0.92rem; line-height:1.55; white-space:pre-wrap; word-break:break-word;">${escapeHtml(c.content || "")}</div>
+          </div>
+        `;
+      }).join("")
+    : `<div style="color:var(--text-muted); font-size:0.88rem; padding:12px; text-align:center; background:rgba(15,23,42,0.45); border-radius:10px;">Nenhum comentário ainda. Seja o primeiro a comentar!</div>`;
+
+  const commentFormHtml = `
+    <div style="margin-top:16px; padding:14px; border-radius:14px; background:rgba(15,23,42,0.78); border:1px solid rgba(56,189,248,0.28);">
+      <div style="font-weight:800; color:#bae6fd; margin-bottom:10px; font-size:0.92rem;">
+        💬 Deixe seu comentário ${authSession ? `<span style="color:#94a3b8; font-weight:500;">(como ${escapeHtml(currentProfile?.display_name || currentProfile?.username || "Membro")})</span>` : ""}
+      </div>
+      ${!authSession ? `
+        <div style="margin-bottom:8px;">
+          <input type="text" id="blogCommentGuestNameInput" maxlength="60" placeholder="Seu nome para comentar (ou entre na sua conta)" value="${escapeHtml(savedGuestName)}" style="width:100%;" />
+        </div>
+      ` : ""}
+      <textarea id="blogCommentTextInput" rows="3" maxlength="1500" placeholder="Escreva seu comentário sobre esta publicação..." style="width:100%; resize:vertical;"></textarea>
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-top:10px;">
+        ${!authSession ? `<button type="button" class="btn-outline btn-xs" onclick="navigateToRoute('/entrar')">🔑 Entrar como Membro</button>` : `<span style="font-size:0.76rem; color:var(--text-muted);">Comentando como membro conectado</span>`}
+        <button type="button" class="btn-primary btn-sm" onclick="submitBlogPostComment('${escapeJsSingle(post.id)}')">📨 Publicar Comentário</button>
+      </div>
+    </div>
+  `;
+
+  contentEl.innerHTML = `
+    <article>
+      <div style="padding:14px 16px; border-radius:14px; background:linear-gradient(90deg, rgba(251,191,36,0.18), rgba(56,189,248,0.08)); border:1px solid rgba(251,191,36,0.3); margin-bottom:16px;">
+        ${renderBlogAuthorHeaderHtml(post)}
+      </div>
+      <h1 style="margin:0 0 14px 0; color:#fde047; font-size:1.5rem; font-weight:900; line-height:1.3;">${escapeHtml(post.title || "")}</h1>
+      <div style="color:#e2e8f0; font-size:1rem; line-height:1.75;">${post.content_html || ""}</div>
+      ${galleryHtml}
+
+      <div style="display:flex; align-items:center; flex-wrap:wrap; gap:10px; margin-top:20px; padding:12px 0; border-top:1px solid rgba(148,163,184,0.22); border-bottom:1px solid rgba(148,163,184,0.22);">
+        <button type="button" class="${eng.likedByMe ? "btn-gold" : "btn-outline"} btn-sm" onclick="toggleBlogPostLike('${escapeJsSingle(post.id)}')" style="border-radius:999px; font-weight:900;">
+          ${eng.likedByMe ? "❤️ Curtido" : "🤍 Curtir"} (${eng.likeCount})
+        </button>
+        <span style="color:#cbd5e1; font-size:0.9rem; font-weight:700;">💬 ${eng.commentCount} comentário${eng.commentCount === 1 ? "" : "s"}</span>
+      </div>
+
+      <div id="blogPostCommentsSection" style="margin-top:18px;">
+        <h3 style="margin:0 0 10px 0; color:#fde047; font-size:1.05rem;">💬 Comentários (${eng.commentCount})</h3>
+        <div style="display:flex; flex-direction:column; gap:10px;">
+          ${commentsHtml}
+        </div>
+        ${commentFormHtml}
+      </div>
+    </article>
+  `;
+}
+
+async function toggleBlogPostLike(postId) {
+  if (!postId) return;
+  if (navigator.onLine === false) return toast("Você está offline. Conecte-se à internet para curtir.");
+  const visitorKey = authSession ? null : getBlogVisitorKey();
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/toggle_site_post_like`, {
+      method: "POST",
+      headers: getHeaders(!!authSession),
+      body: JSON.stringify({ p_post_id: postId, p_visitor_key: visitorKey })
+    });
+    if (res.status === 404) {
+      return toast("Execute o SQL update_blog_curtidas_comentarios.sql no Supabase para ativar curtidas.");
+    }
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.ok) {
+      return toast(data?.message || "Não foi possível registrar a curtida.");
+    }
+    const entry = getBlogPostEngagement(postId);
+    entry.likedByMe = !!data.liked;
+    entry.likeCount = Number(data.count || 0);
+    renderHomeBlogFeed();
+    if (activeBlogPostDetailId === String(postId)) {
+      const post = cachedSiteBlogPosts.find(p => String(p.id) === String(postId));
+      if (post) renderBlogPostDetailView(post);
+    }
+  } catch (e) {
+    toast("Erro de conexão ao curtir publicação.");
+  }
+}
+
+async function submitBlogPostComment(postId) {
+  if (!postId) return;
+  if (navigator.onLine === false) return toast("Você está offline. Conecte-se à internet para comentar.");
+  const textEl = document.getElementById("blogCommentTextInput");
+  const content = String(textEl?.value || "").trim();
+  if (!content) return toast("Escreva um comentário antes de enviar.");
+
+  let payload = null;
+  const memberIdentity = getCurrentBlogCommenterIdentity();
+  if (memberIdentity) {
+    payload = {
+      post_id: postId,
+      user_id: memberIdentity.user_id,
+      visitor_key: null,
+      author_name: memberIdentity.author_name,
+      author_handle: memberIdentity.author_handle,
+      author_avatar: memberIdentity.author_avatar,
+      author_badge: memberIdentity.author_badge,
+      author_verified: memberIdentity.author_verified,
+      content
+    };
+  } else {
+    const guestInput = document.getElementById("blogCommentGuestNameInput");
+    const guestName = String(guestInput?.value || "").trim();
+    if (guestName.length < 2) return toast("Digite seu nome (mínimo 2 letras) ou entre na sua conta para comentar.");
+    setBlogGuestAuthorName(guestName);
+    payload = {
+      post_id: postId,
+      user_id: null,
+      visitor_key: getBlogVisitorKey(),
+      author_name: guestName.slice(0, 80),
+      author_handle: null,
+      author_avatar: null,
+      author_badge: "💬 VISITANTE",
+      author_verified: false,
+      content
+    };
+  }
+
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/site_post_comments`, {
+      method: "POST",
+      headers: { ...getHeaders(!!authSession), Prefer: "return=representation" },
+      body: JSON.stringify(payload)
+    });
+    if (res.status === 404) {
+      return toast("Execute o SQL update_blog_curtidas_comentarios.sql no Supabase para ativar comentários.");
+    }
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      return toast(err?.message || "Não foi possível publicar o comentário.");
+    }
+    if (textEl) textEl.value = "";
+    await loadBlogPostComments(postId);
+    renderHomeBlogFeed();
+    const post = cachedSiteBlogPosts.find(p => String(p.id) === String(postId));
+    if (post && activeBlogPostDetailId === String(postId)) renderBlogPostDetailView(post);
+    toast("Comentário publicado!");
+  } catch (e) {
+    toast("Erro de conexão ao enviar comentário.");
+  }
+}
+
+async function deleteBlogPostComment(postId, commentId) {
+  if (!postId || !commentId) return;
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/delete_site_post_comment`, {
+      method: "POST",
+      headers: getHeaders(!!authSession),
+      body: JSON.stringify({
+        p_comment_id: commentId,
+        p_visitor_key: authSession ? null : getBlogVisitorKey()
+      })
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data?.ok) {
+      return toast(data?.message || "Não foi possível excluir o comentário.");
+    }
+    await loadBlogPostComments(postId);
+    renderHomeBlogFeed();
+    const post = cachedSiteBlogPosts.find(p => String(p.id) === String(postId));
+    if (post && activeBlogPostDetailId === String(postId)) renderBlogPostDetailView(post);
+    toast("Comentário excluído.");
+  } catch (e) {
+    toast("Erro de conexão ao excluir comentário.");
+  }
 }
 
 function renderAdminBlogPostsTable() {
@@ -8661,6 +9086,21 @@ function subscribeSitePostsRealtime() {
       .channel("site_posts_live")
       .on("postgres_changes", { event: "*", schema: "public", table: "site_posts" }, () => {
         loadSiteBlogPosts().catch(() => {});
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "site_post_likes" }, payload => {
+        const pid = payload?.new?.post_id || payload?.old?.post_id;
+        if (pid) loadSitePostsEngagementSummary([pid]).catch(() => {});
+      })
+      .on("postgres_changes", { event: "*", schema: "public", table: "site_post_comments" }, payload => {
+        const pid = payload?.new?.post_id || payload?.old?.post_id;
+        if (!pid) return;
+        loadSitePostsEngagementSummary([pid]).catch(() => {});
+        if (activeBlogPostDetailId && String(activeBlogPostDetailId) === String(pid)) {
+          loadBlogPostComments(pid).then(() => {
+            const post = cachedSiteBlogPosts.find(p => String(p.id) === String(pid));
+            if (post && activeBlogPostDetailId === String(pid)) renderBlogPostDetailView(post);
+          }).catch(() => {});
+        }
       })
       .subscribe();
   } catch (e) {}
