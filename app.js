@@ -6014,7 +6014,9 @@ function renderArenaBoard(rebuildGrid = false) {
   syncEliminationPenaltyUi();
   const storyIdx = (activeRoomState.storyIdx || 0) % STORIES.length;
   const story = STORIES[storyIdx];
-  document.getElementById("arenaStoryTitle").textContent = `📜 Fase ${storyIdx + 1}: "${story.title}"`;
+  const chNum = Number(story.chapterNumber || Math.ceil((storyIdx + 1) / 2));
+  const epNum = Number(story.episodeOrder || (storyIdx + 1));
+  document.getElementById("arenaStoryTitle").textContent = `📖 Cap. ${chNum} • Nível ${epNum} — "${story.title}"`;
   const storyBoxEl = document.getElementById("arenaStoryBox");
   if (storyBoxEl && (rebuildGrid || storyBoxEl.dataset.storyIdx !== String(storyIdx))) {
     storyBoxEl.innerHTML = story.html;
@@ -6500,14 +6502,49 @@ function evaluateArenaWordSelection() {
   openGrammarQuiz(found);
 }
 
+const INDICATIVE_TENSES = [
+  "Presente do Indicativo",
+  "Pretérito Perfeito do Indicativo",
+  "Pretérito Imperfeito do Indicativo",
+  "Futuro do Presente do Indicativo",
+  "Pretérito Mais-que-Perfeito",
+  "Futuro do Pretérito"
+];
+
+function detectIndicativeVerbTense(wordStr) {
+  const w = String(wordStr || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (/(ava|avam|ia|iam)$/.test(w)) return "Pretérito Imperfeito do Indicativo";
+  if (/(ara|era|ira)$/.test(w)) return "Pretérito Mais-que-Perfeito";
+  if (/(ria|riam)$/.test(w)) return "Futuro do Pretérito";
+  if (/(ra|rao|ei|emos)$/.test(w)) return "Futuro do Presente do Indicativo";
+  if (/(ou|aram|eram|iram|ei|eu|iu)$/.test(w)) return "Pretérito Perfeito do Indicativo";
+  return "Presente do Indicativo";
+}
+
+let activeQuizQuestionMode = "class";
+let activeQuizExpectedAnswer = "";
+
 function openGrammarQuiz(item) {
   if (isCurrentPlayerPermanentlyEliminated() || mathSessionState.active || orientationState.active || recompState.active) return;
   const me = getCurrentPlayerRecord();
   if (me) me.eliminated = false;
   activeQuizItem = item; quizWrongSet = new Set(); quizTries = 0;
   const story = STORIES[(activeRoomState?.storyIdx || 0) % STORIES.length];
+  const stageNum = Number(activeRoomState?.stage || 1);
+  const qMode = String(story?.quizMode || "misto").toLowerCase();
+  const useIndicative = item.cls === "Verbo" && (qMode === "indicativo" || (qMode === "misto" && stageNum >= 2));
+
+  activeQuizQuestionMode = useIndicative ? "indicativo" : "class";
+  activeQuizExpectedAnswer = useIndicative ? (item.tense || detectIndicativeVerbTense(item.word)) : item.cls;
+
   document.getElementById("quizWordLabel").textContent = item.display;
   document.getElementById("quizContextBox").textContent = `Na investigação "${story?.title || "Atual"}", observe o uso de [${String(item.word || "").toUpperCase()}] no trecho: ${item.sentence}`;
+  const promptEl = document.getElementById("quizQuestionPrompt");
+  if (promptEl) {
+    promptEl.innerHTML = useIndicative
+      ? `Selecione o <strong>tempo verbal (Modo Indicativo)</strong> desse verbo no contexto acima:`
+      : `Selecione a <strong>classe gramatical</strong> dessa palavra no contexto acima:`;
+  }
   const quizAttemptsEl = document.getElementById("quizAttemptsBadge");
   if (quizAttemptsEl) {
     quizAttemptsEl.textContent = "⚠️ Tentativas: 0/2 • Você tem apenas 2 tentativas (2 erros levam à recomposição).";
@@ -6525,9 +6562,11 @@ function closeGrammarQuizModal() {
 
 function renderGrammarChoiceButtons() {
   const box = document.getElementById("quizClassOptions"); if (!box) return; box.innerHTML = "";
-  GRAMMAR_CLASSES.forEach(cls => {
+  const opts = activeQuizQuestionMode === "indicativo" ? INDICATIVE_TENSES : GRAMMAR_CLASSES;
+  opts.forEach(cls => {
     const btn = document.createElement("button"); btn.type = "button"; btn.className = "class-btn"; btn.disabled = quizWrongSet.has(cls);
-    btn.innerHTML = `<span class="color-dot" style="background:${CLASS_COLORS[cls]};"></span> ${escapeHtml(cls)}`;
+    const dotCol = activeQuizQuestionMode === "indicativo" ? "#facc15" : (CLASS_COLORS[cls] || "#38bdf8");
+    btn.innerHTML = `<span class="color-dot" style="background:${dotCol};"></span> ${escapeHtml(cls)}`;
     btn.onclick = () => checkGrammarChoice(cls); box.appendChild(btn);
   });
 }
@@ -6535,7 +6574,8 @@ function renderGrammarChoiceButtons() {
 async function checkGrammarChoice(cls) {
   if (!activeQuizItem) return;
   resetGuestInactivityTimer();
-  if (cls === activeQuizItem.cls) {
+  const expected = activeQuizExpectedAnswer || activeQuizItem.cls;
+  if (cls === expected) {
     const pts = quizTries === 0 ? 100 : 70;
     const word = activeQuizItem.word;
     const itemToClaim = activeQuizItem;
@@ -7391,14 +7431,78 @@ function updateDraftStoryWordClass(idx, newCls) {
   if (draftExtractedStoryWords[idx]) draftExtractedStoryWords[idx].cls = newCls;
 }
 
+function resetStoryEditorForm() {
+  document.getElementById("storyEditorDbIdInput").value = "";
+  document.getElementById("storyEditorBuiltinKeyInput").value = "";
+  document.getElementById("storyEditorTitleInput").value = "";
+  document.getElementById("storyEditorSagaInput").value = "A Jornada da Princesa Aurora";
+  document.getElementById("storyEditorChapterInput").value = "1";
+  document.getElementById("storyEditorEpisodeInput").value = String(STORIES.length + 1);
+  document.getElementById("storyEditorQuizModeSelect").value = "misto";
+  document.getElementById("storyEditorBodyInput").value = "";
+  document.getElementById("storyExtractedPreviewWrap")?.classList.add("hidden");
+  draftExtractedStoryWords = [];
+  draftExtractedStoryHtml = "";
+  const badge = document.getElementById("storyFilterStatusBadge");
+  if (badge) badge.textContent = "Aguardando texto para filtrar.";
+}
+
+function openEditStoryInStudio(storyIdx, dbId = "", isBuiltIn = false) {
+  const s = STORIES[storyIdx];
+  if (!s) return;
+  document.getElementById("storyEditorDbIdInput").value = dbId || "";
+  document.getElementById("storyEditorBuiltinKeyInput").value = isBuiltIn ? (s.builtinKey || `builtin_${storyIdx}`) : "";
+  document.getElementById("storyEditorTitleInput").value = s.title || "";
+  document.getElementById("storyEditorSagaInput").value = s.sagaName || "A Jornada da Princesa Aurora";
+  document.getElementById("storyEditorChapterInput").value = String(Number(s.chapterNumber || Math.ceil((storyIdx + 1) / 2)));
+  document.getElementById("storyEditorEpisodeInput").value = String(Number(s.episodeOrder || (storyIdx + 1)));
+  document.getElementById("storyEditorQuizModeSelect").value = s.quizMode || "misto";
+  const genreSel = document.getElementById("storyEditorGenreSelect");
+  if (genreSel) {
+    const known = [...genreSel.options].some(o => o.value === (s.genre || "Conto"));
+    genreSel.value = known ? (s.genre || "Conto") : "__custom__";
+    toggleCustomGenreInput();
+    if (!known) document.getElementById("storyEditorCustomGenreInput").value = s.genre || "";
+  }
+  const plainBody = String(s.bodyText || s.html || "").replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, "").replace(/\(\d+\)\s*/g, "");
+  document.getElementById("storyEditorBodyInput").value = plainBody;
+  draftExtractedStoryWords = (s.words || []).map(w => ({ ...w, raw: w.display?.replace(/^\(\d+\)\s*/, "") || w.word }));
+  draftExtractedStoryHtml = s.html || "";
+  const tbody = document.getElementById("storyExtractedWordsBody");
+  if (tbody && draftExtractedStoryWords.length) {
+    tbody.innerHTML = draftExtractedStoryWords.map((w, i) => `
+      <tr>
+        <td><strong>${i + 1}</strong></td>
+        <td><strong style="color:var(--accent);">${escapeHtml(w.raw || w.word)}</strong></td>
+        <td>
+          <select onchange="updateDraftStoryWordClass(${i}, this.value)" style="padding:4px 8px; border-radius:6px; background:#0b1c3d; color:#f8fafc;">
+            ${GRAMMAR_CLASSES.map(c => `<option value="${escapeHtml(c)}" ${w.cls === c ? "selected" : ""}>${escapeHtml(c)}</option>`).join("")}
+          </select>
+        </td>
+        <td style="font-size:0.78rem; color:#cbd5e1;">${escapeHtml(w.sentence || "")}</td>
+      </tr>
+    `).join("");
+    document.getElementById("storyExtractedPreviewWrap")?.classList.remove("hidden");
+  }
+  const badge = document.getElementById("storyFilterStatusBadge");
+  if (badge) badge.textContent = `✏️ Editando "${s.title}" — altere o texto ou palavras e clique em Salvar.`;
+  document.getElementById("storyEditorTitleInput")?.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
 async function publishStoryToDatabase() {
   if (!authSession) return toast("Faça login primeiro.");
   if (!isAdminOrModeratorUser() && !(canAccessTeacherGenerator() && currentProfile?.can_publish_stories !== false)) {
     return toast("Você não tem permissão para publicar contos.");
   }
+  const dbId = String(document.getElementById("storyEditorDbIdInput")?.value || "").trim();
+  const builtinKey = String(document.getElementById("storyEditorBuiltinKeyInput")?.value || "").trim();
   const title = String(document.getElementById("storyEditorTitleInput")?.value || "").trim();
   const body = String(document.getElementById("storyEditorBodyInput")?.value || "").trim();
-  if (!title || !body) return toast("Informe título e texto do conto.");
+  const sagaName = String(document.getElementById("storyEditorSagaInput")?.value || "A Jornada da Princesa Aurora").trim();
+  const chapterNumber = Math.max(1, Number(document.getElementById("storyEditorChapterInput")?.value || 1));
+  const episodeOrder = Math.max(1, Number(document.getElementById("storyEditorEpisodeInput")?.value || 1));
+  const quizMode = document.getElementById("storyEditorQuizModeSelect")?.value || "misto";
+  if (!title || !body) return toast("Informe título e texto.");
   if (draftExtractedStoryWords.length !== 16) {
     autoExtractStoryWords();
     if (draftExtractedStoryWords.length !== 16) return;
@@ -7413,6 +7517,11 @@ async function publishStoryToDatabase() {
   const payload = {
     title,
     genre,
+    saga_name: sagaName,
+    chapter_number: chapterNumber,
+    episode_order: episodeOrder,
+    quiz_mode: quizMode,
+    builtin_key: builtinKey,
     body_text: body,
     html: draftExtractedStoryHtml,
     words: wordsPayload,
@@ -7423,8 +7532,11 @@ async function publishStoryToDatabase() {
     published: true
   };
 
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/contos`, {
-    method: "POST",
+  const url = dbId
+    ? `${SUPABASE_URL}/rest/v1/contos?id=eq.${encodeURIComponent(dbId)}`
+    : `${SUPABASE_URL}/rest/v1/contos`;
+  const res = await fetch(url, {
+    method: dbId ? "PATCH" : "POST",
     headers: { ...getHeaders(true), "Prefer": "return=representation" },
     body: JSON.stringify(payload)
   });
@@ -7432,23 +7544,34 @@ async function publishStoryToDatabase() {
   const rows = await res.json().catch(() => []);
   const saved = Array.isArray(rows) ? rows[0] : null;
 
-  STORIES.push({
-    id: saved?.id || `db_${Date.now()}`,
+  const updatedStoryObj = {
+    id: saved?.id || dbId || `db_${Date.now()}`,
+    isDbStory: true,
+    builtinKey,
     title,
     genre,
+    sagaName,
+    chapterNumber,
+    episodeOrder,
+    quizMode,
     allowedLevels,
-    mathSetting: "na investigação",
+    bodyText: body,
+    mathSetting: "na história",
     mathItems: ["evidências", "pistas", "registros"],
     html: draftExtractedStoryHtml,
     words: wordsPayload
-  });
+  };
 
-  document.getElementById("storyEditorTitleInput").value = "";
-  document.getElementById("storyEditorBodyInput").value = "";
-  document.getElementById("storyExtractedPreviewWrap")?.classList.add("hidden");
-  draftExtractedStoryWords = [];
-  draftExtractedStoryHtml = "";
-  toast(`📚 ${genre} "${title}" publicado e integrado ao jogo!`);
+  const existingIdx = STORIES.findIndex(s =>
+    (dbId && String(s.id) === dbId) ||
+    (builtinKey && (s.builtinKey === builtinKey || `builtin_${STORIES.indexOf(s)}` === builtinKey)) ||
+    s.title === title
+  );
+  if (existingIdx >= 0) STORIES[existingIdx] = updatedStoryObj;
+  else STORIES.push(updatedStoryObj);
+
+  resetStoryEditorForm();
+  toast(`📚 ${genre} "${title}" salvo no Capítulo ${chapterNumber} • Nível ${episodeOrder}!`);
   await loadPublishedStoriesFromDb();
 }
 
@@ -7470,7 +7593,7 @@ function closeViewStoryModal() {
 async function loadPublishedStoriesFromDb() {
   let dbRows = [];
   try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/contos?select=id,title,genre,html,words,allowed_levels,author_name,published,created_at&order=created_at.desc&limit=80`, {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/contos?select=id,title,genre,saga_name,chapter_number,episode_order,quiz_mode,builtin_key,body_text,html,words,allowed_levels,author_name,published,created_at&order=chapter_number.asc,episode_order.asc,created_at.desc&limit=80`, {
       cache: "no-store",
       headers: getHeaders(false)
     });
@@ -7480,23 +7603,34 @@ async function loadPublishedStoriesFromDb() {
     }
   } catch (e) {}
 
-  const existingTitles = new Set(STORIES.map(s => s.title));
   dbRows.forEach(r => {
-    if (r.published && r.title && Array.isArray(r.words) && r.words.length === 16 && !existingTitles.has(r.title)) {
-      existingTitles.add(r.title);
-      STORIES.push({
-        id: r.id,
-        isDbStory: true,
-        title: r.title,
-        genre: r.genre || "Conto",
-        allowedLevels: Array.isArray(r.allowed_levels) && r.allowed_levels.length ? r.allowed_levels : ["all"],
-        mathSetting: "na investigação",
-        mathItems: ["evidências", "pistas", "registros"],
-        html: r.html,
-        words: r.words
-      });
-    }
+    if (!r.published || !r.title || !Array.isArray(r.words) || r.words.length !== 16) return;
+    const obj = {
+      id: r.id,
+      isDbStory: true,
+      builtinKey: r.builtin_key || "",
+      title: r.title,
+      genre: r.genre || "Conto",
+      sagaName: r.saga_name || "A Jornada da Princesa Aurora",
+      chapterNumber: Number(r.chapter_number || 1),
+      episodeOrder: Number(r.episode_order || 1),
+      quizMode: r.quiz_mode || "misto",
+      allowedLevels: Array.isArray(r.allowed_levels) && r.allowed_levels.length ? r.allowed_levels : ["all"],
+      bodyText: r.body_text || "",
+      mathSetting: "na história",
+      mathItems: ["evidências", "pistas", "registros"],
+      html: r.html,
+      words: r.words
+    };
+    const matchIdx = STORIES.findIndex(s =>
+      (r.builtin_key && (s.builtinKey === r.builtin_key || `builtin_${STORIES.indexOf(s)}` === r.builtin_key)) ||
+      s.title === r.title
+    );
+    if (matchIdx >= 0) STORIES[matchIdx] = obj;
+    else STORIES.push(obj);
   });
+
+  STORIES.sort((a, b) => (Number(a.chapterNumber || 1) - Number(b.chapterNumber || 1)) || (Number(a.episodeOrder || 1) - Number(b.episodeOrder || 1)));
 
   const hiddenBuiltins = getHiddenBuiltinStoryTitles();
   const dbMapByTitle = new Map(dbRows.map(r => [r.title, r]));
@@ -7533,6 +7667,7 @@ async function loadPublishedStoriesFromDb() {
           <td>
             <div class="mod-btn-row">
               <button type="button" class="btn-primary btn-xs" onclick="openViewStoryModal(${r.idx})">👁️ Ver</button>
+              ${isAdminOrModeratorUser() ? `<button type="button" class="btn-gold btn-xs" onclick="openEditStoryInStudio(${r.idx}, '${escapeJsSingle(r.dbId)}', ${r.isBuiltIn ? "true" : "false"})">✏️ Editar</button>` : ""}
               ${isAdminOrModeratorUser() ? `<button type="button" class="btn-danger btn-xs" onclick="deletePublishedStoryFromDb('${escapeJsSingle(r.dbId)}', '${escapeJsSingle(r.title)}', ${r.isBuiltIn ? "true" : "false"})">🗑️ Excluir</button>` : ""}
             </div>
           </td>
