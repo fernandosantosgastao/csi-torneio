@@ -3977,22 +3977,22 @@ function openRecompositionChoiceModal(reason = recompState.reason || "all", targ
   const portBtn = document.getElementById("btnRecompPortChoice");
 
   if (normalizedReason === "math") {
-    if (titleEl) titleEl.textContent = "Recomposição — Matemática (3 erros)";
-    if (descEl) descEl.innerHTML = "Você errou 3 questões de matemática. Escolha: <strong>Esperar 2 minutos</strong> ou <strong>Resolver 3 questões de matemática</strong> para voltar imediatamente (3 erros eliminam da partida):";
+    if (titleEl) titleEl.textContent = "Você atingiu o limite de 3 erros!";
+    if (descEl) descEl.innerHTML = "Espere <strong>2 minutos</strong> ou acerte <strong>3 contas</strong> para voltar (errar 3 vezes nas contas elimina você):";
     if (waitBtn) waitBtn.textContent = "⏳ Esperar 2 minutos";
-    if (mathBtn) { mathBtn.classList.remove("hidden"); mathBtn.textContent = "🧮 Resolver 3 questões de matemática"; }
+    if (mathBtn) { mathBtn.classList.remove("hidden"); mathBtn.textContent = "🧮 Resolver 3 contas"; }
     if (portBtn) portBtn.classList.add("hidden");
   } else if (normalizedReason === "grammar") {
-    if (titleEl) titleEl.textContent = "Recomposição — Orientação e Revisão (2 erros)";
-    if (descEl) descEl.innerHTML = "Você errou 2 vezes ao classificar a palavra. Escolha: <strong>Esperar 2 minutos</strong> ou <strong>Resolver 2 questões de português</strong> (Orientação e Revisão; 3 erros eliminam da partida):";
+    if (titleEl) titleEl.textContent = "Você atingiu o limite de 2 erros!";
+    if (descEl) descEl.innerHTML = "Espere <strong>2 minutos</strong> ou acerte <strong>2 questões</strong> para voltar (errar 3 vezes na revisão elimina você):";
     if (waitBtn) waitBtn.textContent = "⏳ Esperar 2 minutos";
     if (mathBtn) mathBtn.classList.add("hidden");
-    if (portBtn) { portBtn.classList.remove("hidden"); portBtn.textContent = "📘 Resolver 2 questões de português"; }
+    if (portBtn) { portBtn.classList.remove("hidden"); portBtn.textContent = "📘 Resolver 2 questões"; }
   } else {
-    if (titleEl) titleEl.textContent = "Recomposição Obrigatória";
-    if (descEl) descEl.innerHTML = "Você entrou em recomposição. Escolha uma das 3 opções abaixo para retornar à partida (3 erros na atividade eliminam da partida):";
+    if (titleEl) titleEl.textContent = "Recomposição Anti-Chute";
+    if (descEl) descEl.innerHTML = "Espere <strong>2 minutos</strong> ou conclua uma atividade abaixo para voltar (errar 3 vezes elimina você):";
     if (waitBtn) waitBtn.textContent = "⏳ Esperar 2 minutos";
-    if (mathBtn) { mathBtn.classList.remove("hidden"); mathBtn.textContent = "🧮 Resolver 3 questões de matemática"; }
+    if (mathBtn) { mathBtn.classList.remove("hidden"); mathBtn.textContent = "🧮 Resolver 3 contas"; }
     if (portBtn) { portBtn.classList.remove("hidden"); portBtn.textContent = "📘 Resolver 2 questões de português"; }
   }
 
@@ -5703,17 +5703,23 @@ function generateMathProblem() {
   const story = STORIES[(activeRoomState?.storyIdx || 0) % STORIES.length];
   const setting = story?.mathSetting || "no laboratório";
   const item = (story?.mathItems || ["itens"])[Math.floor(Math.random() * (story?.mathItems?.length || 1))];
-  const useDivision = Math.random() < 0.5;
+  const roll = Math.random();
   let op = "ADICAO (+)";
   let question = "";
   let ans = 0;
-  if (useDivision) {
+  if (roll < 0.34) {
     op = "DIVISAO (/)";
     const divisor = Math.floor(Math.random() * 6) + 2;
     const quotient = Math.floor(Math.random() * 11) + 4;
     const total = divisor * quotient;
     ans = quotient;
     question = `Você precisa repartir ${total} ${item} ${setting} igualmente entre ${divisor} investigadores. Quantas unidades cada um recebe?`;
+  } else if (roll < 0.67) {
+    op = "MULTIPLICACAO (x)";
+    const groups = Math.floor(Math.random() * 8) + 3;
+    const each = Math.floor(Math.random() * 8) + 3;
+    ans = groups * each;
+    question = `Existem ${groups} compartimentos ${setting} e cada um guarda exatamente ${each} ${item}. Qual o total de ${item}?`;
   } else {
     const a = Math.floor(Math.random() * 25) + 10;
     const b = Math.floor(Math.random() * 15) + 5;
@@ -5801,6 +5807,16 @@ function renderMathSessionModal() {
       : "Se errar, a questão será trocada! (3 erros levam à recomposição).";
     mathAttemptsEl.textContent = `Tentativas restantes: ${remAttempts} de ${MAX_MATH_ATTEMPTS_PER_QUESTION} • (Erros: ${errorsSoFar}/${MAX_MATH_ATTEMPTS_PER_QUESTION}) • ${suffix}`;
   }
+  const fbEl = document.getElementById("twoMinMathFeedbackBox");
+  if (fbEl) {
+    if (mathSessionState.lastErrorMsg) {
+      fbEl.textContent = mathSessionState.lastErrorMsg;
+      fbEl.classList.remove("hidden");
+    } else {
+      fbEl.textContent = "";
+      fbEl.classList.add("hidden");
+    }
+  }
   const optsBox = document.getElementById("twoMinMathOptions"); optsBox.innerHTML = "";
   mathSessionState.task.options.forEach(opt => {
     const btn = document.createElement("button"); btn.type = "button"; btn.className = "math-btn"; btn.textContent = opt;
@@ -5816,6 +5832,7 @@ async function resolveTwoMinMath(choice) {
   const playerKey = isOfflineBotMode ? "p_solo_player" : makePlayerKey(activePlayerNick, activePlayerClass);
 
   if (String(choice) === mathSessionState.task.correct) {
+    mathSessionState.lastErrorMsg = "";
     mathSessionState.remainingCount = Math.max(0, mathSessionState.remainingCount - 1);
     if (mathSessionState.remainingCount > 0) {
       mathSessionState.task = generateMathProblem();
@@ -5872,6 +5889,7 @@ async function resolveTwoMinMath(choice) {
       return;
     }
     mathSessionState.task = generateMathProblem();
+    mathSessionState.lastErrorMsg = `❌ Resposta incorreta! Nova pergunta gerada (${mathSessionState.attemptsLeft} tentativa(s) restante(s)):`;
     savePendingMathSession();
     toast(`❌ Incorreto (${recompState.mathErrors}/3 erros na recomposição). Restam ${mathSessionState.attemptsLeft} tentativa(s).`);
     renderMathSessionModal();
@@ -5892,6 +5910,7 @@ async function resolveTwoMinMath(choice) {
     return;
   }
   mathSessionState.task = generateMathProblem();
+  mathSessionState.lastErrorMsg = `❌ Resposta incorreta! Nova pergunta gerada (${mathSessionState.attemptsLeft} tentativa(s) restante(s)):`;
   savePendingMathSession();
   toast(`❌ Incorreto (${MAX_MATH_ATTEMPTS_PER_QUESTION - mathSessionState.attemptsLeft}/3 erros). Restam ${mathSessionState.attemptsLeft} tentativa(s).`);
   renderMathSessionModal();
