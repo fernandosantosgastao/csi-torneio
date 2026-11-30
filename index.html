@@ -441,11 +441,12 @@
     .ws-grid {
       display: grid;
       width: 100%;
-      max-width: min(96vw, 680px);
+      max-width: min(98vw, 760px);
       grid-template-columns: repeat(14, minmax(0, 1fr));
-      gap: clamp(2px, 0.6vw, 5px);
+      gap: clamp(1px, 0.45vw, 4px);
       user-select: none;
       touch-action: none;
+      padding: 6px;
     }
 
     .ws-grid .cell {
@@ -457,12 +458,33 @@
       justify-content: center;
       background: rgba(7, 20, 46, 0.92);
       border: 1px solid rgba(148, 163, 184, 0.22);
-      border-radius: 6px;
+      border-radius: 5px;
       font-weight: 900;
-      font-size: clamp(0.84rem, 2.7vw, 1.32rem);
+      font-size: clamp(0.95rem, 3.8vw, 1.55rem);
+      line-height: 1;
       color: #f8fafc;
       cursor: pointer;
       transition: transform 0.1s ease, background-color 0.15s ease;
+    }
+
+    @media (max-width: 720px) {
+      #arenaPlayableContent .card {
+        padding: 10px 6px;
+      }
+      #arenaPlayableContent .grid-wrapper {
+        padding: 2px 0;
+        overflow-x: hidden;
+      }
+      #arenaWsGrid {
+        width: 100% !important;
+        max-width: 100% !important;
+        gap: 2px !important;
+        padding: 4px !important;
+      }
+      #arenaWsGrid .cell {
+        font-size: clamp(0.92rem, 4.35vw, 1.35rem) !important;
+        border-radius: 4px;
+      }
     }
 
     .ws-grid .cell.selected {
@@ -989,63 +1011,79 @@
 
     .focus-mode-grid-wrap {
       display: grid;
-      grid-template-columns: minmax(220px, 300px) minmax(0, 1fr);
-      gap: 12px;
-      align-items: start;
+      grid-template-columns: minmax(190px, 250px) minmax(0, 1fr);
+      gap: 10px;
+      align-items: center;
       flex: 1 1 auto;
     }
 
+    .focus-mode-grid-wrap > .card {
+      padding: 8px;
+      margin-bottom: 0;
+    }
+
     #focusWsGrid {
-      width: min(94vw, 82dvh) !important;
-      height: min(94vw, 82dvh) !important;
+      width: min(96vw, 86dvh) !important;
+      height: min(96vw, 86dvh) !important;
       max-width: none !important;
-      gap: clamp(2px, 0.5vw, 5px) !important;
+      gap: clamp(2px, 0.4vw, 4px) !important;
+      padding: 5px !important;
     }
 
     #focusWsGrid .cell {
-      font-size: clamp(1rem, 3.1vw, 1.85rem) !important;
+      font-size: clamp(1.1rem, 3.6vw, 2.05rem) !important;
+      line-height: 1;
     }
 
     @media (max-width: 860px) and (orientation: portrait) {
-      .focus-mode-grid-wrap {
-        display: flex;
-        flex-direction: column-reverse;
-        gap: 10px;
-      }
-      #focusWsGrid {
-        width: min(96vw, 76dvh) !important;
-        height: min(96vw, 76dvh) !important;
-      }
-      #focusWsGrid .cell {
-        font-size: clamp(0.96rem, 4.3vw, 1.45rem) !important;
-      }
-    }
-
-    @media (orientation: landscape) and (max-height: 640px) {
       .focus-mode-overlay {
         padding: 6px;
         gap: 6px;
       }
+      .focus-mode-grid-wrap {
+        display: flex;
+        flex-direction: column-reverse;
+        gap: 8px;
+      }
+      #focusWsGrid {
+        width: min(97vw, 80dvh) !important;
+        height: min(97vw, 80dvh) !important;
+        gap: 2px !important;
+        padding: 4px !important;
+      }
+      #focusWsGrid .cell {
+        font-size: clamp(1rem, 4.5vw, 1.55rem) !important;
+      }
+    }
+
+    @media (orientation: landscape) and (max-height: 760px) {
+      .focus-mode-overlay {
+        padding: 2px 4px;
+        gap: 4px;
+      }
       .focus-mode-topbar {
-        padding: 5px 10px;
+        padding: 3px 8px;
+        font-size: 0.78rem;
       }
       .focus-mode-grid-wrap {
-        grid-template-columns: minmax(170px, 240px) minmax(0, 1fr);
-        gap: 8px;
+        grid-template-columns: minmax(130px, 185px) minmax(0, 1fr);
+        gap: 6px;
         align-items: center;
       }
       .focus-mode-grid-wrap > .card {
-        padding: 8px;
+        padding: 4px;
         margin-bottom: 0;
-        max-height: 86dvh;
+        max-height: 92dvh;
         overflow-y: auto;
       }
       #focusWsGrid {
-        width: min(84dvh, 66vw) !important;
-        height: min(84dvh, 66vw) !important;
+        width: min(91dvh, 76vw) !important;
+        height: min(91dvh, 76vw) !important;
+        gap: 1.5px !important;
+        padding: 2px !important;
       }
       #focusWsGrid .cell {
-        font-size: clamp(0.85rem, 3.6dvh, 1.4rem) !important;
+        font-size: clamp(0.95rem, 4.6dvh, 1.75rem) !important;
       }
     }
 
@@ -2046,8 +2084,9 @@
             <button type="button" class="btn-danger btn-sm" id="btnConsoleEndMatch" onclick="consoleFinishAndClassifyMatch()" title="Encerra a partida, limpa o placar e fecha a sala para novas entradas">🏁 ENCERRAR PARTIDA</button>
             <button type="button" class="btn-primary btn-sm" id="btnConsoleNewMatch" onclick="consoleNewMatch()">🔄 NOVA PARTIDA</button>
             <button type="button" class="btn-primary btn-sm" id="btnConsoleWordHint" onclick="consoleSendWordHint()">💡 DICA DE PALAVRA</button>
-            <button type="button" class="btn-gold btn-sm" onclick="consoleTriggerRecompModal('grammar')">📘 RECOMPOSIÇÃO PORTUGUÊS</button>
-            <button type="button" class="btn-purple btn-sm" onclick="consoleTriggerRecompModal('math')">🧮 RECOMPOSIÇÃO MATEMÁTICA</button>
+            <button type="button" class="btn-purple btn-sm" onclick="consoleTriggerRecompModal('math')">🧮 DESAFIO MATEMÁTICO</button>
+            <button type="button" class="btn-gold btn-sm" onclick="consoleTriggerRecompModal('orientation')">📘 ORIENTAÇÃO E REVISÃO</button>
+            <button type="button" class="btn-danger btn-sm" onclick="consoleTriggerRecompModal('recomp')">🛠️ RECOMPOSIÇÃO</button>
             <button type="button" class="btn-success btn-sm" onclick="exportRoomCsv()">📥 EXPORTAR CSV</button>
             <button type="button" class="btn-danger btn-sm" id="btnConsoleDeleteRoom" onclick="teacherSoftDeleteRoom(activeRoomPin)">🗑️ EXCLUIR SALA</button>
             <button type="button" class="btn-ghost btn-sm" id="btnConsoleBackRoom" onclick="closeTeacherLiveConsole()">⬅️ VOLTAR</button>
@@ -2591,8 +2630,9 @@
           <button type="button" class="btn-danger btn-sm" onclick="consoleFinishAndClassifyMatch()" title="Encerra a partida, limpa o placar e fecha a sala para novas entradas">🏁 ENCERRAR PARTIDA</button>
           <button type="button" class="btn-primary btn-sm" onclick="consoleNewMatch()">🔄 NOVA PARTIDA</button>
           <button type="button" class="btn-primary btn-sm" onclick="consoleSendWordHint()">💡 DICA DE PALAVRA</button>
-          <button type="button" class="btn-gold btn-sm" onclick="consoleTriggerRecompModal('grammar')">📘 RECOMPOSIÇÃO PORTUGUÊS</button>
-          <button type="button" class="btn-purple btn-sm" onclick="consoleTriggerRecompModal('math')">🧮 RECOMPOSIÇÃO MATEMÁTICA</button>
+          <button type="button" class="btn-purple btn-sm" onclick="consoleTriggerRecompModal('math')">🧮 DESAFIO MATEMÁTICO</button>
+          <button type="button" class="btn-gold btn-sm" onclick="consoleTriggerRecompModal('orientation')">📘 ORIENTAÇÃO E REVISÃO</button>
+          <button type="button" class="btn-danger btn-sm" onclick="consoleTriggerRecompModal('recomp')">🛠️ RECOMPOSIÇÃO</button>
           <button type="button" class="btn-ghost btn-sm" onclick="exportRoomCsv()">📥 EXPORTAR CSV</button>
           <button type="button" class="btn-purple btn-sm" id="btnAdminLockRoomBtn" onclick="adminToggleLockRoom(activeRoomPin)">🔐 BLOQUEAR/LIBERAR</button>
           <button type="button" class="btn-gold btn-sm" onclick="openQuickMessageForCurrentInspectedRoom()">💬 AVISO</button>
@@ -2722,6 +2762,7 @@
     <div class="recomp-choice-btns">
       <button type="button" class="recomp-wait-btn" id="btnRecompWaitTwoMin" onclick="chooseRecompWaitTwoMinutes()">⏳ Esperar 2 minutos</button>
       <button type="button" class="recomp-math-btn" id="btnRecompActionChoice" onclick="chooseRecompSolveThreeMath()">🧮 Resolver 3 questões de matemática</button>
+      <button type="button" class="recomp-math-btn" id="btnRecompPortChoice" style="background:linear-gradient(135deg,#38bdf8,#2563eb); color:#ffffff;" onclick="chooseRecompSolveTwoPortuguese()">📘 Resolver 2 questões de português</button>
     </div>
 
     <div class="recomp-countdown-box">
@@ -2812,7 +2853,8 @@
 <div id="grammarQuizModal" class="modal-backdrop hidden" role="dialog" aria-modal="true">
   <div class="modal-card">
     <div style="font-size:0.8rem; color:var(--gold); font-weight:800;">⚡ PALAVRA ENCONTRADA</div>
-    <h2 style="margin:6px 0 10px 0;">"<span id="quizWordLabel" style="color:var(--accent);"></span>"</h2>
+    <h2 style="margin:6px 0 8px 0;">"<span id="quizWordLabel" style="color:var(--accent);"></span>"</h2>
+    <div id="quizAttemptsBadge" class="attempts-pill" style="display:block; margin-bottom:10px; text-align:center;">⚠️ Tentativa 1/2 • Você tem apenas 2 tentativas (2 erros levam à recomposição).</div>
     <div id="quizContextBox" style="background:var(--bg-panel); padding:12px; border-radius:10px; font-size:0.92rem; margin-bottom:12px; border-left:4px solid var(--gold);"></div>
     <div id="quizFeedbackBox" class="hidden" style="margin-bottom:10px; padding:10px; border-radius:8px; font-size:0.85rem; background:rgba(244,63,94,0.16); color:#fda4af;"></div>
     <div class="class-options" id="quizClassOptions"></div>
@@ -2827,6 +2869,7 @@
       <span id="twoMinMathOp" style="background:var(--purple); color:#fff; font-size:0.75rem; font-weight:800; padding:3px 9px; border-radius:999px;">CONTA</span>
     </div>
     <h2 style="margin:8px 0 6px 0; color:#f3e8ff;">Resolva para continuar</h2>
+    <div id="twoMinMathAttemptsBadge" class="attempts-pill" style="display:block; margin-bottom:10px; text-align:center;">⚠️ Tentativa 1/3 • Você tem apenas 3 tentativas (3 erros levam à recomposição).</div>
     <p id="twoMinMathQuestion" style="background:var(--bg-panel); padding:14px; border-radius:12px; font-size:1.05rem; margin-bottom:12px; border-left:4px solid var(--purple); color:#fff; font-weight:700;"></p>
     <div class="math-options" id="twoMinMathOptions"></div>
   </div>
@@ -2968,6 +3011,6 @@
     }
   })();
 </script>
-<script src="/app.js?v=68"></script>
+<script src="/app.js?v=70"></script>
 </body>
 </html>

@@ -3931,9 +3931,9 @@ async function triggerPermanentEliminationFromRecomposition(reasonMsg = "Você e
   openEliminatedPlayerModal(reasonMsg);
 }
 
-function openRecompositionChoiceModal(reason = recompState.reason || "grammar", targetItem = recompState.targetWordItem || activeQuizItem, wrongClassesArr = recompState.wrongClasses || Array.from(quizWrongSet)) {
+function openRecompositionChoiceModal(reason = recompState.reason || "all", targetItem = recompState.targetWordItem || activeQuizItem, wrongClassesArr = recompState.wrongClasses || Array.from(quizWrongSet)) {
   if (isCurrentPlayerPermanentlyEliminated()) return;
-  const normalizedReason = reason === "math" ? "math" : "grammar";
+  const normalizedReason = reason === "math" ? "math" : (reason === "grammar" ? "grammar" : "all");
   const me = getCurrentPlayerRecord();
   if (me) me.eliminated = true;
 
@@ -3954,18 +3954,27 @@ function openRecompositionChoiceModal(reason = recompState.reason || "grammar", 
   const titleEl = document.getElementById("recompChoiceTitle");
   const descEl = document.getElementById("recompChoiceDesc");
   const waitBtn = document.getElementById("btnRecompWaitTwoMin");
-  const actionBtn = document.getElementById("btnRecompActionChoice");
+  const mathBtn = document.getElementById("btnRecompActionChoice");
+  const portBtn = document.getElementById("btnRecompPortChoice");
 
   if (normalizedReason === "math") {
     if (titleEl) titleEl.textContent = "Recomposição — Matemática (3 erros)";
-    if (descEl) descEl.innerHTML = "Você errou 3 questões de matemática. Escolha: <strong>Espere 2 min</strong> ou <strong>Resolva 3 questões de matemática para voltar</strong> (3 erros nesse fluxo eliminam da partida):";
-    if (waitBtn) waitBtn.textContent = "⏳ Espere 2 min";
-    if (actionBtn) actionBtn.textContent = "🧮 Resolva 3 questões de matemática para voltar";
+    if (descEl) descEl.innerHTML = "Você errou 3 questões de matemática. Escolha: <strong>Esperar 2 minutos</strong> ou <strong>Resolver 3 questões de matemática</strong> para voltar imediatamente (3 erros eliminam da partida):";
+    if (waitBtn) waitBtn.textContent = "⏳ Esperar 2 minutos";
+    if (mathBtn) { mathBtn.classList.remove("hidden"); mathBtn.textContent = "🧮 Resolver 3 questões de matemática"; }
+    if (portBtn) portBtn.classList.add("hidden");
+  } else if (normalizedReason === "grammar") {
+    if (titleEl) titleEl.textContent = "Recomposição — Orientação e Revisão (2 erros)";
+    if (descEl) descEl.innerHTML = "Você errou 2 vezes ao classificar a palavra. Escolha: <strong>Esperar 2 minutos</strong> ou <strong>Resolver 2 questões de português</strong> (Orientação e Revisão; 3 erros eliminam da partida):";
+    if (waitBtn) waitBtn.textContent = "⏳ Esperar 2 minutos";
+    if (mathBtn) mathBtn.classList.add("hidden");
+    if (portBtn) { portBtn.classList.remove("hidden"); portBtn.textContent = "📘 Resolver 2 questões de português"; }
   } else {
-    if (titleEl) titleEl.textContent = "Recomposição — Revisão Gramatical (3 erros)";
-    if (descEl) descEl.innerHTML = "Você errou 3 vezes ao classificar a palavra. Escolha: <strong>Espere 2 min</strong> ou <strong>Faça uma revisão de gramática</strong> (explicação das classes + 2 exercícios; 3 erros eliminam da partida):";
-    if (waitBtn) waitBtn.textContent = "⏳ Espere 2 min";
-    if (actionBtn) actionBtn.textContent = "📘 Faça uma revisão de gramática";
+    if (titleEl) titleEl.textContent = "Recomposição Obrigatória";
+    if (descEl) descEl.innerHTML = "Você entrou em recomposição. Escolha uma das 3 opções abaixo para retornar à partida (3 erros na atividade eliminam da partida):";
+    if (waitBtn) waitBtn.textContent = "⏳ Esperar 2 minutos";
+    if (mathBtn) { mathBtn.classList.remove("hidden"); mathBtn.textContent = "🧮 Resolver 3 questões de matemática"; }
+    if (portBtn) { portBtn.classList.remove("hidden"); portBtn.textContent = "📘 Resolver 2 questões de português"; }
   }
 
   stopRecompWaitTimer();
@@ -4020,11 +4029,12 @@ function chooseRecompWaitTwoMinutes() {
 
 function chooseRecompSolveThreeMath() {
   closeRecompositionChoiceModal();
-  if (recompState.reason === "math") {
-    recompState.mathErrors = 0;
-    startMathQueue("recomposition", RECOMP_MATH_COUNT, "Resolva 3 questões de matemática para voltar à partida.");
-    return;
-  }
+  recompState.mathErrors = 0;
+  startMathQueue("recomposition", RECOMP_MATH_COUNT, "Resolva 3 questões de matemática para voltar à partida.");
+}
+
+function chooseRecompSolveTwoPortuguese() {
+  closeRecompositionChoiceModal();
   recompState.grammarErrors = 0;
   openOrientationReviewModal(
     recompState.targetWordItem || activeQuizItem,
@@ -4699,11 +4709,9 @@ function isStudentInActiveArena() { return !!(activeRoomState && activePlayerNic
 function resolveWordInitialCoord(wordUpper) {
   const cleanWord = String(wordUpper || "").trim().toUpperCase();
   if (!cleanWord) return null;
+  ensureWordPlacementExists(cleanWord);
   const matched = (activeRoomState?.wordPlacements || []).find(p => String(p.word || "").toUpperCase() === cleanWord);
   if (matched && Array.isArray(matched.coords) && matched.coords[0]) return String(matched.coords[0]);
-  if (Array.isArray(activeRoomState?.grid)) {
-    for (let r = 0; r < activeRoomState.grid.length; r++) for (let c = 0; c < (activeRoomState.grid[r]?.length || 0); c++) if (String(activeRoomState.grid[r][c] || "").toUpperCase() === cleanWord[0]) return `${r},${c}`;
-  }
   return null;
 }
 
@@ -4867,7 +4875,8 @@ function applyEventToLocalRoom(ev, opts = {}) {
     activeRoomState.started = true;
     activeRoomState.ended = false;
     activeRoomState.closed = false;
-    if (!activeRoomState.mathCycleStartMs) activeRoomState.mathCycleStartMs = Date.now();
+    activeRoomState.mathCycleStartMs = Date.now();
+    lastTriggeredRoomMathCycle = 0;
   } else if (ev.event_type === "ADMIN_NEW_MATCH") {
     const nextIdx = typeof ev.bonus_points === "number" && ev.bonus_points >= 0 ? Number(ev.bonus_points) : (((activeRoomState.storyIdx || 0) + 1) % STORIES.length);
     const stObj = STORIES[nextIdx % STORIES.length];
@@ -4972,6 +4981,35 @@ function applyEventToLocalRoom(ev, opts = {}) {
   } else if (ev.event_type === "ADMIN_SEND_HINT" && isStudentInActiveArena()) {
     const tKey = ev.target_player_key || pk;
     if (!tKey || (myKey && tKey === myKey)) showStudentHintBanner(String(ev.word || "Atenção à frase.").trim());
+  } else if (ev.event_type === "ADMIN_TRIGGER_RECOMP" && isStudentInActiveArena()) {
+    const tKey = ev.target_player_key || "";
+    if (!tKey || (myKey && tKey === myKey)) {
+      const me = getCurrentPlayerRecord();
+      if (me && !me.eliminatedPermanent && !me.removedFromRoom) {
+        const w = String(ev.word || "").toUpperCase();
+        const reason = w === "MATH" ? "math" : (w === "GRAMMAR" ? "grammar" : "all");
+        me.eliminated = true;
+        openRecompositionChoiceModal(reason, null, []);
+      }
+    }
+  } else if (ev.event_type === "ADMIN_TRIGGER_MATH" && isStudentInActiveArena()) {
+    const tKey = ev.target_player_key || "";
+    if (!tKey || (myKey && tKey === myKey)) {
+      const me = getCurrentPlayerRecord();
+      if (me && !me.eliminatedPermanent && !me.removedFromRoom && !mathSessionState.active) {
+        startMathQueue("timer", 1, "Desafio Matemático enviado pelo professor!");
+      }
+    }
+  } else if (ev.event_type === "ADMIN_TRIGGER_ORIENTATION" && isStudentInActiveArena()) {
+    const tKey = ev.target_player_key || "";
+    if (!tKey || (myKey && tKey === myKey)) {
+      const me = getCurrentPlayerRecord();
+      if (me && !me.eliminatedPermanent && !me.removedFromRoom) {
+        const story = STORIES[(activeRoomState?.storyIdx || 0) % STORIES.length];
+        const sampleWord = (story?.words || [])[0] || { word: "CABANA", cls: "Substantivo" };
+        openOrientationReviewModal(sampleWord, ["Substantivo", "Adjetivo", "Verbo"]);
+      }
+    }
   }
 }
 
@@ -4995,7 +5033,7 @@ async function advanceTournamentStageOrFinishPodium() {
 
   const currentStage = Number(activeRoomState.stage || 1);
 
-  if (activePlayers.length <= 6) {
+  if (activePlayers.length <= 5) {
     const podiumList = getRankSortedPlayersForStage();
     activeRoomState.started = false;
     activeRoomState.ended = true;
@@ -5011,7 +5049,7 @@ async function advanceTournamentStageOrFinishPodium() {
     return;
   }
 
-  const excess = activePlayers.length - 6;
+  const excess = activePlayers.length - 5;
   const elimCount = Math.max(1, Math.min(excess, Math.ceil(excess / 2)));
   const recompTarget = Math.max(1, Number(activeRoomState.autoRecompCount || AUTO_RECOMP_DEFAULT_COUNT));
   const recompCount = Math.min(recompTarget, Math.max(0, activePlayers.length - elimCount - 3));
@@ -5494,6 +5532,15 @@ function startTwoMinMathLoop() {
     syncEliminationPenaltyUi();
     updateOnlineCounterUi();
     if (!activeRoomState) return;
+    if (!activeRoomState.started || activeRoomState.ended || activeRoomState.closed) {
+      const clockEl = document.getElementById("arenaMathClock");
+      const focusClockEl = document.getElementById("focusMathClock");
+      const indEl = document.getElementById("arenaMathIndicator");
+      if (clockEl) clockEl.textContent = "02:00";
+      if (focusClockEl) focusClockEl.textContent = "02:00";
+      if (indEl) indEl.textContent = "⏳ Aguardando início";
+      return;
+    }
     try {
       const { leftMs, cycleIndex } = getSharedRoomMathCycleInfo(Date.now());
       const leftSec = Math.max(0, Math.ceil(leftMs / 1000));
@@ -5571,6 +5618,17 @@ function renderMathSessionModal() {
   if (!mathSessionState.active || !mathSessionState.task) return modal?.classList.add("hidden");
   document.getElementById("twoMinMathOp").textContent = mathSessionState.task.op;
   document.getElementById("twoMinMathQuestion").textContent = mathSessionState.task.question;
+  const mathAttemptsEl = document.getElementById("twoMinMathAttemptsBadge");
+  if (mathAttemptsEl) {
+    const errorsSoFar = mathSessionState.mode === "recomposition"
+      ? Number(recompState.mathErrors || 0)
+      : Math.max(0, MAX_MATH_ATTEMPTS_PER_QUESTION - Number(mathSessionState.attemptsLeft ?? MAX_MATH_ATTEMPTS_PER_QUESTION));
+    const currentAttempt = Math.min(MAX_MATH_ATTEMPTS_PER_QUESTION, errorsSoFar + 1);
+    const suffix = mathSessionState.mode === "recomposition"
+      ? "Você tem apenas 3 tentativas (3 erros eliminam da partida)."
+      : "Você tem apenas 3 tentativas (3 erros levam à recomposição).";
+    mathAttemptsEl.textContent = `⚠️ Tentativa ${currentAttempt}/${MAX_MATH_ATTEMPTS_PER_QUESTION} • ${suffix}`;
+  }
   const optsBox = document.getElementById("twoMinMathOptions"); optsBox.innerHTML = "";
   mathSessionState.task.options.forEach(opt => {
     const btn = document.createElement("button"); btn.type = "button"; btn.className = "math-btn"; btn.textContent = opt;
@@ -5750,6 +5808,10 @@ function openGrammarQuiz(item) {
   activeQuizItem = item; quizWrongSet = new Set(); quizTries = 0;
   document.getElementById("quizWordLabel").textContent = item.display;
   document.getElementById("quizContextBox").textContent = item.sentence;
+  const quizAttemptsEl = document.getElementById("quizAttemptsBadge");
+  if (quizAttemptsEl) {
+    quizAttemptsEl.textContent = "⚠️ Tentativa 1/2 • Você tem apenas 2 tentativas (2 erros levam à recomposição).";
+  }
   document.getElementById("quizFeedbackBox")?.classList.add("hidden");
   renderGrammarChoiceButtons(); document.getElementById("grammarQuizModal")?.classList.remove("hidden");
   syncEliminationPenaltyUi();
@@ -5795,9 +5857,14 @@ async function checkGrammarChoice(cls) {
     }
   } else {
     quizTries++; quizWrongSet.add(cls); renderGrammarChoiceButtons();
+    const quizAttemptsEl = document.getElementById("quizAttemptsBadge");
+    if (quizAttemptsEl) {
+      const nextTry = Math.min(2, quizTries + 1);
+      quizAttemptsEl.textContent = `⚠️ Tentativa ${nextTry}/2 • Você tem apenas 2 tentativas (2 erros levam à recomposição).`;
+    }
     const fb = document.getElementById("quizFeedbackBox");
-    if (fb) { fb.textContent = `Incorreto (${quizTries}/3). Dica: ${activeQuizItem.hint}`; fb.classList.remove("hidden"); }
-    if (quizTries >= 3) {
+    if (fb) { fb.textContent = `Incorreto (${quizTries}/2). Dica: ${activeQuizItem.hint}`; fb.classList.remove("hidden"); }
+    if (quizTries >= 2) {
       const failedItem = activeQuizItem;
       const wrongList = Array.from(quizWrongSet);
       activeQuizItem = null;
@@ -6109,8 +6176,8 @@ async function assertRoomActionAllowed() {
 async function consoleSendWordHint() {
   if (!(await assertRoomActionAllowed())) return;
   const story = STORIES[(activeRoomState?.storyIdx || 0) % STORIES.length], claimed = activeRoomState?.claimedWords || {};
-  const available = (story?.words || []).filter(w => !claimed[w.word]), pool = available.length ? available : (story?.words || []);
-  if (!pool.length) return toast("Sem palavras disponíveis.");
+  const pool = (story?.words || []).filter(w => !claimed[w.word]);
+  if (!pool.length) return toast("Todas as 16 palavras desta fase já foram encontradas.");
   const chosen = pool[Math.floor(Math.random() * pool.length)];
   await publishRoomEvent({ room_pin: activeRoomPin, event_type: "ADMIN_SEND_HINT_WORD", player_key: "admin_system", player_name: getActionActorLabel(), word: chosen.word, target_player_key: chosen.display });
   if (canAccessControlPanel()) recordAdminAuditAction(`Enviou dica na sala ${activeRoomPin}`, chosen.word, activeRoomPin, "SEND_HINT");
@@ -7170,31 +7237,37 @@ async function initPortal() {
 initPortal();
 
 
-function consoleTriggerRecompModal(kind = "grammar") {
-  if (!activeRoomPin || !activeRoomState) {
-    return toast("Selecione uma sala primeiro.");
+async function consoleTriggerRecompModal(kind = "recomp") {
+  if (!(await assertRoomActionAllowed())) return;
+  if (kind === "math") {
+    await publishRoomEvent({
+      room_pin: activeRoomPin,
+      event_type: "ADMIN_TRIGGER_MATH",
+      player_key: "admin_system",
+      player_name: getActionActorLabel()
+    });
+    if (canAccessControlPanel()) recordAdminAuditAction(`Enviou Desafio Matemático para os jogadores da sala ${activeRoomPin}`, "", activeRoomPin, "TRIGGER_MATH");
+    return toast("🧮 Desafio Matemático enviado para os jogadores da sala!");
   }
-  const normalized = kind === "math" ? "math" : "grammar";
-  if (normalized === "math") {
-    mathSessionState = {
-      active: true,
-      mode: "recomposition",
-      remainingCount: RECOMP_MATH_COUNT,
-      totalCount: RECOMP_MATH_COUNT,
-      attemptsLeft: MAX_MATH_ATTEMPTS_PER_QUESTION,
-      task: generateMathProblem(),
-      subtitle: "Recomposição de Matemática (Visualização da Sala)",
-      lastStageObserved: Number(activeRoomState?.stage || 1)
-    };
-    renderMathSessionModal();
-    toast("🧮 Recomposição de Matemática aberta.");
-    return;
+  if (kind === "orientation" || kind === "grammar") {
+    await publishRoomEvent({
+      room_pin: activeRoomPin,
+      event_type: "ADMIN_TRIGGER_ORIENTATION",
+      player_key: "admin_system",
+      player_name: getActionActorLabel()
+    });
+    if (canAccessControlPanel()) recordAdminAuditAction(`Enviou Orientação e Revisão para os jogadores da sala ${activeRoomPin}`, "", activeRoomPin, "TRIGGER_ORIENTATION");
+    return toast("📘 Orientação e Revisão enviada para os jogadores da sala!");
   }
-
-  const story = STORIES[(activeRoomState?.storyIdx || 0) % STORIES.length];
-  const sampleWord = (story?.words || [])[0] || { word: "CABANA", cls: "Substantivo" };
-  openOrientationReviewModal(sampleWord, ["Substantivo", "Adjetivo", "Verbo"]);
-  toast("📘 Recomposição de Português (Revisão/Orientação) aberta.");
+  await publishRoomEvent({
+    room_pin: activeRoomPin,
+    event_type: "ADMIN_TRIGGER_RECOMP",
+    player_key: "admin_system",
+    player_name: getActionActorLabel(),
+    word: "ALL"
+  });
+  if (canAccessControlPanel()) recordAdminAuditAction(`Enviou Recomposição (2 min + 3 opções) para os jogadores da sala ${activeRoomPin}`, "", activeRoomPin, "TRIGGER_RECOMP");
+  toast("🛠️ Tela de Recomposição (2 min + 3 opções) enviada para os jogadores da sala!");
 }
 
 async function toggleFocusLandscapeOrientation() {
