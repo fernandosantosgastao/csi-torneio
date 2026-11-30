@@ -1919,7 +1919,10 @@
             <div style="font-weight:900; font-size:1.1rem; color:#ff4d88;">🏫 Entrar com Código de Acesso</div>
             <p style="font-size:0.88rem; color:#cbd5e1; margin-top:6px;">Exclusivo para alunos sem conta em sala de aula. Dados apagados ao encerrar.</p>
           </div>
-          <button type="button" class="btn-danger" onclick="navigateToRoute('/salas/salas-escolares')">🏫 Entrar com Código de Acesso</button>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-danger" onclick="navigateToRoute('/salas/salas-escolares')">🏫 Entrar com Código de Acesso</button>
+            <button type="button" class="btn-primary" onclick="openRoomQrScanner()">📷 Ler QR-Code</button>
+          </div>
         </div>
 
         <div class="action-tile hidden" id="homeTeacherCard">
@@ -2299,7 +2302,10 @@
         </div>
         <div class="form-group">
           <label for="escolarCodigoInput">Código da Sala</label>
-          <input type="text" id="escolarCodigoInput" maxlength="10" placeholder="Ex: TESTE01" style="text-transform:uppercase; letter-spacing:2px; font-weight:800;">
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <input type="text" id="escolarCodigoInput" maxlength="10" placeholder="Ex: TESTE01" style="flex:1; min-width:150px; text-transform:uppercase; letter-spacing:2px; font-weight:800;">
+            <button type="button" class="btn-primary btn-sm" onclick="openRoomQrScanner()" title="Abrir câmera para ler o QR-Code da sala">📷 Ler QR-Code</button>
+          </div>
         </div>
         <button type="submit" class="btn-success" style="width:100%;">🚪 Entrar na sala</button>
       </form>
@@ -2506,6 +2512,7 @@
               <div style="font-size:0.74rem; color:var(--accent); font-weight:800; letter-spacing:0.6px;">CÓDIGO DA SALA:</div>
               <div class="pin-display" id="consolePinDisplay">------</div>
             </div>
+            <div id="consoleRoomQrBox" title="Clique para ampliar o QR-Code para a turma" style="cursor:pointer;"></div>
             <div>
               <div id="consoleRoomName" style="font-weight:900; font-size:1.15rem;">Turma</div>
               <div id="consoleRoomPhaseTitle" style="color:var(--gold); font-size:0.86rem; font-weight:800;">Fase 1</div>
@@ -3522,6 +3529,7 @@
           <div style="font-size:0.74rem; color:var(--accent); font-weight:800;">SALA SELECIONADA:</div>
           <div style="display:flex; align-items:center; gap:14px; margin-top:4px; flex-wrap:wrap;">
             <div class="pin-display" id="inspRoomPin">------</div>
+            <div id="inspRoomQrBox" title="Clique para ampliar o QR-Code da sala" style="cursor:pointer;"></div>
             <div>
               <div id="inspRoomTitle" style="font-weight:900; font-size:1.1rem;">Sala</div>
               <div id="inspRoomMeta" style="font-size:0.84rem; color:#cbd5e1;">---</div>
@@ -4075,6 +4083,35 @@
     }
   })();
 </script>
-<script src="/app.js?v=113"></script>
+<div class="modal-backdrop hidden" id="qrScannerModal">
+  <div class="modal-card" style="max-width:440px; text-align:center;">
+    <h3 style="margin:0 0 6px 0; color:var(--accent);">📷 Ler QR-Code da Sala</h3>
+    <p style="font-size:0.84rem; color:#cbd5e1; margin:0 0 12px 0;">Aponte a câmera para o QR-Code exibido na tela do professor.</p>
+    <div style="position:relative; width:100%; max-width:340px; aspect-ratio:1/1; margin:0 auto; border-radius:16px; overflow:hidden; background:#020817; border:2px solid rgba(56,189,248,0.65);">
+      <video id="qrScannerVideo" autoplay playsinline muted style="width:100%; height:100%; object-fit:cover; display:block;"></video>
+      <div style="position:absolute; inset:16%; border:3px solid #fde047; border-radius:14px; box-shadow:0 0 0 9999px rgba(2,8,23,0.42); pointer-events:none;"></div>
+    </div>
+    <div id="qrScannerStatus" style="margin-top:10px; font-size:0.84rem; color:#7dd3fc; font-weight:700;">Iniciando câmera...</div>
+    <div style="margin-top:14px; display:flex; justify-content:center; gap:10px;">
+      <button type="button" class="btn-danger btn-sm" onclick="closeRoomQrScanner()">✖ Fechar Câmera</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop hidden" id="qrEnlargeModal" onclick="if(event.target===this) closeQrEnlargeModal();">
+  <div class="modal-card" style="max-width:380px; text-align:center;">
+    <h3 style="margin:0 0 6px 0; color:var(--gold);">📱 QR-Code da Sala</h3>
+    <p style="font-size:0.84rem; color:#cbd5e1; margin:0 0 12px 0;">Peça aos alunos para abrirem o app e tocarem em <strong>📷 Ler QR-Code</strong>.</p>
+    <div id="qrEnlargeCanvasBox" style="display:inline-flex; padding:14px; background:#ffffff; border-radius:16px; box-shadow:0 8px 24px rgba(0,0,0,0.45);"></div>
+    <div id="qrEnlargePinText" style="margin-top:12px; font-size:1.5rem; font-weight:900; letter-spacing:4px; color:#fde047;">------</div>
+    <div style="margin-top:14px;">
+      <button type="button" class="btn-primary btn-sm" onclick="closeQrEnlargeModal()">Fechar</button>
+    </div>
+  </div>
+</div>
+
+<script src="/qrcode.min.js"></script>
+<script src="/jsQR.min.js"></script>
+<script src="/app.js?v=114"></script>
 </body>
 </html>
