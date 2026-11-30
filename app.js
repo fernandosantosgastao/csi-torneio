@@ -1286,6 +1286,12 @@ function parseControlRoutePtBr(pathname) {
   if (clean === "/painel-de-controle/gerar-salas/criador-de-salas") {
     return { subKey: "room_creator", route: "/painel-de-controle/gerar-salas/criador-de-salas", schoolSlug: "", teacherSlug: "", userSlug: "" };
   }
+  if (clean === "/painel-de-controle/contos") {
+    return { subKey: "stories", route: "/painel-de-controle/contos", schoolSlug: "", teacherSlug: "", userSlug: "" };
+  }
+  if (clean === "/painel-de-controle/modo-foco") {
+    return { subKey: "focus_visual", route: "/painel-de-controle/modo-foco", schoolSlug: "", teacherSlug: "", userSlug: "" };
+  }
 
   const roomDedicatedMatch = clean.match(/^\/painel-de-controle\/salas\/([a-z0-9-]+)$/i);
   if (roomDedicatedMatch) {
@@ -1408,6 +1414,8 @@ function formatSubRouteFriendlyName(subKey) {
     salas_online: "Salas Online (24h)",
     salas_offline: "Salas Offline",
     room_creator: "Criador de Salas",
+    stories: "Estúdio de Contos",
+    focus_visual: "Modo Foco e Tabuleiro",
     rooms_assign: "Salas e atribuições",
     room_detail: "Sala dedicada",
     schools: "Escolas",
@@ -1432,6 +1440,8 @@ function setControlSubpageVisibility(subKey) {
   document.getElementById("subTabSalasOnline")?.classList.toggle("active", subKey === "salas_online");
   document.getElementById("subTabSalasOffline")?.classList.toggle("active", subKey === "salas_offline");
   document.getElementById("subTabRoomCreator")?.classList.toggle("active", subKey === "room_creator");
+  document.getElementById("subTabStories")?.classList.toggle("active", subKey === "stories");
+  document.getElementById("subTabFocusVisual")?.classList.toggle("active", subKey === "focus_visual");
   document.getElementById("subTabRoomsAssign")?.classList.toggle("active", subKey === "rooms_assign" || subKey === "room_detail");
   document.getElementById("subTabSchools")?.classList.toggle("active", subKey.startsWith("school"));
   document.getElementById("subTabRoles")?.classList.toggle("active", subKey === "roles_invites");
@@ -1446,6 +1456,14 @@ function setControlSubpageVisibility(subKey) {
   else if (subKey === "room_creator") {
     document.getElementById("adminPageRoomCreator")?.classList.remove("hidden");
     syncRoomCreatorFormMode();
+  }
+  else if (subKey === "stories") {
+    document.getElementById("adminPageStories")?.classList.remove("hidden");
+    loadPublishedStoriesFromDb().catch(() => {});
+  }
+  else if (subKey === "focus_visual") {
+    document.getElementById("adminPageFocusVisual")?.classList.remove("hidden");
+    openFocusVisualStudio();
   }
   else if (subKey === "rooms_assign") document.getElementById("adminPageRoomsAssign")?.classList.remove("hidden");
   else if (subKey === "room_detail") document.getElementById("adminRoomInspector")?.classList.remove("hidden");
@@ -1941,16 +1959,29 @@ function syncEscolarRouteView() {
   }
 }
 
+function isTeacherCreatedSchoolRoom(roomRow) {
+  if (!roomRow) return false;
+  const pin = String(roomRow.pin || roomRow.state?.pin || "").trim().toUpperCase();
+  const st = roomRow.state || {};
+  const cat = String(roomRow.room_category || st.roomCategory || "").trim().toLowerCase();
+  if (cat === "online" || cat === "offline_solo" || cat === "offline_bot") return false;
+  if (st.isServerRoom || st.is24hOnline || /^BOT|^OFFLINE$|^SOLO|^A24H/i.test(pin)) return false;
+  return cat === "school" || !!st.isTeacherRoom || !!roomRow.owner_id || String(st.createdByRole || "") === "teacher";
+}
+
 async function submitEscolarCodePage() {
   if (authSession) return toast("Saia da sua conta para entrar como estudante sem conta.");
   const nick = String(document.getElementById("escolarNomeInput")?.value || "").trim();
   const cls = String(document.getElementById("escolarTurmaInput")?.value || "Geral").trim() || "Geral";
   const pin = String(document.getElementById("escolarCodigoInput")?.value || "").trim().toUpperCase();
   if (!nick) return toast("Digite seu nome.");
-  if (!/^[A-Z0-9]{4,10}$/.test(pin)) return toast("Digite o código da sala escolar.");
+  if (!/^[A-Z0-9]{4,12}$/.test(pin)) return toast("Digite o código da sala escolar.");
 
   const roomRow = ensureRoomRowHasGrid(await fetchLatestRoomSnapshot(pin).catch(() => null));
   if (!roomRow || !roomRow.state?.grid) return toast(`Sala ${pin} não encontrada.`);
+  if (!isTeacherCreatedSchoolRoom(roomRow)) {
+    return toast("Acesso bloqueado: este código não é de uma sala criada por professor.");
+  }
   const pKey = makePlayerKey(nick, cls);
   const check = canPlayerEnterRoom(roomRow, pKey);
   if (!check.allowed) return toast(check.msg);
@@ -3599,6 +3630,15 @@ function syncFocusModeUi(rebuildGrid = false) {
 }
 
 function openMatchFocusMode() {
+  if (focusVisualConfig?.disabled) {
+    const msg = String(focusVisualConfig.disabledMessage || "O Modo Foco está temporariamente desativado pela equipe.").trim();
+    if (typeof openBeautifulPopupModal === "function") {
+      openBeautifulPopupModal("🎯 Modo Foco Desativado", msg);
+    } else {
+      toast(msg);
+    }
+    return;
+  }
   if (!activeRoomState || !Array.isArray(activeRoomState.grid) || activeRoomState.grid.length !== GRID_SIZE) {
     return toast("Entre em uma partida para usar o Modo Foco.");
   }
@@ -4325,14 +4365,24 @@ async function loadPlatformState() {
   }
   try {
     const t0 = performance.now();
-    const cfgRes = await fetch(`${SUPABASE_URL}/rest/v1/platform_config?id=eq.global&select=bot_test_enabled`, { cache: "no-store", headers: { "apikey": SUPABASE_KEY } });
+    let cfgRes = await fetch(`${SUPABASE_URL}/rest/v1/platform_config?id=eq.global&select=bot_test_enabled,focus_config`, { cache: "no-store", headers: { "apikey": SUPABASE_KEY } });
+    if (cfgRes.status === 400) {
+      cfgRes = await fetch(`${SUPABASE_URL}/rest/v1/platform_config?id=eq.global&select=bot_test_enabled`, { cache: "no-store", headers: { "apikey": SUPABASE_KEY } });
+    }
     lastMeasuredLatencyMs = Math.round(performance.now() - t0);
     if (cfgRes.ok) {
       const rows = await cfgRes.json().catch(() => []);
-      if (Array.isArray(rows) && rows[0]) botTestAllowed = rows[0].bot_test_enabled !== false;
+      if (Array.isArray(rows) && rows[0]) {
+        botTestAllowed = rows[0].bot_test_enabled !== false;
+        if (rows[0].focus_config && typeof rows[0].focus_config === "object" && Object.keys(rows[0].focus_config).length) {
+          focusVisualConfig = mergeFocusVisualDefaults(rows[0].focus_config);
+          try { localStorage.setItem(FOCUS_VISUAL_CONFIG_KEY, JSON.stringify(focusVisualConfig)); } catch (e) {}
+        }
+      }
       updateSystemHealthIndicator(lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS ? "slow" : "online");
     }
   } catch (e) {}
+  applyFocusVisualConfigToDom();
 
   moderatorsEmails = [];
   try {
@@ -5384,6 +5434,30 @@ function applyEventToLocalRoom(ev, opts = {}) {
         executeBroadcastModalCommand(cmdType);
       }
     }
+  } else if (ev.event_type === "ADMIN_ROOM_RULES_UPDATED" && ev.word) {
+    try {
+      const cfg = JSON.parse(ev.word);
+      if (cfg && typeof cfg === "object" && activeRoomState) {
+        if (cfg.rules) activeRoomState.rules = { ...(activeRoomState.rules || {}), ...cfg.rules };
+        if (cfg.difficulty) activeRoomState.difficulty = cfg.difficulty;
+        if (cfg.roomLabel) activeRoomState.roomLabel = cfg.roomLabel;
+        if (cfg.maxStudents) activeRoomState.maxStudents = Number(cfg.maxStudents);
+        if (typeof cfg.botCount !== "undefined") activeRoomState.botCount = Number(cfg.botCount);
+        activeRoomState.mathCycleStartMs = Date.now();
+        lastTriggeredRoomMathCycle = 0;
+        const bannerEl = document.getElementById("arenaMathBanner");
+        if (bannerEl) {
+          const sec = Math.max(15, Number(activeRoomState.rules?.mathIntervalSec || 120));
+          const fin = Math.max(1, Number(activeRoomState.rules?.mathFinishCount || 3));
+          bannerEl.innerHTML = activeRoomState.rules?.enableMath === false
+            ? `<span>🧮 Desafios matemáticos temporariamente desativados nesta sala.</span>`
+            : `<span>🧮 Matemática a cada <strong>${sec}s</strong> e <strong>${fin} questões</strong> ao concluir as <strong>16 palavras</strong>.</span><span>Próxima questão em: <strong class="math-timer-clock" id="arenaMathClock">00:00</strong></span>`;
+        }
+        if (!isReplay && isStudentInActiveArena()) {
+          toast("⚙️ Regras da sala atualizadas em tempo real!");
+        }
+      }
+    } catch (e) {}
   }
 }
 
@@ -6069,33 +6143,90 @@ function generateMathProblem() {
   const story = STORIES[(activeRoomState?.storyIdx || 0) % STORIES.length];
   const setting = story?.mathSetting || "no laboratório";
   const item = (story?.mathItems || ["itens"])[Math.floor(Math.random() * (story?.mathItems?.length || 1))];
-  const roll = Math.random();
+  const diff = String(activeRoomState?.difficulty || activeRoomState?.rules?.difficulty || "ef1_5").toLowerCase();
+  const allowedOps = Array.isArray(activeRoomState?.rules?.mathOps) && activeRoomState.rules.mathOps.length
+    ? activeRoomState.rules.mathOps
+    : ["add", "sub", "mul", "div"];
+
+  const gradeTierMap = {
+    ef1_1: 1, facil: 2, ef1_2: 2, ef1_3: 3, ef1_4: 4, ef1_5: 5, normal: 5,
+    ef2_6: 6, ef2_7: 7, dificil: 7, ef2_8: 8, ef2_9: 9, extremo: 9,
+    em_1: 10, em_2: 11, em_3: 12
+  };
+  const tier = gradeTierMap[diff] || 5;
+  const opKey = allowedOps[Math.floor(Math.random() * allowedOps.length)];
   let op = "ADICAO (+)";
   let question = "";
   let ans = 0;
-  if (roll < 0.34) {
+
+  if (opKey === "alg_func" || (tier >= 10 && !allowedOps.includes("add") && opKey === "alg_func")) {
+    op = "ALGEBRA / FUNCOES";
+    if (tier >= 12) {
+      const n = Math.floor(Math.random() * 4) + 4;
+      ans = n * (n - 1);
+      question = `[3º EM] Em uma investigação com ${n} pistas distintas, de quantas maneiras podemos ordenar 2 pistas diferentes (arranjo A(${n},2))?`;
+    } else if (tier === 11) {
+      const a1 = Math.floor(Math.random() * 6) + 2;
+      const r = Math.floor(Math.random() * 5) + 2;
+      const n = 5;
+      ans = a1 + (n - 1) * r;
+      question = `[2º EM] Em uma P.A. de evidências com primeiro termo ${a1} e razão ${r}, qual é o 5º termo?`;
+    } else if (tier >= 9) {
+      const a = Math.floor(Math.random() * 4) + 2;
+      const b = Math.floor(Math.random() * 8) + 1;
+      const x = Math.floor(Math.random() * 5) + 2;
+      ans = a * x + b;
+      question = `[${tier === 10 ? "1º EM" : "9º EF"}] Dada a função f(x) = ${a}x + ${b}, qual o valor de f(${x})?`;
+    } else {
+      const a = Math.floor(Math.random() * 5) + 2;
+      const x = Math.floor(Math.random() * 8) + 2;
+      const b = Math.floor(Math.random() * 9) + 1;
+      const resVal = a * x + b;
+      ans = x;
+      question = `[${tier}º EF] Resolva a equação para liberar o cofre: ${a}x + ${b} = ${resVal}. Qual o valor de x?`;
+    }
+  } else if (opKey === "frac_pct") {
+    op = "PORCENTAGEM (%)";
+    const pctList = tier <= 5 ? [10, 25, 50] : [10, 15, 20, 25, 30, 50];
+    const pct = pctList[Math.floor(Math.random() * pctList.length)];
+    const base = (Math.floor(Math.random() * 9) + 2) * (pct === 15 ? 20 : 20);
+    ans = Math.round((base * pct) / 100);
+    question = `De ${base} ${item} ${setting}, exatamente ${pct}% são pistas verdadeiras. Quantas são verdadeiras?`;
+  } else if (opKey === "div") {
     op = "DIVISAO (/)";
-    const divisor = Math.floor(Math.random() * 6) + 2;
-    const quotient = Math.floor(Math.random() * 11) + 4;
+    const divisor = tier <= 3 ? (Math.floor(Math.random() * 3) + 2) : (Math.floor(Math.random() * 7) + 2);
+    const quotient = tier <= 3 ? (Math.floor(Math.random() * 5) + 2) : (Math.floor(Math.random() * 12) + 4);
     const total = divisor * quotient;
     ans = quotient;
     question = `Você precisa repartir ${total} ${item} ${setting} igualmente entre ${divisor} investigadores. Quantas unidades cada um recebe?`;
-  } else if (roll < 0.67) {
+  } else if (opKey === "mul") {
     op = "MULTIPLICACAO (x)";
-    const groups = Math.floor(Math.random() * 8) + 3;
-    const each = Math.floor(Math.random() * 8) + 3;
+    const maxF = tier <= 3 ? 5 : (tier <= 6 ? 9 : 14);
+    const groups = Math.floor(Math.random() * (maxF - 1)) + 2;
+    const each = Math.floor(Math.random() * (maxF - 1)) + 2;
     ans = groups * each;
     question = `Existem ${groups} compartimentos ${setting} e cada um guarda exatamente ${each} ${item}. Qual o total de ${item}?`;
+  } else if (opKey === "sub") {
+    op = "SUBTRACAO (-)";
+    const maxN = tier === 1 ? 10 : (tier === 2 ? 25 : (tier <= 5 ? 80 : 250));
+    const b = Math.floor(Math.random() * Math.max(3, Math.floor(maxN / 2))) + 2;
+    const a = b + Math.floor(Math.random() * Math.max(3, Math.floor(maxN / 2))) + 1;
+    ans = a - b;
+    question = `Havia ${a} ${item} ${setting}, mas ${b} foram arquivados. Quantos restaram?`;
   } else {
-    const a = Math.floor(Math.random() * 25) + 10;
-    const b = Math.floor(Math.random() * 15) + 5;
+    op = "ADICAO (+)";
+    const maxN = tier === 1 ? 6 : (tier === 2 ? 15 : (tier <= 5 ? 45 : 140));
+    const a = Math.floor(Math.random() * maxN) + 2;
+    const b = Math.floor(Math.random() * maxN) + 2;
     ans = a + b;
     question = `Havia ${a} ${item} ${setting} e chegaram mais ${b}. Qual o total?`;
   }
+
   const choices = new Set([ans]);
   while (choices.size < 4) {
-    const cand = ans + ((Math.floor(Math.random() * 6) + 1) * (Math.random() < 0.5 ? 1 : -1));
-    if (cand > 0) choices.add(cand);
+    const delta = (Math.floor(Math.random() * 7) + 1) * (Math.random() < 0.5 ? 1 : -1);
+    const cand = ans + delta;
+    if (cand >= 0) choices.add(cand);
   }
   return {
     op,
@@ -6980,6 +7111,14 @@ async function openEditRoomRulesModal(pin) {
   document.getElementById("editRuleEnableRecompChk").checked = rules.enableRecomp !== false;
   document.getElementById("editRuleEnableOrientationChk").checked = rules.enableOrientation !== false;
 
+  const ops = new Set(Array.isArray(rules.mathOps) && rules.mathOps.length ? rules.mathOps : ["add", "sub", "mul", "div"]);
+  document.getElementById("editMathOpAdd").checked = ops.has("add");
+  document.getElementById("editMathOpSub").checked = ops.has("sub");
+  document.getElementById("editMathOpMul").checked = ops.has("mul");
+  document.getElementById("editMathOpDiv").checked = ops.has("div");
+  document.getElementById("editMathOpFracPct").checked = ops.has("frac_pct");
+  document.getElementById("editMathOpAlgFunc").checked = ops.has("alg_func");
+
   document.getElementById("editRoomRulesModal")?.classList.remove("hidden");
 }
 
@@ -6999,6 +7138,15 @@ async function saveEditRoomRulesModal() {
   const botCount = roomCategory === "offline_bot" ? Math.min(15, Math.max(1, Number(document.getElementById("editRoomBotCountInput")?.value || 3))) : Number(document.getElementById("editRoomBotCountInput")?.value || 0);
   if (!newPin || newPin.length < 3) return toast("Informe um código válido (mín. 3 caracteres).");
 
+  const mathOps = [];
+  if (document.getElementById("editMathOpAdd")?.checked) mathOps.push("add");
+  if (document.getElementById("editMathOpSub")?.checked) mathOps.push("sub");
+  if (document.getElementById("editMathOpMul")?.checked) mathOps.push("mul");
+  if (document.getElementById("editMathOpDiv")?.checked) mathOps.push("div");
+  if (document.getElementById("editMathOpFracPct")?.checked) mathOps.push("frac_pct");
+  if (document.getElementById("editMathOpAlgFunc")?.checked) mathOps.push("alg_func");
+  if (!mathOps.length) mathOps.push("add");
+
   const rules = {
     mathIntervalSec: Math.max(15, Number(document.getElementById("editRuleMathIntervalInput")?.value || 120)),
     mathFinishCount: Math.max(1, Number(document.getElementById("editRuleMathFinishCountInput")?.value || 3)),
@@ -7008,7 +7156,9 @@ async function saveEditRoomRulesModal() {
     recompMathCount: Math.max(1, Number(document.getElementById("editRuleRecompMathCountInput")?.value || 3)),
     enableMath: !!document.getElementById("editRuleEnableMathChk")?.checked,
     enableRecomp: !!document.getElementById("editRuleEnableRecompChk")?.checked,
-    enableOrientation: !!document.getElementById("editRuleEnableOrientationChk")?.checked
+    enableOrientation: !!document.getElementById("editRuleEnableOrientationChk")?.checked,
+    mathOps,
+    difficulty
   };
 
   const snap = await fetchLatestRoomSnapshot(origPin).catch(() => null);
@@ -7082,12 +7232,556 @@ async function saveEditRoomRulesModal() {
     }).catch(() => {});
   }
 
+  await publishRoomEvent({
+    room_pin: newPin,
+    event_type: "ADMIN_ROOM_RULES_UPDATED",
+    player_key: "admin_system",
+    player_name: getActionActorLabel(),
+    word: JSON.stringify({ rules, difficulty, roomLabel: label, maxStudents: maxPlayers, botCount })
+  }).catch(() => {});
+
+  if (activeRoomPin === newPin && activeRoomState) {
+    activeRoomState.rules = rules;
+    activeRoomState.difficulty = difficulty;
+    activeRoomState.roomLabel = label;
+    activeRoomState.maxStudents = maxPlayers;
+    activeRoomState.botCount = botCount;
+    activeRoomState.mathCycleStartMs = Date.now();
+    lastTriggeredRoomMathCycle = 0;
+  }
+
   recordAdminAuditAction(`Editou/moveu sala ${origPin} -> ${newPin} (${roomCategory})`, label, newPin, "EDIT_ROOM");
   closeEditRoomRulesModal();
   toast(`✅ Sala ${newPin} atualizada e movida!`);
   if (roomCategory === "online") await navigateAdminSubRoute("/painel-de-controle/salas/salas-online");
   else if (roomCategory === "offline_solo" || roomCategory === "offline_bot") await navigateAdminSubRoute("/painel-de-controle/salas/salas-offiline");
   else await navigateAdminSubRoute("/painel-de-controle/salas");
+}
+
+let draftExtractedStoryWords = [];
+let draftExtractedStoryHtml = "";
+const HIDDEN_BUILTIN_STORIES_KEY = "csi_hidden_builtin_stories_v1";
+
+function getHiddenBuiltinStoryTitles() {
+  try {
+    const arr = JSON.parse(localStorage.getItem(HIDDEN_BUILTIN_STORIES_KEY) || "[]");
+    return new Set(Array.isArray(arr) ? arr : []);
+  } catch (e) { return new Set(); }
+}
+
+function toggleCustomGenreInput() {
+  const sel = document.getElementById("storyEditorGenreSelect")?.value || "Conto";
+  document.getElementById("storyEditorCustomGenreGroup")?.classList.toggle("hidden", sel !== "__custom__");
+}
+
+function getSelectedStoryGenre() {
+  const sel = document.getElementById("storyEditorGenreSelect")?.value || "Conto";
+  if (sel === "__custom__") return String(document.getElementById("storyEditorCustomGenreInput")?.value || "").trim() || "Texto Personalizado";
+  return sel;
+}
+
+function onStoryLevelAllToggle() {
+  const allChk = document.getElementById("storyLvlAll");
+  if (allChk?.checked) {
+    document.querySelectorAll(".story-lvl-chk").forEach(c => { c.checked = false; });
+  }
+}
+
+function getSelectedStoryLevels() {
+  const allChk = document.getElementById("storyLvlAll");
+  const picked = [...document.querySelectorAll(".story-lvl-chk:checked")].map(c => c.value);
+  if (allChk?.checked || !picked.length) return ["all"];
+  return picked;
+}
+
+function pickStoryIdxForRoomDifficulty(difficulty = "ef1_5") {
+  const hidden = getHiddenBuiltinStoryTitles();
+  const candidates = [];
+  STORIES.forEach((s, idx) => {
+    if (hidden.has(s.title)) return;
+    const lvls = Array.isArray(s.allowedLevels) && s.allowedLevels.length ? s.allowedLevels : ["all"];
+    if (lvls.includes("all") || lvls.includes(difficulty)) candidates.push(idx);
+  });
+  if (candidates.length) return candidates[Math.floor(Math.random() * candidates.length)];
+  return Math.floor(Math.random() * STORIES.length);
+}
+
+function guessPortugueseGrammarClass(rawWord) {
+  const w = String(rawWord || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (["o", "a", "os", "as", "um", "uma", "uns", "umas"].includes(w)) return "Artigo";
+  if (["e", "mas", "porem", "quando", "porque", "contudo", "entretanto", "ou"].includes(w)) return "Conjunção";
+  if (["de", "do", "da", "em", "no", "na", "para", "com", "sem", "por", "sobre", "entre", "ate"].includes(w)) return "Preposição";
+  if (["ele", "ela", "eles", "elas", "nos", "meu", "minha", "seu", "sua", "nosso", "nossa", "este", "esta", "isso", "aquilo"].includes(w)) return "Pronome";
+  if (["um", "dois", "tres", "quatro", "cinco", "seis", "sete", "oito", "nove", "dez", "doze", "vinte", "cem", "primeiro", "segundo"].includes(w)) return "Numeral";
+  if (w.endsWith("mente") || ["ontem", "hoje", "amanha", "sempre", "nunca", "aqui", "ali", "muito", "pouco", "agora"].includes(w)) return "Advérbio";
+  if (w.endsWith("ar") || w.endsWith("er") || w.endsWith("ir") || w.endsWith("ou") || w.endsWith("ava") || w.endsWith("iam") || w.endsWith("ram")) return "Verbo";
+  if (w.endsWith("oso") || w.endsWith("osa") || w.endsWith("ado") || w.endsWith("ada") || w.endsWith("vel") || w.endsWith("ivo") || w.endsWith("iva")) return "Adjetivo";
+  return "Substantivo";
+}
+
+function autoExtractStoryWords() {
+  const title = String(document.getElementById("storyEditorTitleInput")?.value || "").trim();
+  const body = String(document.getElementById("storyEditorBodyInput")?.value || "").trim();
+  if (!title || body.length < 30) return toast("Escreva o título e o texto completo do conto antes de filtrar.");
+
+  const tokenMatches = [...body.matchAll(/[A-Za-zÀ-ÖØ-öø-ÿ]{3,12}/g)];
+  const chosen = [];
+  const seen = new Set();
+  for (const m of tokenMatches) {
+    const raw = m[0];
+    const cleanUpper = raw.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase().replace(/[^A-Z]/g, "");
+    if (cleanUpper.length < 3 || cleanUpper.length > 12 || seen.has(cleanUpper)) continue;
+    seen.add(cleanUpper);
+    const startIdx = Math.max(0, m.index - 35);
+    const endIdx = Math.min(body.length, m.index + raw.length + 35);
+    const snippet = body.slice(startIdx, endIdx).replace(/\s+/g, " ").trim();
+    chosen.push({
+      word: cleanUpper,
+      raw,
+      display: `(${chosen.length + 1}) ${raw}`,
+      cls: guessPortugueseGrammarClass(raw),
+      sentence: snippet,
+      hint: `Observe o papel da palavra "${raw}" no trecho do conto.`,
+      matchIndex: m.index
+    });
+    if (chosen.length >= 16) break;
+  }
+
+  const badge = document.getElementById("storyFilterStatusBadge");
+  if (chosen.length < 16) {
+    if (badge) badge.textContent = `⚠️ Encontradas apenas ${chosen.length}/16 palavras válidas (3 a 12 letras). Escreva um texto um pouco maior.`;
+    return toast(`Precisamos de 16 palavras distintas entre 3 e 12 letras (encontradas ${chosen.length}).`);
+  }
+
+  let htmlOut = "";
+  let cursor = 0;
+  chosen.sort((a, b) => a.matchIndex - b.matchIndex).forEach((item, idx) => {
+    item.display = `(${idx + 1}) ${item.raw}`;
+    htmlOut += escapeHtml(body.slice(cursor, item.matchIndex));
+    htmlOut += `<span class="word-tag" data-w="${escapeHtml(item.word)}">${escapeHtml(item.display)}</span>`;
+    cursor = item.matchIndex + item.raw.length;
+  });
+  htmlOut += escapeHtml(body.slice(cursor));
+
+  draftExtractedStoryWords = chosen;
+  draftExtractedStoryHtml = `<p>${htmlOut.replace(/\n+/g, "</p><p>")}</p>`;
+
+  const tbody = document.getElementById("storyExtractedWordsBody");
+  if (tbody) {
+    tbody.innerHTML = chosen.map((w, i) => `
+      <tr>
+        <td><strong>${i + 1}</strong></td>
+        <td><strong style="color:var(--accent);">${escapeHtml(w.raw)}</strong> <span style="font-size:0.74rem; color:#94a3b8;">(${escapeHtml(w.word)})</span></td>
+        <td>
+          <select onchange="updateDraftStoryWordClass(${i}, this.value)" style="padding:4px 8px; border-radius:6px; background:#0b1c3d; color:#f8fafc;">
+            ${GRAMMAR_CLASSES.map(c => `<option value="${escapeHtml(c)}" ${w.cls === c ? "selected" : ""}>${escapeHtml(c)}</option>`).join("")}
+          </select>
+        </td>
+        <td style="font-size:0.78rem; color:#cbd5e1;">...${escapeHtml(w.sentence)}...</td>
+      </tr>
+    `).join("");
+  }
+  document.getElementById("storyExtractedPreviewWrap")?.classList.remove("hidden");
+  if (badge) badge.textContent = "✅ 16 palavras filtradas e validadas para a grade 14×14!";
+  toast("✅ 16 palavras filtradas automaticamente! Revise se desejar e clique em Publicar.");
+}
+
+function updateDraftStoryWordClass(idx, newCls) {
+  if (draftExtractedStoryWords[idx]) draftExtractedStoryWords[idx].cls = newCls;
+}
+
+async function publishStoryToDatabase() {
+  if (!authSession) return toast("Faça login primeiro.");
+  if (!isAdminOrModeratorUser() && !(canAccessTeacherGenerator() && currentProfile?.can_publish_stories !== false)) {
+    return toast("Você não tem permissão para publicar contos.");
+  }
+  const title = String(document.getElementById("storyEditorTitleInput")?.value || "").trim();
+  const body = String(document.getElementById("storyEditorBodyInput")?.value || "").trim();
+  if (!title || !body) return toast("Informe título e texto do conto.");
+  if (draftExtractedStoryWords.length !== 16) {
+    autoExtractStoryWords();
+    if (draftExtractedStoryWords.length !== 16) return;
+  }
+
+  const wordsPayload = draftExtractedStoryWords.map(({ word, display, cls, sentence, hint }) => ({ word, display, cls, sentence, hint }));
+  const builtCheck = buildWordSearchMatrix(`chk_${Date.now()}`, wordsPayload);
+  if (!builtCheck || !Array.isArray(builtCheck.grid)) return toast("Erro ao montar grade 14×14 com essas palavras.");
+
+  const genre = getSelectedStoryGenre();
+  const allowedLevels = getSelectedStoryLevels();
+  const payload = {
+    title,
+    genre,
+    body_text: body,
+    html: draftExtractedStoryHtml,
+    words: wordsPayload,
+    difficulty: allowedLevels.includes("all") ? "ef1_5" : allowedLevels[0],
+    allowed_levels: allowedLevels,
+    author_id: authSession?.user?.id || null,
+    author_name: currentProfile?.full_name || currentProfile?.email || "Autor",
+    published: true
+  };
+
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/contos`, {
+    method: "POST",
+    headers: { ...getHeaders(true), "Prefer": "return=representation" },
+    body: JSON.stringify(payload)
+  });
+  if (!res.ok) return toast("Erro ao salvar texto no banco de dados. Verifique se rodou o SQL atualizado.");
+  const rows = await res.json().catch(() => []);
+  const saved = Array.isArray(rows) ? rows[0] : null;
+
+  STORIES.push({
+    id: saved?.id || `db_${Date.now()}`,
+    title,
+    genre,
+    allowedLevels,
+    mathSetting: "na investigação",
+    mathItems: ["evidências", "pistas", "registros"],
+    html: draftExtractedStoryHtml,
+    words: wordsPayload
+  });
+
+  document.getElementById("storyEditorTitleInput").value = "";
+  document.getElementById("storyEditorBodyInput").value = "";
+  document.getElementById("storyExtractedPreviewWrap")?.classList.add("hidden");
+  draftExtractedStoryWords = [];
+  draftExtractedStoryHtml = "";
+  toast(`📚 ${genre} "${title}" publicado e integrado ao jogo!`);
+  await loadPublishedStoriesFromDb();
+}
+
+function openViewStoryModal(storyIdx) {
+  const s = STORIES[storyIdx];
+  if (!s) return;
+  document.getElementById("viewStoryGenreBadge").textContent = `📖 ${String(s.genre || "Conto").toUpperCase()}`;
+  document.getElementById("viewStoryTitle").textContent = s.title || "Texto";
+  const lvls = Array.isArray(s.allowedLevels) && s.allowedLevels.length ? s.allowedLevels : ["all"];
+  document.getElementById("viewStoryLevelsLine").textContent = `Níveis permitidos: ${lvls.includes("all") ? "Todos os níveis" : lvls.join(", ").toUpperCase()}`;
+  document.getElementById("viewStoryHtmlBox").innerHTML = s.html || "";
+  document.getElementById("viewStoryModal")?.classList.remove("hidden");
+}
+
+function closeViewStoryModal() {
+  document.getElementById("viewStoryModal")?.classList.add("hidden");
+}
+
+async function loadPublishedStoriesFromDb() {
+  let dbRows = [];
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/contos?select=id,title,genre,html,words,allowed_levels,author_name,published,created_at&order=created_at.desc&limit=80`, {
+      cache: "no-store",
+      headers: getHeaders(false)
+    });
+    if (res.ok) {
+      const rows = await res.json().catch(() => []);
+      if (Array.isArray(rows)) dbRows = rows;
+    }
+  } catch (e) {}
+
+  const existingTitles = new Set(STORIES.map(s => s.title));
+  dbRows.forEach(r => {
+    if (r.published && r.title && Array.isArray(r.words) && r.words.length === 16 && !existingTitles.has(r.title)) {
+      existingTitles.add(r.title);
+      STORIES.push({
+        id: r.id,
+        isDbStory: true,
+        title: r.title,
+        genre: r.genre || "Conto",
+        allowedLevels: Array.isArray(r.allowed_levels) && r.allowed_levels.length ? r.allowed_levels : ["all"],
+        mathSetting: "na investigação",
+        mathItems: ["evidências", "pistas", "registros"],
+        html: r.html,
+        words: r.words
+      });
+    }
+  });
+
+  const hiddenBuiltins = getHiddenBuiltinStoryTitles();
+  const dbMapByTitle = new Map(dbRows.map(r => [r.title, r]));
+  const combinedRows = STORIES.map((s, idx) => {
+    const dbMatch = dbMapByTitle.get(s.title);
+    const isBuiltIn = !dbMatch && !s.isDbStory;
+    if (isBuiltIn && hiddenBuiltins.has(s.title)) return null;
+    const lvls = dbMatch?.allowed_levels || s.allowedLevels || ["all"];
+    return {
+      idx,
+      dbId: dbMatch?.id || "",
+      isBuiltIn,
+      title: s.title,
+      genre: dbMatch?.genre || s.genre || "Conto",
+      levelsText: lvls.includes("all") ? "Todos os níveis" : lvls.join(", ").toUpperCase(),
+      author: dbMatch?.author_name || "Sistema (Padrão)"
+    };
+  }).filter(Boolean);
+
+  const countEl = document.getElementById("publishedStoriesCountBadge");
+  if (countEl) countEl.textContent = `${combinedRows.length} textos ativos`;
+
+  const tbody = document.getElementById("publishedStoriesListBody");
+  if (tbody) {
+    tbody.innerHTML = combinedRows.length
+      ? combinedRows.map(r => `
+        <tr>
+          <td>
+            <strong style="color:var(--gold);">${escapeHtml(r.title)}</strong>
+            <div style="font-size:0.75rem; color:var(--accent);">📖 ${escapeHtml(r.genre)}</div>
+          </td>
+          <td style="font-size:0.78rem;">${escapeHtml(r.levelsText)}</td>
+          <td style="font-size:0.78rem;">${escapeHtml(r.author)}</td>
+          <td>
+            <div class="mod-btn-row">
+              <button type="button" class="btn-primary btn-xs" onclick="openViewStoryModal(${r.idx})">👁️ Ver</button>
+              ${isAdminOrModeratorUser() ? `<button type="button" class="btn-danger btn-xs" onclick="deletePublishedStoryFromDb('${escapeJsSingle(r.dbId)}', '${escapeJsSingle(r.title)}', ${r.isBuiltIn ? "true" : "false"})">🗑️ Excluir</button>` : ""}
+            </div>
+          </td>
+        </tr>
+      `).join("")
+      : `<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Nenhum texto cadastrado.</td></tr>`;
+  }
+}
+
+async function deletePublishedStoryFromDb(storyId, title = "", isBuiltIn = false) {
+  if (!isAdminOrModeratorUser()) return toast("Apenas administradores e moderadores podem excluir textos.");
+  if (isBuiltIn || !storyId) {
+    const hidden = getHiddenBuiltinStoryTitles();
+    if (title) hidden.add(title);
+    try { localStorage.setItem(HIDDEN_BUILTIN_STORIES_KEY, JSON.stringify(Array.from(hidden))); } catch (e) {}
+    toast(`Texto "${title}" removido da rotação.`);
+    await loadPublishedStoriesFromDb();
+    return;
+  }
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/contos?id=eq.${encodeURIComponent(storyId)}`, {
+    method: "DELETE",
+    headers: getHeaders(true)
+  });
+  if (!res.ok) return toast("Não foi possível excluir o texto do banco.");
+  const idx = STORIES.findIndex(s => String(s.id) === String(storyId) || s.title === title);
+  if (idx >= 0 && STORIES.length > 1) STORIES.splice(idx, 1);
+  toast(`Texto "${title}" excluído definitivamente!`);
+  await loadPublishedStoriesFromDb();
+}
+
+const FOCUS_VISUAL_CONFIG_KEY = "csi_focus_visual_config_v1";
+
+function getDefaultFocusVisualConfig() {
+  return {
+    disabled: false,
+    disabledMessage: "O Modo Foco está temporariamente desativado para ajustes visuais.",
+    profiles: {
+      mobile_portrait: { gridSize: 96, cellFont: 15, cellGap: 2, chipFont: 12, wordsPos: "top" },
+      mobile_landscape: { gridSize: 82, cellFont: 14, cellGap: 2, chipFont: 11, wordsPos: "left" },
+      tablet: { gridSize: 78, cellFont: 17, cellGap: 3, chipFont: 13, wordsPos: "left" },
+      desktop: { gridSize: 72, cellFont: 20, cellGap: 4, chipFont: 13, wordsPos: "left" }
+    }
+  };
+}
+
+function mergeFocusVisualDefaults(raw) {
+  const def = getDefaultFocusVisualConfig();
+  const src = raw && typeof raw === "object" ? raw : {};
+  return {
+    disabled: !!src.disabled,
+    disabledMessage: String(src.disabledMessage || def.disabledMessage),
+    profiles: {
+      mobile_portrait: { ...def.profiles.mobile_portrait, ...(src.profiles?.mobile_portrait || {}) },
+      mobile_landscape: { ...def.profiles.mobile_landscape, ...(src.profiles?.mobile_landscape || {}) },
+      tablet: { ...def.profiles.tablet, ...(src.profiles?.tablet || {}) },
+      desktop: { ...def.profiles.desktop, ...(src.profiles?.desktop || {}) }
+    }
+  };
+}
+
+let focusVisualConfig = (() => {
+  try {
+    const raw = localStorage.getItem(FOCUS_VISUAL_CONFIG_KEY);
+    return raw ? mergeFocusVisualDefaults(JSON.parse(raw)) : getDefaultFocusVisualConfig();
+  } catch (e) {
+    return getDefaultFocusVisualConfig();
+  }
+})();
+
+function applyFocusVisualConfigToDom() {
+  const btn = document.getElementById("btnEnterFocusMode");
+  if (btn) {
+    if (focusVisualConfig.disabled) {
+      btn.style.background = "#475569";
+      btn.style.borderColor = "#64748b";
+      btn.style.color = "#cbd5e1";
+      btn.style.opacity = "0.65";
+      btn.style.filter = "grayscale(1)";
+      btn.title = focusVisualConfig.disabledMessage || "Modo Foco desativado";
+    } else {
+      btn.style.background = "";
+      btn.style.borderColor = "";
+      btn.style.color = "";
+      btn.style.opacity = "";
+      btn.style.filter = "";
+      btn.title = "";
+    }
+  }
+
+  let styleEl = document.getElementById("csiDynamicFocusVisualStyle");
+  if (!styleEl) {
+    styleEl = document.createElement("style");
+    styleEl.id = "csiDynamicFocusVisualStyle";
+    document.head.appendChild(styleEl);
+  }
+  const p = focusVisualConfig.profiles || getDefaultFocusVisualConfig().profiles;
+  const cssForWordsPos = (pos) => pos === "bottom"
+    ? "flex-direction: column-reverse !important; display: flex !important;"
+    : (pos === "top" ? "grid-template-columns: 1fr !important; display: grid !important;" : "grid-template-columns: minmax(190px, 0.72fr) 1fr !important; display: grid !important;");
+
+  styleEl.textContent = `
+    #matchFocusModeOverlay .focus-mode-grid-wrap { ${cssForWordsPos(p.desktop.wordsPos)} }
+    #focusWsGrid { width: min(${p.desktop.gridSize}dvh, 760px) !important; max-width: 100% !important; gap: ${p.desktop.cellGap}px !important; }
+    #focusWsGrid .cell { font-size: ${p.desktop.cellFont}px !important; }
+    #focusWordChips .chip { font-size: ${p.desktop.chipFont}px !important; }
+    @media (max-width: 1024px) and (min-width: 721px) {
+      #matchFocusModeOverlay .focus-mode-grid-wrap { ${cssForWordsPos(p.tablet.wordsPos)} }
+      #focusWsGrid { width: min(${p.tablet.gridSize}vw, 74dvh) !important; gap: ${p.tablet.cellGap}px !important; }
+      #focusWsGrid .cell { font-size: ${p.tablet.cellFont}px !important; }
+      #focusWordChips .chip { font-size: ${p.tablet.chipFont}px !important; }
+    }
+    @media (max-width: 720px) and (orientation: portrait) {
+      #matchFocusModeOverlay .focus-mode-grid-wrap { ${cssForWordsPos(p.mobile_portrait.wordsPos)} }
+      #focusWsGrid, #arenaWsGrid { width: ${p.mobile_portrait.gridSize}% !important; max-width: 100% !important; gap: ${p.mobile_portrait.cellGap}px !important; }
+      #focusWsGrid .cell, #arenaWsGrid .cell { font-size: ${p.mobile_portrait.cellFont}px !important; }
+      #focusWordChips .chip, #arenaWordChips .chip { font-size: ${p.mobile_portrait.chipFont}px !important; }
+    }
+    @media (max-height: 560px) and (orientation: landscape) {
+      #matchFocusModeOverlay .focus-mode-grid-wrap { ${cssForWordsPos(p.mobile_landscape.wordsPos)} }
+      #focusWsGrid, #arenaWsGrid { width: min(${p.mobile_landscape.gridSize}dvh, 58vw) !important; height: min(${p.mobile_landscape.gridSize}dvh, 58vw) !important; gap: ${p.mobile_landscape.cellGap}px !important; }
+      #focusWsGrid .cell, #arenaWsGrid .cell { font-size: ${p.mobile_landscape.cellFont}px !important; }
+      #focusWordChips .chip, #arenaWordChips .chip { font-size: ${p.mobile_landscape.chipFont}px !important; }
+    }
+  `;
+}
+
+function isDesktopComputerForFocusStudio() {
+  const isTouchMobileUa = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || "");
+  return !isTouchMobileUa && window.innerWidth >= 960;
+}
+
+function openFocusVisualStudio() {
+  const chk = document.getElementById("focusDisableToggleChk");
+  const msgEl = document.getElementById("focusDisabledMessageInput");
+  if (chk) chk.checked = !!focusVisualConfig.disabled;
+  if (msgEl) msgEl.value = focusVisualConfig.disabledMessage || "";
+
+  const errBox = document.getElementById("focusStudioDesktopOnlyError");
+  const editorBox = document.getElementById("focusStudioEditorBox");
+  if (!isDesktopComputerForFocusStudio()) {
+    errBox?.classList.remove("hidden");
+    editorBox?.classList.add("hidden");
+    return;
+  }
+  errBox?.classList.add("hidden");
+  editorBox?.classList.remove("hidden");
+  loadFocusStudioProfileInputs();
+}
+
+function loadFocusStudioProfileInputs() {
+  const devKey = document.getElementById("focusStudioDeviceSelect")?.value || "mobile_portrait";
+  const prof = focusVisualConfig.profiles?.[devKey] || getDefaultFocusVisualConfig().profiles[devKey];
+  document.getElementById("focusStudioGridSizeRange").value = String(prof.gridSize);
+  document.getElementById("focusStudioCellFontRange").value = String(prof.cellFont);
+  document.getElementById("focusStudioCellGapRange").value = String(prof.cellGap);
+  document.getElementById("focusStudioChipFontRange").value = String(prof.chipFont);
+  document.getElementById("focusStudioWordsPosSelect").value = prof.wordsPos || "top";
+  renderFocusStudioPreview();
+}
+
+function onFocusStudioControlChange() {
+  const devKey = document.getElementById("focusStudioDeviceSelect")?.value || "mobile_portrait";
+  focusVisualConfig.profiles[devKey] = {
+    gridSize: Number(document.getElementById("focusStudioGridSizeRange")?.value || 86),
+    cellFont: Number(document.getElementById("focusStudioCellFontRange")?.value || 16),
+    cellGap: Number(document.getElementById("focusStudioCellGapRange")?.value || 2),
+    chipFont: Number(document.getElementById("focusStudioChipFontRange")?.value || 12),
+    wordsPos: document.getElementById("focusStudioWordsPosSelect")?.value || "top"
+  };
+  renderFocusStudioPreview();
+}
+
+function renderFocusStudioPreview() {
+  const devKey = document.getElementById("focusStudioDeviceSelect")?.value || "mobile_portrait";
+  const prof = focusVisualConfig.profiles[devKey];
+  document.getElementById("focusStudioGridSizeVal").textContent = `${prof.gridSize}%`;
+  document.getElementById("focusStudioCellFontVal").textContent = `${prof.cellFont}px`;
+  document.getElementById("focusStudioCellGapVal").textContent = `${prof.cellGap}px`;
+  document.getElementById("focusStudioChipFontVal").textContent = `${prof.chipFont}px`;
+
+  const dims = {
+    mobile_portrait: { w: 260, h: 430, label: "PRÉVIA EM TEMPO REAL — CELULAR VERTICAL" },
+    mobile_landscape: { w: 480, h: 250, label: "PRÉVIA EM TEMPO REAL — CELULAR HORIZONTAL" },
+    tablet: { w: 500, h: 350, label: "PRÉVIA EM TEMPO REAL — TABLET" },
+    desktop: { w: 560, h: 340, label: "PRÉVIA EM TEMPO REAL — COMPUTADOR" }
+  }[devKey];
+
+  const lbl = document.getElementById("focusStudioPreviewLabel");
+  if (lbl) lbl.textContent = dims.label;
+
+  const stage = document.getElementById("focusVisualPreviewStage");
+  if (!stage) return;
+  stage.style.width = `${dims.w}px`;
+  stage.style.height = `${dims.h}px`;
+
+  const chipsHtml = ["(1) Doze", "(2) torre", "(3) relógio", "(4) sino", "(5) ouro", "(6) guarda"].map(w =>
+    `<span style="display:inline-block; padding:2px 6px; border-radius:6px; background:#0f244c; border:1px solid rgba(56,189,248,0.3); font-size:${Math.max(8, Math.round(prof.chipFont * 0.85))}px; font-weight:700; color:#e2e8f0;">${w}</span>`
+  ).join("");
+  const wordsBlock = `<div style="display:flex; flex-wrap:wrap; gap:4px; align-content:flex-start;">${chipsHtml}</div>`;
+
+  const cells = [];
+  const sampleLetters = "CONSERTOUZAEOEJJSBUMVOFTONPLBOUVABXEEIDGEEL";
+  for (let i = 0; i < 196; i++) {
+    const ch = sampleLetters[i % sampleLetters.length];
+    cells.push(`<div style="aspect-ratio:1/1; display:flex; align-items:center; justify-content:center; background:#10264e; border:1px solid rgba(125,211,252,0.2); border-radius:3px; font-weight:900; font-size:${Math.max(7, Math.round(prof.cellFont * 0.55))}px; color:#f8fafc;">${ch}</div>`);
+  }
+  const gridBlock = `<div style="width:${prof.gridSize}%; max-width:${dims.h - 55}px; margin:0 auto; display:grid; grid-template-columns:repeat(14, minmax(0,1fr)); gap:${prof.cellGap}px; background:#051026; padding:4px; border-radius:8px; border:1px solid rgba(56,189,248,0.25);">${cells.join("")}</div>`;
+
+  if (prof.wordsPos === "left") {
+    stage.innerHTML = `<div style="display:grid; grid-template-columns: 0.65fr 1fr; gap:8px; height:100%; align-items:center;">${wordsBlock}${gridBlock}</div>`;
+  } else if (prof.wordsPos === "bottom") {
+    stage.innerHTML = `<div style="display:flex; flex-direction:column; gap:8px; height:100%; justify-content:center;">${gridBlock}${wordsBlock}</div>`;
+  } else {
+    stage.innerHTML = `<div style="display:flex; flex-direction:column; gap:8px; height:100%; justify-content:center;">${wordsBlock}${gridBlock}</div>`;
+  }
+}
+
+async function persistFocusVisualConfigToServer() {
+  try { localStorage.setItem(FOCUS_VISUAL_CONFIG_KEY, JSON.stringify(focusVisualConfig)); } catch (e) {}
+  applyFocusVisualConfigToDom();
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/platform_config?id=eq.global`, {
+    method: "PATCH",
+    headers: { ...getHeaders(true), "Prefer": "return=minimal" },
+    body: JSON.stringify({ focus_config: focusVisualConfig, updated_at: new Date().toISOString() })
+  });
+  return res.ok;
+}
+
+async function saveFocusDisableToggleOnly() {
+  if (!canAccessControlPanel()) return toast("Acesso negado.");
+  focusVisualConfig.disabled = !!document.getElementById("focusDisableToggleChk")?.checked;
+  focusVisualConfig.disabledMessage = String(document.getElementById("focusDisabledMessageInput")?.value || "").trim() || "O Modo Foco está temporariamente desativado.";
+  const ok = await persistFocusVisualConfigToServer();
+  toast(ok ? "✅ Status do Modo Foco salvo e aplicado no site!" : "⚠️ Salvo localmente (execute o SQL atualizado no Supabase para sincronizar com todos).");
+}
+
+async function saveFocusVisualSettingsToPlatform() {
+  if (!canAccessControlPanel()) return toast("Acesso negado.");
+  if (!isDesktopComputerForFocusStudio()) return toast("Este recurso só pode ser usado em um computador.");
+  focusVisualConfig.disabled = !!document.getElementById("focusDisableToggleChk")?.checked;
+  focusVisualConfig.disabledMessage = String(document.getElementById("focusDisabledMessageInput")?.value || "").trim() || "O Modo Foco está temporariamente desativado.";
+  const ok = await persistFocusVisualConfigToServer();
+  toast(ok ? "🚀 Visual do Modo Foco e Tabuleiro enviado e aplicado para todos os dispositivos!" : "⚠️ Aplicado localmente (execute o SQL atualizado no Supabase para sincronizar globalmente).");
+}
+
+async function resetFocusVisualSettings() {
+  focusVisualConfig = getDefaultFocusVisualConfig();
+  loadFocusStudioProfileInputs();
+  applyFocusVisualConfigToDom();
+  toast("Padrão restaurado na prévia. Clique em Enviar para publicar.");
 }
 
 async function assertRoomActionAllowed() {
