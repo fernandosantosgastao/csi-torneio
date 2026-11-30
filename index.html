@@ -488,14 +488,32 @@
         overflow-x: hidden;
       }
       #arenaWsGrid {
-        width: 100% !important;
-        max-width: 100% !important;
+        width: min(100%, 74dvh) !important;
+        max-width: min(100%, 74dvh) !important;
+        margin: 0 auto;
         gap: 2px !important;
         padding: 4px !important;
       }
       #arenaWsGrid .cell {
-        font-size: clamp(0.92rem, 4.35vw, 1.35rem) !important;
+        font-size: clamp(0.88rem, 4.2vw, 1.3rem) !important;
         border-radius: 4px;
+      }
+    }
+
+    @media (max-height: 520px) and (orientation: landscape) {
+      .ws-grid,
+      #arenaWsGrid,
+      body.focus-wordsearch-mode .ws-grid {
+        width: min(92vw, 66dvh, 520px) !important;
+        max-width: min(92vw, 66dvh, 520px) !important;
+        height: min(92vw, 66dvh, 520px) !important;
+        margin: 0 auto;
+        gap: 2px !important;
+        padding: 4px !important;
+      }
+      .ws-grid .cell,
+      #arenaWsGrid .cell {
+        font-size: clamp(0.75rem, 3.2dvh, 1.15rem) !important;
       }
     }
 
@@ -3023,6 +3041,6 @@
     }
   })();
 </script>
-<script src="/app.js?v=72"></script>
+<script src="/app.js?v=73"></script>
 </body>
 </html>
