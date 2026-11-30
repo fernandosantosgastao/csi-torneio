@@ -3756,29 +3756,60 @@ function saveActiveMatchContext(extra = {}) {
 
 function clearSavedMatchContext() { try { localStorage.removeItem(ACTIVE_MATCH_STORAGE_KEY); } catch (e) {} clearPendingMathSession(); }
 
+function getOfflineStoryProgressKey(pin = activeRoomPin) {
+  const uid = authSession?.user?.id || "guest";
+  return `csi_story_prog_${uid}_${String(pin || "SOLO01").trim().toUpperCase()}`;
+}
+
+function saveOfflineStoryProgressLocal() {
+  if (!isOfflineBotMode || !activeRoomState) return;
+  try {
+    const me = getCurrentPlayerRecord();
+    localStorage.setItem(getOfflineStoryProgressKey(activeRoomPin), JSON.stringify({
+      stage: Number(activeRoomState.stage || 1),
+      storyIdx: Number(activeRoomState.storyIdx || 0),
+      score: Number(me?.score || 0),
+      claimedWords: activeRoomState.claimedWords || {},
+      grid: activeRoomState.grid || null,
+      wordPlacements: activeRoomState.wordPlacements || null,
+      updatedAt: Date.now()
+    }));
+  } catch (e) {}
+}
+
+function loadOfflineStoryProgressLocal(pin) {
+  try {
+    const raw = localStorage.getItem(getOfflineStoryProgressKey(pin));
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) { return null; }
+}
+
 async function startOfflineBotSoloMatch(customPin = "SOLO01", customCategory = "offline_bot", customLabel = "Modo Offline", customBotCount = 1) {
   if (isTeacherOnlyUser()) {
     toast("Conta de professor não entra em partidas de jogo.");
     return navigateToRoute("/portal-do-professor");
   }
 
+  const cleanPin = String(customPin || "SOLO01").trim().toUpperCase();
+  let effectiveCategory = customCategory || "offline_bot";
+  let effectiveLabel = customLabel || "Modo Offline";
+  let effectiveBotCount = Number(customBotCount ?? 1);
+  let roomRules = {};
+  let roomDifficulty = "ef1_5";
+
   if (navigator.onLine !== false) {
     try {
-      const ac = typeof AbortController !== "undefined" ? new AbortController() : null;
-      const tid = ac ? setTimeout(() => { try { ac.abort(); } catch (e) {} }, 2000) : null;
-      const res = await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.OFFLINE&select=pin,closed,admin_locked,state&limit=1`, {
-        cache: "no-store",
-        headers: { "apikey": SUPABASE_KEY },
-        signal: ac ? ac.signal : undefined
-      });
-      if (tid) clearTimeout(tid);
-      if (res.ok) {
-        const rows = await res.json().catch(() => []);
-        const offlineRow = Array.isArray(rows) ? rows[0] : null;
-        const offlineBlocked = !!(offlineRow && (offlineRow.closed || offlineRow.admin_locked || offlineRow.state?.closed || offlineRow.state?.adminLocked));
+      const snap = await fetchLatestRoomSnapshot(cleanPin).catch(() => null);
+      if (snap) {
+        const offlineBlocked = !!(snap.closed || snap.admin_locked || snap.state?.closed || snap.state?.adminLocked);
         if (offlineBlocked && !canLockOrTesterAccessRoom()) {
-          return toast("Salas Offline foram fechadas pela moderação no momento.");
+          return toast("Esta sala está fechada pela moderação no momento.");
         }
+        effectiveCategory = snap.room_category || snap.state?.roomCategory || effectiveCategory;
+        effectiveLabel = snap.state?.roomLabel || effectiveLabel;
+        effectiveBotCount = effectiveCategory === "offline_solo" ? 0 : Number(snap.bot_count ?? snap.state?.botCount ?? effectiveBotCount);
+        roomRules = snap.state?.rules || {};
+        roomDifficulty = snap.difficulty || snap.state?.difficulty || roomDifficulty;
       }
     } catch (e) {}
   }
@@ -3787,47 +3818,108 @@ async function startOfflineBotSoloMatch(customPin = "SOLO01", customCategory = "
   resetRecompState();
   isOfflineBotMode = true;
   const nick = authSession ? (currentProfile?.full_name || currentProfile?.email || "Jogador") : "Jogador sem conta";
-  const cls = "Offline", storyIdx = Math.floor(Math.random() * STORIES.length), story = STORIES[storyIdx];
-  const built = buildWordSearchMatrix(`offline_bot_${Date.now()}`, story.words);
+  const cls = "Offline";
 
-  const localRoomState = {
-    pin: "SOLO01", roomLabel: "Modo Offline", isOfflineSolo: true, started: true, ended: false, closed: false, entriesLocked: false,
-    autoRecompCount: AUTO_RECOMP_DEFAULT_COUNT, mathCycleStartMs: Date.now(), stage: 1, storyIdx,
-    grid: built.grid, wordPlacements: built.placements, claimedWords: {},
-    players: {
-      p_solo_player: { key: "p_solo_player", name: nick, cls, stageScore: 0, score: 0, words: [], mathSolved: 0, eliminated: false, eliminatedPermanent: false, removedFromRoom: false, penaltyUntilMs: 0 },
-      p_bot_lulu: { key: "p_bot_lulu", name: "Bot Lulu", cls: "Bot", stageScore: 0, score: 0, words: [], mathSolved: 0, eliminated: false, eliminatedPermanent: false, removedFromRoom: false, penaltyUntilMs: 0 }
+  const savedLocal = authSession ? loadOfflineStoryProgressLocal(cleanPin) : null;
+  const profileLevel = authSession ? Math.max(1, Number(currentProfile?.offline_level || 1)) : 1;
+  const targetStage = Math.max(profileLevel, Number(savedLocal?.stage || 1));
+  const useSavedBoard = !!(savedLocal && Number(savedLocal.stage) === targetStage && Array.isArray(savedLocal.grid) && savedLocal.grid.length === GRID_SIZE);
+  const storyIdx = useSavedBoard ? Number(savedLocal.storyIdx || 0) % STORIES.length : ((targetStage - 1) % STORIES.length);
+  const story = STORIES[storyIdx];
+  const built = useSavedBoard
+    ? { grid: savedLocal.grid, placements: savedLocal.wordPlacements || [] }
+    : buildWordSearchMatrix(`offline_${cleanPin}_st_${targetStage}_${Date.now()}`, story.words);
+
+  const hasBots = effectiveCategory === "offline_bot" && effectiveBotCount > 0;
+  const playersObj = {
+    p_solo_player: {
+      key: "p_solo_player",
+      name: nick,
+      cls,
+      stageScore: 0,
+      score: Number(savedLocal?.score || 0),
+      words: Object.keys(useSavedBoard ? (savedLocal.claimedWords || {}) : {}),
+      mathSolved: 0,
+      eliminated: false,
+      eliminatedPermanent: false,
+      removedFromRoom: false,
+      penaltyUntilMs: 0
     }
   };
+  if (hasBots) {
+    playersObj.p_bot_lulu = { key: "p_bot_lulu", name: "Bot Lulu", cls: "Bot", stageScore: 0, score: 0, words: [], mathSolved: 0, eliminated: false, eliminatedPermanent: false, removedFromRoom: false, penaltyUntilMs: 0 };
+  }
 
-  activeRoomPin = "SOLO01"; activeRoomState = localRoomState; activeRoomMeta = { pin: "SOLO01", state: localRoomState };
+  const localRoomState = {
+    pin: cleanPin,
+    roomLabel: effectiveLabel,
+    roomCategory: effectiveCategory,
+    difficulty: roomDifficulty,
+    botCount: hasBots ? effectiveBotCount : 0,
+    rules: roomRules,
+    isOfflineSolo: true,
+    started: true,
+    ended: false,
+    closed: false,
+    entriesLocked: false,
+    autoRecompCount: AUTO_RECOMP_DEFAULT_COUNT,
+    mathCycleStartMs: Date.now(),
+    stage: targetStage,
+    storyIdx,
+    grid: built.grid,
+    wordPlacements: built.placements,
+    claimedWords: useSavedBoard ? (savedLocal.claimedWords || {}) : {},
+    players: playersObj
+  };
+
+  activeRoomPin = cleanPin; activeRoomState = localRoomState; activeRoomMeta = { pin: cleanPin, state: localRoomState };
   activePlayerNick = nick; activePlayerClass = cls; lastTriggeredRoomMathCycle = 0;
 
-  mathSessionState = { active: false, mode: null, remainingCount: 0, totalCount: 0, attemptsLeft: MAX_MATH_ATTEMPTS_PER_QUESTION, task: null, subtitle: "", lastStageObserved: 1 };
+  if (authSession) {
+    try {
+      localStorage.setItem(ACTIVE_MATCH_STORAGE_KEY, JSON.stringify({
+        isOffline: true,
+        pin: cleanPin,
+        category: effectiveCategory,
+        label: effectiveLabel,
+        botCount: hasBots ? effectiveBotCount : 0,
+        nick,
+        cls
+      }));
+    } catch (e) {}
+  }
+
+  mathSessionState = { active: false, mode: null, remainingCount: 0, totalCount: 0, attemptsLeft: MAX_MATH_ATTEMPTS_PER_QUESTION, task: null, subtitle: "", lastStageObserved: targetStage };
   document.getElementById("twoMinMathModal")?.classList.add("hidden");
 
   document.body.classList.remove("auth-standalone-active");
   document.querySelectorAll(".route-view").forEach(sec => sec.classList.add("hidden"));
   document.getElementById("activeArenaSection")?.classList.remove("hidden");
   document.getElementById("btnLeaveActiveRoom")?.classList.remove("hidden");
-  document.getElementById("arenaPlayerTitle").textContent = `${nick} • Bot Lulu`;
-  document.getElementById("arenaRoomSub").textContent = authSession ? "(Conta conectada)" : "(Sem conta)";
+  document.getElementById("arenaPlayerTitle").textContent = hasBots ? `${nick} • Bot Lulu` : nick;
+  document.getElementById("arenaRoomSub").textContent = authSession ? `(Conta conectada • Nível ${targetStage})` : "(Sem conta)";
 
-  updateOnlineCounterUi(); renderArenaBoard(true); startTwoMinMathLoop();
+  updateOnlineCounterUi(); renderArenaBoard(true); startTwoMinMathLoop(); saveOfflineStoryProgressLocal();
 
-  if (offlineBotInterval) clearInterval(offlineBotInterval);
-  offlineBotInterval = setInterval(() => {
-    if (!isOfflineBotMode || !activeRoomState || activeRoomState.closed) return;
-    const st = STORIES[(activeRoomState.storyIdx || 0) % STORIES.length];
-    const claimed = activeRoomState.claimedWords || {};
-    const pending = (st?.words || []).filter(w => !claimed[w.word]);
-    if (!pending.length) return;
-    const pick = pending[Math.floor(Math.random() * pending.length)];
-    claimed[pick.word] = { by: "Bot Lulu", points: 100 };
-    const botPlayer = activeRoomState.players?.p_bot_lulu;
-    if (botPlayer) { botPlayer.score = Number(botPlayer.score || 0) + 100; botPlayer.stageScore = Number(botPlayer.stageScore || 0) + 100; (botPlayer.words = botPlayer.words || []).push(pick.word); }
-    checkAll16WordsCompletedAutoAdvance(); renderArenaBoard(false);
-  }, 14000);
+  if (offlineBotInterval) { clearInterval(offlineBotInterval); offlineBotInterval = null; }
+  if (hasBots) {
+    offlineBotInterval = setInterval(() => {
+      if (!isOfflineBotMode || !activeRoomState || activeRoomState.closed || Number(activeRoomState.botCount || 0) <= 0) {
+        clearInterval(offlineBotInterval);
+        offlineBotInterval = null;
+        return;
+      }
+      const st = STORIES[(activeRoomState.storyIdx || 0) % STORIES.length];
+      const claimed = activeRoomState.claimedWords || {};
+      const pending = (st?.words || []).filter(w => !claimed[w.word]);
+      if (!pending.length) return;
+      const pick = pending[Math.floor(Math.random() * pending.length)];
+      claimed[pick.word] = { by: "Bot Lulu", points: 100 };
+      const botPlayer = activeRoomState.players?.p_bot_lulu;
+      if (botPlayer) { botPlayer.score = Number(botPlayer.score || 0) + 100; botPlayer.stageScore = Number(botPlayer.stageScore || 0) + 100; (botPlayer.words = botPlayer.words || []).push(pick.word); }
+      checkAll16WordsCompletedAutoAdvance(); renderArenaBoard(false);
+    }, 14000);
+  }
 }
 
 function getHeaders(json = false) {
@@ -5136,6 +5228,10 @@ async function restoreMatchIfSavedAfterReload() {
     if (!raw) return;
     const saved = JSON.parse(raw);
     if (!saved?.pin || !saved?.nick) return;
+    if (saved.isOffline) {
+      await startOfflineBotSoloMatch(saved.pin, saved.category || "offline_solo", saved.label || "Modo Offline", Number(saved.botCount || 0));
+      return;
+    }
     const row = ensureRoomRowHasGrid(await fetchLatestRoomSnapshot(saved.pin));
     if (!row || !row.state?.grid) { clearSavedMatchContext(); return; }
     const pKey = makePlayerKey(saved.nick, saved.cls || "Geral");
@@ -5444,6 +5540,12 @@ function applyEventToLocalRoom(ev, opts = {}) {
         if (cfg.roomLabel) activeRoomState.roomLabel = cfg.roomLabel;
         if (cfg.maxStudents) activeRoomState.maxStudents = Number(cfg.maxStudents);
         if (typeof cfg.botCount !== "undefined") activeRoomState.botCount = Number(cfg.botCount);
+        if (cfg.roomCategory) activeRoomState.roomCategory = cfg.roomCategory;
+        if (Number(activeRoomState.botCount || 0) <= 0 || activeRoomState.roomCategory === "offline_solo") {
+          if (offlineBotInterval) { clearInterval(offlineBotInterval); offlineBotInterval = null; }
+          if (activeRoomState.players?.p_bot_lulu) delete activeRoomState.players.p_bot_lulu;
+          renderArenaBoard(false);
+        }
         activeRoomState.mathCycleStartMs = Date.now();
         lastTriggeredRoomMathCycle = 0;
         const bannerEl = document.getElementById("arenaMathBanner");
@@ -6358,25 +6460,28 @@ async function resolveTwoMinMath(choice) {
       me.eliminated = false;
       me.penaltyUntilMs = 0;
       await publishRoomEvent({ room_pin: activeRoomPin, event_type: "RECOMP_COMPLETED", player_key: playerKey, player_name: activePlayerNick, player_class: activePlayerClass, points: 50 });
+      if (authSession) queueOfflineProgressSync(Number(activeRoomState?.stage || 1), 50, 2, []).catch(() => {});
       toast("🎉 Recomposição concluída! Você voltou para a partida.");
     } else {
       await publishRoomEvent({ room_pin: activeRoomPin, event_type: "MATH_SOLVED", player_key: playerKey, player_name: activePlayerNick, player_class: activePlayerClass, points: 60 });
+      if (authSession) queueOfflineProgressSync(Number(activeRoomState?.stage || 1), 60, 3, []).catch(() => {});
       if (finishedMode === "all_words_16") {
         toast("🎉 Todas as 16 palavras e as 3 contas concluídas! +60 pts");
         if (isOfflineBotMode && activeRoomState) {
-          const nextIdx = ((activeRoomState.storyIdx || 0) + 1) % STORIES.length;
+          const nextStage = Number(activeRoomState.stage || 1) + 1;
+          const nextIdx = (nextStage - 1) % STORIES.length;
           const nextStory = STORIES[nextIdx];
-          const builtNext = buildWordSearchMatrix(`offline_bot_${Date.now()}`, nextStory.words);
-          activeRoomState.stage = Number(activeRoomState.stage || 1) + 1;
+          const builtNext = buildWordSearchMatrix(`offline_${activeRoomPin}_st_${nextStage}_${Date.now()}`, nextStory.words);
+          activeRoomState.stage = nextStage;
           activeRoomState.storyIdx = nextIdx;
           activeRoomState.grid = builtNext.grid;
           activeRoomState.wordPlacements = builtNext.placements;
           activeRoomState.claimedWords = {};
           autoStageAdvanceInFlight = false;
           if (authSession) {
-            const mePts = Number(getCurrentPlayerRecord()?.score || 100);
-            queueOfflineProgressSync(activeRoomState.stage, mePts, 10, [`nivel_${activeRoomState.stage - 1}`]).catch(() => {});
+            queueOfflineProgressSync(nextStage, 0, 10, [`nivel_${nextStage - 1}`]).catch(() => {});
           }
+          saveOfflineStoryProgressLocal();
           renderArenaBoard(true);
         } else {
           await advanceTournamentStageOrFinishPodium();
@@ -6598,6 +6703,10 @@ async function checkGrammarChoice(cls) {
     });
     if (activeRoomState?.claimedWords?.[word]?.by === activePlayerNick || isOfflineBotMode) {
       toast(`✅ Correto! +${pts} pts (${itemToClaim.cls})`);
+      if (authSession) {
+        queueOfflineProgressSync(Number(activeRoomState?.stage || 1), pts, Math.max(1, Math.floor(pts / 20)), []).catch(() => {});
+      }
+      saveOfflineStoryProgressLocal();
     }
     flushPendingMathAfterQuiz();
   } else {
