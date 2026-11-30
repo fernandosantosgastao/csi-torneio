@@ -17,6 +17,7 @@ const MATH_INTERVAL_MS = 120000;
 const STAGE_MATH_COUNT = 3;
 const RECOMP_MATH_COUNT = 3;
 const MAX_MATH_ATTEMPTS_PER_QUESTION = 3;
+const MAX_RECOMP_ERRORS = 2;
 const AUTO_RECOMP_DEFAULT_COUNT = 2;
 const PENALTY_DEFAULT_MS = 120000;
 const RESTORE_WINDOW_DAYS = 30;
@@ -595,9 +596,9 @@ async function submitOrientationPracticeTest() {
   const allCorrect = orientationState.questions.every(q => orientationState.answers[q.id] === q.correct);
   if (!allCorrect) {
     recompState.grammarErrors = Number(recompState.grammarErrors || 0) + 1;
-    if (recompState.grammarErrors >= 3) {
+    if (recompState.grammarErrors >= MAX_RECOMP_ERRORS) {
       await triggerPermanentEliminationFromRecomposition(
-        "Você errou 3 vezes na revisão de gramática da recomposição. Você foi eliminado e está no modo de visualização."
+        "Você errou 2 vezes na revisão de gramática da recomposição. Você foi eliminado e está no modo de visualização."
       );
       return;
     }
@@ -609,7 +610,7 @@ async function submitOrientationPracticeTest() {
     orientationState.answers = {};
     renderOrientationQuestionsList(orientationState.questions);
     if (fb) {
-      fb.textContent = `Ainda há erro na classificação (${recompState.grammarErrors}/3 erros). Releia as explicações acima e tente novamente.`;
+      fb.textContent = `Ainda há erro na classificação (${recompState.grammarErrors}/${MAX_RECOMP_ERRORS} erros). Releia as explicações acima e tente novamente.`;
       fb.classList.remove("hidden");
     }
     return;
@@ -4185,7 +4186,7 @@ function syncEliminationPenaltyUi() {
     if (descEl) {
       descEl.textContent = recompState.reason === "math"
         ? "Você errou 3 questões de matemática. Espere 2 min ou resolva 3 questões de matemática para voltar."
-        : "Você errou 3 tentativas de classificação. Espere 2 min ou faça uma revisão de gramática para voltar.";
+        : "Você errou 2 tentativas de classificação. Espere 2 min ou faça uma revisão de gramática para voltar.";
     }
     updateRecompChoiceCountdowns();
   } else {
@@ -4234,7 +4235,7 @@ function updateRecompChoiceCountdowns() {
   if (arenaClock && recompState.waitEndsAtMs) arenaClock.textContent = `ESPERA: ${formatted}`;
 }
 
-async function triggerPermanentEliminationFromRecomposition(reasonMsg = "Você errou 3 vezes na recomposição. Você pode acompanhar a partida sem participar.") {
+async function triggerPermanentEliminationFromRecomposition(reasonMsg = "Você errou 2 vezes na recomposição. Você pode acompanhar a partida sem participar.") {
   const me = getCurrentPlayerRecord();
   const playerKey = isOfflineBotMode ? "p_solo_player" : makePlayerKey(activePlayerNick, activePlayerClass);
   resetRecompState();
@@ -4302,19 +4303,19 @@ function openRecompositionChoiceModal(reason = recompState.reason || "all", targ
 
   if (normalizedReason === "math") {
     if (titleEl) titleEl.textContent = "Você atingiu o limite de 3 erros!";
-    if (descEl) descEl.innerHTML = "Espere <strong>2 minutos</strong> ou acerte <strong>3 contas</strong> para voltar (errar 3 vezes nas contas elimina você):";
+    if (descEl) descEl.innerHTML = "Espere <strong>2 minutos</strong> ou acerte <strong>3 contas</strong> para voltar (errar 2 vezes na recomposição elimina você):";
     if (waitBtn) waitBtn.textContent = "⏳ Esperar 2 minutos";
     if (mathBtn) { mathBtn.classList.remove("hidden"); mathBtn.textContent = "🧮 Resolver 3 contas"; }
     if (portBtn) portBtn.classList.add("hidden");
   } else if (normalizedReason === "grammar") {
     if (titleEl) titleEl.textContent = "Você atingiu o limite de 2 erros!";
-    if (descEl) descEl.innerHTML = "Espere <strong>2 minutos</strong> ou acerte <strong>2 questões</strong> para voltar (errar 3 vezes na revisão elimina você):";
+    if (descEl) descEl.innerHTML = "Espere <strong>2 minutos</strong> ou acerte <strong>2 questões</strong> para voltar (errar 2 vezes na revisão elimina você):";
     if (waitBtn) waitBtn.textContent = "⏳ Esperar 2 minutos";
     if (mathBtn) mathBtn.classList.add("hidden");
     if (portBtn) { portBtn.classList.remove("hidden"); portBtn.textContent = "📘 Resolver 2 questões"; }
   } else {
     if (titleEl) titleEl.textContent = "Recomposição Anti-Chute";
-    if (descEl) descEl.innerHTML = "Espere <strong>2 minutos</strong> ou conclua uma atividade abaixo para voltar (errar 3 vezes elimina você):";
+    if (descEl) descEl.innerHTML = "Espere <strong>2 minutos</strong> ou conclua uma atividade abaixo para voltar (errar 2 vezes na recomposição elimina você):";
     if (waitBtn) waitBtn.textContent = "⏳ Esperar 2 minutos";
     if (mathBtn) { mathBtn.classList.remove("hidden"); mathBtn.textContent = "🧮 Resolver 3 contas"; }
     if (portBtn) { portBtn.classList.remove("hidden"); portBtn.textContent = "📘 Resolver 2 questões de português"; }
@@ -5711,23 +5712,26 @@ function applyEventToLocalRoom(ev, opts = {}) {
         closeRecompositionChoiceModal();
         closeOrientationReviewModal();
         if (document.getElementById("eliminatedPlayerModal")?.classList.contains("hidden")) {
-          openEliminatedPlayerModal("Você errou 3 vezes na recomposição. Você pode acompanhar a partida sem participar.");
+          openEliminatedPlayerModal("Você errou 2 vezes na recomposição. Você pode acompanhar a partida sem participar.");
         }
       }
     }
   }
 
   if (ev.event_type === "ADMIN_START_MATCH") {
-    activeRoomState.started = true;
-    activeRoomState.ended = false;
-    activeRoomState.closed = false;
-    activeRoomState.mathCycleStartMs = Date.now();
-    lastTriggeredRoomMathCycle = 0;
+    if (!isReplay) {
+      activeRoomState.started = true;
+      activeRoomState.ended = false;
+      activeRoomState.closed = false;
+      activeRoomState.mathCycleStartMs = Date.now();
+      lastTriggeredRoomMathCycle = 0;
+      if (isStudentInActiveArena()) syncEliminationPenaltyUi();
+    }
   } else if (ev.event_type === "ADMIN_NEW_MATCH") {
     const nextIdx = typeof ev.bonus_points === "number" && ev.bonus_points >= 0 ? Number(ev.bonus_points) : (((activeRoomState.storyIdx || 0) + 1) % STORIES.length);
     const stObj = STORIES[nextIdx % STORIES.length];
     const builtNext = buildWordSearchMatrix(`${activeRoomPin}_m_${nextIdx}_${ev.id || Date.now()}`, stObj.words);
-    activeRoomState.started = true;
+    activeRoomState.started = false;
     activeRoomState.ended = false;
     activeRoomState.closed = false;
     activeRoomState.entriesLocked = false;
@@ -6421,6 +6425,7 @@ async function publishRoomEvent(payload) {
 
 function renderArenaBoard(rebuildGrid = false) {
   if (!activeRoomState) return;
+  attachArenaPointerSelection();
   syncEliminationPenaltyUi();
   const storyIdx = (activeRoomState.storyIdx || 0) % STORIES.length;
   const story = STORIES[storyIdx];
@@ -6714,14 +6719,15 @@ function renderMathSessionModal() {
   }
   const mathAttemptsEl = document.getElementById("twoMinMathAttemptsBadge");
   if (mathAttemptsEl) {
+    const maxAllowed = mathSessionState.mode === "recomposition" ? MAX_RECOMP_ERRORS : MAX_MATH_ATTEMPTS_PER_QUESTION;
     const errorsSoFar = mathSessionState.mode === "recomposition"
       ? Number(recompState.mathErrors || 0)
-      : Math.max(0, MAX_MATH_ATTEMPTS_PER_QUESTION - Number(mathSessionState.attemptsLeft ?? MAX_MATH_ATTEMPTS_PER_QUESTION));
-    const remAttempts = Math.max(0, MAX_MATH_ATTEMPTS_PER_QUESTION - errorsSoFar);
+      : Math.max(0, maxAllowed - Number(mathSessionState.attemptsLeft ?? maxAllowed));
+    const remAttempts = Math.max(0, maxAllowed - errorsSoFar);
     const suffix = mathSessionState.mode === "recomposition"
-      ? "Se errar, a questão será trocada! (3 erros eliminam da partida)."
-      : "Se errar, a questão será trocada! (3 erros levam à recomposição).";
-    mathAttemptsEl.textContent = `Tentativas restantes: ${remAttempts} de ${MAX_MATH_ATTEMPTS_PER_QUESTION} • (Erros: ${errorsSoFar}/${MAX_MATH_ATTEMPTS_PER_QUESTION}) • ${suffix}`;
+      ? `Se errar, a questão será trocada! (${MAX_RECOMP_ERRORS} erros eliminam da partida).`
+      : `Se errar, a questão será trocada! (${MAX_MATH_ATTEMPTS_PER_QUESTION} erros levam à recomposição).`;
+    mathAttemptsEl.textContent = `Tentativas restantes: ${remAttempts} de ${maxAllowed} • (Erros: ${errorsSoFar}/${maxAllowed}) • ${suffix}`;
   }
   const fbEl = document.getElementById("twoMinMathFeedbackBox");
   if (fbEl) {
@@ -6804,17 +6810,17 @@ async function resolveTwoMinMath(choice) {
 
   if (mathSessionState.mode === "recomposition") {
     recompState.mathErrors = Number(recompState.mathErrors || 0) + 1;
-    mathSessionState.attemptsLeft = Math.max(0, MAX_MATH_ATTEMPTS_PER_QUESTION - recompState.mathErrors);
-    if (recompState.mathErrors >= MAX_MATH_ATTEMPTS_PER_QUESTION || mathSessionState.attemptsLeft <= 0) {
+    mathSessionState.attemptsLeft = Math.max(0, MAX_RECOMP_ERRORS - recompState.mathErrors);
+    if (recompState.mathErrors >= MAX_RECOMP_ERRORS || mathSessionState.attemptsLeft <= 0) {
       await triggerPermanentEliminationFromRecomposition(
-        "Você errou 3 vezes nas questões de matemática da recomposição. Você foi eliminado e está no modo de visualização."
+        "Você errou 2 vezes nas questões de matemática da recomposição. Você foi eliminado e está no modo de visualização."
       );
       return;
     }
     mathSessionState.task = generateMathProblem();
     mathSessionState.lastErrorMsg = `❌ Resposta incorreta! Nova pergunta gerada (${mathSessionState.attemptsLeft} tentativa(s) restante(s)):`;
     savePendingMathSession();
-    toast(`❌ Incorreto (${recompState.mathErrors}/3 erros na recomposição). Restam ${mathSessionState.attemptsLeft} tentativa(s).`);
+    toast(`❌ Incorreto (${recompState.mathErrors}/${MAX_RECOMP_ERRORS} erros na recomposição). Restam ${mathSessionState.attemptsLeft} tentativa(s).`);
     renderMathSessionModal();
     return;
   }
@@ -6839,29 +6845,75 @@ async function resolveTwoMinMath(choice) {
   renderMathSessionModal();
 }
 
+let tapStartCoord = null;
+
+function isWordGridInteractionBlocked() {
+  if (!activeRoomState) return true;
+  if (activeRoomState.started === false && !isOfflineBotMode) return true;
+  return isCurrentPlayerPermanentlyEliminated() || isCurrentPlayerEliminated() || orientationState.active || mathSessionState.active;
+}
+
 function attachPointerSelectionToGrid(gridId) {
   const gridEl = document.getElementById(gridId);
   if (!gridEl || gridEl.dataset.pointerBound === "1") return;
   gridEl.dataset.pointerBound = "1";
 
   gridEl.addEventListener("pointerdown", (e) => {
-    if (isCurrentPlayerPermanentlyEliminated() || isCurrentPlayerEliminated() || orientationState.active || mathSessionState.active) return;
+    if (isWordGridInteractionBlocked()) return;
     e.preventDefault();
     resetGuestInactivityTimer();
     const cell = e.target.closest(".cell");
     if (!cell || !activeRoomState) return;
+    const coord = { r: Number(cell.dataset.r), c: Number(cell.dataset.c) };
     isPointerDragging = true;
     activeDragGridId = gridId;
-    dragStartCoord = { r: Number(cell.dataset.r), c: Number(cell.dataset.c) };
-    highlightLine(gridEl, dragStartCoord);
+    dragStartCoord = coord;
+    highlightLine(gridEl, coord);
   });
 
   gridEl.addEventListener("pointermove", (e) => {
-    if (!isPointerDragging || activeDragGridId !== gridId || !dragStartCoord || isCurrentPlayerPermanentlyEliminated() || isCurrentPlayerEliminated() || orientationState.active || mathSessionState.active) return;
+    if (!isPointerDragging || activeDragGridId !== gridId || !dragStartCoord || isWordGridInteractionBlocked()) return;
     e.preventDefault();
     const target = document.elementFromPoint(e.clientX, e.clientY)?.closest(`#${gridId} .cell`);
     if (target) highlightLine(gridEl, { r: Number(target.dataset.r), c: Number(target.dataset.c) });
   });
+}
+
+function finishPointerSelection() {
+  if (!isPointerDragging) return;
+  isPointerDragging = false;
+  const gridEl = activeDragGridId ? document.getElementById(activeDragGridId) : null;
+
+  if (!isWordGridInteractionBlocked()) {
+    if (selectedCoords.length >= 2) {
+      tapStartCoord = null;
+      evaluateArenaWordSelection();
+      document.querySelectorAll("#arenaWsGrid .cell.selected, #focusWsGrid .cell.selected").forEach(c => c.classList.remove("selected"));
+      return;
+    }
+    if (selectedCoords.length === 1 && gridEl) {
+      const clicked = selectedCoords[0];
+      if (!tapStartCoord) {
+        tapStartCoord = clicked;
+        return;
+      }
+      if (tapStartCoord.r === clicked.r && tapStartCoord.c === clicked.c) {
+        tapStartCoord = null;
+        document.querySelectorAll("#arenaWsGrid .cell.selected, #focusWsGrid .cell.selected").forEach(c => c.classList.remove("selected"));
+        return;
+      }
+      dragStartCoord = tapStartCoord;
+      highlightLine(gridEl, clicked);
+      tapStartCoord = null;
+      if (selectedCoords.length >= 2) {
+        evaluateArenaWordSelection();
+      }
+      document.querySelectorAll("#arenaWsGrid .cell.selected, #focusWsGrid .cell.selected").forEach(c => c.classList.remove("selected"));
+      return;
+    }
+  }
+  tapStartCoord = null;
+  document.querySelectorAll("#arenaWsGrid .cell.selected, #focusWsGrid .cell.selected").forEach(c => c.classList.remove("selected"));
 }
 
 function attachArenaPointerSelection() {
@@ -6870,12 +6922,10 @@ function attachArenaPointerSelection() {
 
   if (!window.__csiPointerUpBound) {
     window.__csiPointerUpBound = true;
-    window.addEventListener("pointerup", () => {
-      if (!isPointerDragging) return;
+    window.addEventListener("pointerup", finishPointerSelection);
+    window.addEventListener("pointercancel", () => {
       isPointerDragging = false;
-      if (!isCurrentPlayerPermanentlyEliminated() && !isCurrentPlayerEliminated() && !orientationState.active && !mathSessionState.active) {
-        evaluateArenaWordSelection();
-      }
+      tapStartCoord = null;
       document.querySelectorAll("#arenaWsGrid .cell.selected, #focusWsGrid .cell.selected").forEach(c => c.classList.remove("selected"));
     });
   }
@@ -9306,7 +9356,7 @@ async function consoleNewMatch() {
   });
   await callSupabaseRpc("set_room_access_state", { p_pin: activeRoomPin, p_action: "open", p_extra: { clearRemoved: true } });
   await persistRoomStatePatch({
-    started: true,
+    started: false,
     ended: false,
     closed: false,
     entriesLocked: false,
