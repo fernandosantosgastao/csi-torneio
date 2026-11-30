@@ -1268,6 +1268,16 @@ function parseControlRoutePtBr(pathname) {
   const clean = decodedPath.replace(/\/+$/, "").toLowerCase();
   if (!clean.startsWith("/painel-de-controle")) return null;
 
+  if (clean === "/painel-de-controle/salas/salas-online") {
+    return { subKey: "salas_online", route: "/painel-de-controle/salas/salas-online", schoolSlug: "", teacherSlug: "", userSlug: "" };
+  }
+  if (clean === "/painel-de-controle/salas/salas-offiline" || clean === "/painel-de-controle/salas/salas-offline") {
+    return { subKey: "salas_offline", route: "/painel-de-controle/salas/salas-offiline", schoolSlug: "", teacherSlug: "", userSlug: "" };
+  }
+  if (clean === "/painel-de-controle/gerar-salas/criador-de-salas") {
+    return { subKey: "room_creator", route: "/painel-de-controle/gerar-salas/criador-de-salas", schoolSlug: "", teacherSlug: "", userSlug: "" };
+  }
+
   const roomDedicatedMatch = clean.match(/^\/painel-de-controle\/salas\/([a-z0-9-]+)$/i);
   if (roomDedicatedMatch) {
     const slug = roomDedicatedMatch[1];
@@ -1379,6 +1389,9 @@ function readInitialRoute() {
 function formatSubRouteFriendlyName(subKey) {
   const map = {
     overview: "Visão geral",
+    salas_online: "Salas Online (24h)",
+    salas_offline: "Salas Offline",
+    room_creator: "Criador de Salas",
     rooms_assign: "Salas e atribuições",
     room_detail: "Sala dedicada",
     schools: "Escolas",
@@ -1400,6 +1413,9 @@ function setControlSubpageVisibility(subKey) {
   document.getElementById("adminRoomInspector")?.classList.add("hidden");
 
   document.getElementById("subTabOverview")?.classList.toggle("active", subKey === "overview");
+  document.getElementById("subTabSalasOnline")?.classList.toggle("active", subKey === "salas_online");
+  document.getElementById("subTabSalasOffline")?.classList.toggle("active", subKey === "salas_offline");
+  document.getElementById("subTabRoomCreator")?.classList.toggle("active", subKey === "room_creator");
   document.getElementById("subTabRoomsAssign")?.classList.toggle("active", subKey === "rooms_assign" || subKey === "room_detail");
   document.getElementById("subTabSchools")?.classList.toggle("active", subKey.startsWith("school"));
   document.getElementById("subTabRoles")?.classList.toggle("active", subKey === "roles_invites");
@@ -1409,6 +1425,12 @@ function setControlSubpageVisibility(subKey) {
   document.getElementById("subTabTrash")?.classList.toggle("active", subKey === "trash");
 
   if (subKey === "overview") document.getElementById("adminPageOverview")?.classList.remove("hidden");
+  else if (subKey === "salas_online") document.getElementById("adminPageSalasOnline")?.classList.remove("hidden");
+  else if (subKey === "salas_offline") document.getElementById("adminPageSalasOffline")?.classList.remove("hidden");
+  else if (subKey === "room_creator") {
+    document.getElementById("adminPageRoomCreator")?.classList.remove("hidden");
+    syncRoomCreatorFormMode();
+  }
   else if (subKey === "rooms_assign") document.getElementById("adminPageRoomsAssign")?.classList.remove("hidden");
   else if (subKey === "room_detail") document.getElementById("adminRoomInspector")?.classList.remove("hidden");
   else if (
@@ -6362,6 +6384,219 @@ async function adminCreateAndAssignCustomRoom() {
   toast(`✅ Sala ${rawPin} criada.`);
 }
 
+let adminOfflineFilterMode = "all";
+
+function setAdminOfflineFilter(mode = "all") {
+  adminOfflineFilterMode = mode;
+  document.getElementById("btnFilterAdminOfflineAll")?.classList.toggle("active", mode === "all");
+  document.getElementById("btnFilterAdminOfflineSolo")?.classList.toggle("active", mode === "offline_solo");
+  document.getElementById("btnFilterAdminOfflineBot")?.classList.toggle("active", mode === "offline_bot");
+  renderFilteredAdminRoomsTables(isMasterAdminUser());
+}
+
+function renderFilteredAdminRoomsTables(isMaster = isMasterAdminUser()) {
+  const onlineBody = document.getElementById("ctrlRoomsOnlineBody");
+  if (onlineBody) {
+    const onlineRooms = cachedRoomsForAdmin.filter(r => r.roomCategory === "online");
+    onlineBody.innerHTML = onlineRooms.map(r => {
+      const safePin = escapeJsSingle(r.pin);
+      const maxCap = Math.min(10, Math.max(1, Number(r.maxStudents || 10)));
+      return `
+        <tr>
+          <td><strong style="color:var(--gold);">${escapeHtml(r.pin)}</strong></td>
+          <td>${escapeHtml(r.rawLabel || r.label)}</td>
+          <td><strong>${Number(r.playersCount || 0)}/${maxCap}</strong></td>
+          <td><span class="status-tag st-active">24h Automática</span></td>
+          <td>${r.locked ? "Bloqueada/Fechada" : "Aberta"}</td>
+          <td>
+            <div class="mod-btn-row">
+              <button type="button" class="btn-primary btn-xs" onclick="inspectRoomInConsole('${safePin}', true)">👁️ Abrir</button>
+              ${canLockOrTesterAccessRoom() ? `<button type="button" class="btn-gold btn-xs" onclick="adminToggleLockRoom('${safePin}')">${r.locked ? "🔓 Liberar" : "🔐 Bloquear"}</button>` : ""}
+              ${isMaster ? `
+                <button type="button" class="btn-danger btn-xs" onclick="adminSoftDeleteRoomMaster('${safePin}')">🗑️ Lixeira</button>
+                <button type="button" class="btn-danger btn-xs" onclick="adminPermanentDeleteRoom('${safePin}')">✕ Definitiva</button>
+              ` : ""}
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join("") || `<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Nenhuma sala online criada. Clique em "GERAR SALA ONLINE".</td></tr>`;
+  }
+
+  const offlineBody = document.getElementById("ctrlRoomsOfflineBody");
+  if (offlineBody) {
+    const offlineRooms = cachedRoomsForAdmin.filter(r => {
+      if (r.roomCategory !== "offline_solo" && r.roomCategory !== "offline_bot") return false;
+      return adminOfflineFilterMode === "all" || r.roomCategory === adminOfflineFilterMode;
+    });
+    offlineBody.innerHTML = offlineRooms.map(r => {
+      const safePin = escapeJsSingle(r.pin);
+      const isBot = r.roomCategory === "offline_bot";
+      return `
+        <tr>
+          <td><strong style="color:var(--gold);">${escapeHtml(r.pin)}</strong></td>
+          <td>${escapeHtml(r.rawLabel || r.label)}</td>
+          <td>${isBot ? "🤖 Com Bots" : "🎯 Solo (Níveis)"}</td>
+          <td>${escapeHtml((r.difficulty || "normal").toUpperCase())}${isBot ? ` • ${Number(r.botCount || 3)} bots` : ""}</td>
+          <td>${r.locked ? "Bloqueada/Fechada" : "Aberta"}</td>
+          <td>
+            <div class="mod-btn-row">
+              <button type="button" class="btn-primary btn-xs" onclick="inspectRoomInConsole('${safePin}', true)">👁️ Abrir</button>
+              ${canLockOrTesterAccessRoom() ? `<button type="button" class="btn-gold btn-xs" onclick="adminToggleLockRoom('${safePin}')">${r.locked ? "🔓 Liberar" : "🔐 Bloquear"}</button>` : ""}
+              ${isMaster ? `
+                <button type="button" class="btn-danger btn-xs" onclick="adminSoftDeleteRoomMaster('${safePin}')">🗑️ Lixeira</button>
+                <button type="button" class="btn-danger btn-xs" onclick="adminPermanentDeleteRoom('${safePin}')">✕ Definitiva</button>
+              ` : ""}
+            </div>
+          </td>
+        </tr>
+      `;
+    }).join("") || `<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Nenhuma sala offline cadastrada neste filtro.</td></tr>`;
+  }
+}
+
+function randomizeCreatorRoomName() {
+  const type = document.getElementById("creatorRoomTypeSelect")?.value || "online";
+  const prefix = type === "online" ? "Arena Online" : (type === "offline_bot" ? "Desafio Bots" : "Jornada Solo");
+  const tags = ["Alpha", "Relâmpago", "Estrela", "Aurora", "Vértice", "Prisma", "Nébula", "Solar"];
+  const pick = tags[Math.floor(Math.random() * tags.length)];
+  const num = Math.floor(10 + Math.random() * 89);
+  const el = document.getElementById("creatorRoomLabelInput");
+  if (el) el.value = `${prefix} ${pick} ${num}`;
+}
+
+function randomizeCreatorRoomPin() {
+  const type = document.getElementById("creatorRoomTypeSelect")?.value || "online";
+  const pfx = type === "online" ? "ON" : (type === "offline_bot" ? "BT" : "OF");
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  let code = pfx;
+  for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
+  const el = document.getElementById("creatorRoomPinInput");
+  if (el) el.value = code;
+}
+
+function syncRoomCreatorFormMode() {
+  const type = document.getElementById("creatorRoomTypeSelect")?.value || "online";
+  const maxEl = document.getElementById("creatorRoomMaxInput");
+  const hintEl = document.getElementById("creatorRoomMaxHint");
+  const botGroup = document.getElementById("creatorRoomBotGroup");
+  if (type === "online") {
+    if (maxEl) { maxEl.value = "10"; maxEl.max = "10"; maxEl.readOnly = true; }
+    if (hintEl) hintEl.textContent = "Salas online 24h têm limite fixo de até 10 pessoas e operação automática.";
+    botGroup?.classList.add("hidden");
+  } else if (type === "offline_bot") {
+    if (maxEl) { maxEl.readOnly = false; maxEl.max = "200"; if (Number(maxEl.value) === 10) maxEl.value = "1"; }
+    if (hintEl) hintEl.textContent = "Defina quantas pessoas podem acessar esta sala com bots.";
+    botGroup?.classList.remove("hidden");
+  } else {
+    if (maxEl) { maxEl.readOnly = false; maxEl.max = "200"; if (Number(maxEl.value) === 10) maxEl.value = "1"; }
+    if (hintEl) hintEl.textContent = "Salas offline solo avançam nível a nível e contam no Ranking Offline.";
+    botGroup?.classList.add("hidden");
+  }
+}
+
+async function openRoomCreatorPreset(presetType = "online") {
+  await navigateAdminSubRoute("/painel-de-controle/gerar-salas/criador-de-salas");
+  const sel = document.getElementById("creatorRoomTypeSelect");
+  if (sel) sel.value = presetType;
+  syncRoomCreatorFormMode();
+  randomizeCreatorRoomName();
+  randomizeCreatorRoomPin();
+}
+
+async function submitUnifiedRoomCreator() {
+  if (!isAdminUser()) return toast("Acesso negado.");
+  const roomCategory = document.getElementById("creatorRoomTypeSelect")?.value || "online";
+  const difficulty = document.getElementById("creatorRoomDifficultySelect")?.value || "normal";
+  const rawPin = String(document.getElementById("creatorRoomPinInput")?.value || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const label = String(document.getElementById("creatorRoomLabelInput")?.value || "").trim() || `Sala ${rawPin}`;
+  const rawMax = Number(document.getElementById("creatorRoomMaxInput")?.value || 10);
+  const maxPlayers = roomCategory === "online" ? Math.min(10, Math.max(1, rawMax || 10)) : Math.min(200, Math.max(1, rawMax || 1));
+  const botCount = roomCategory === "offline_bot" ? Math.min(15, Math.max(1, Number(document.getElementById("creatorRoomBotCountInput")?.value || 3))) : 0;
+  const schoolCie = String(document.getElementById("creatorRoomSchoolCieInput")?.value || "").trim().toUpperCase();
+  if (!rawPin || rawPin.length < 3) return toast("Informe um código de acesso válido (mínimo 3 caracteres).");
+
+  const story = STORIES[Math.floor(Math.random() * STORIES.length)];
+  const built = buildWordSearchMatrix(`adm_${rawPin}_${Date.now()}`, story.words);
+  const isOnline = roomCategory === "online";
+  const newState = {
+    pin: rawPin,
+    accessCode: rawPin,
+    roomLabel: label,
+    roomCategory,
+    difficulty,
+    botCount,
+    maxStudents: maxPlayers,
+    autoCycle24h: isOnline,
+    is24hOnline: isOnline,
+    isServerRoom: isOnline,
+    isTeacherRoom: false,
+    schoolCie,
+    createdByRole: "admin",
+    started: isOnline,
+    ended: false,
+    closed: false,
+    entriesLocked: false,
+    adminLocked: false,
+    adminDeleted: false,
+    autoRecompCount: AUTO_RECOMP_DEFAULT_COUNT,
+    teacherLastActiveMs: Date.now(),
+    mathCycleStartMs: Date.now(),
+    stage: 1,
+    storyIdx: STORIES.indexOf(story),
+    grid: built.grid,
+    wordPlacements: built.placements,
+    claimedWords: {},
+    players: {},
+    removedPlayers: {}
+  };
+
+  const fullPayload = {
+    pin: rawPin,
+    owner_id: authSession?.user?.id || null,
+    school_cie: schoolCie || "",
+    room_category: roomCategory,
+    access_code: rawPin,
+    difficulty,
+    bot_count: botCount,
+    max_players: maxPlayers,
+    closed: false,
+    admin_locked: false,
+    admin_deleted: false,
+    state: newState,
+    updated_at: new Date().toISOString()
+  };
+
+  let res = await fetch(`${SUPABASE_URL}/rest/v1/salas`, {
+    method: "POST",
+    headers: { ...getHeaders(true), "Prefer": "resolution=merge-duplicates" },
+    body: JSON.stringify(fullPayload)
+  });
+  if (res.status === 400) {
+    const fallbackPayload = {
+      pin: rawPin,
+      owner_id: authSession?.user?.id || null,
+      school_cie: schoolCie || "",
+      closed: false,
+      admin_locked: false,
+      admin_deleted: false,
+      state: newState,
+      updated_at: new Date().toISOString()
+    };
+    res = await fetch(`${SUPABASE_URL}/rest/v1/salas`, {
+      method: "POST",
+      headers: { ...getHeaders(true), "Prefer": "resolution=merge-duplicates" },
+      body: JSON.stringify(fallbackPayload)
+    });
+  }
+  if (!res.ok) return toast("Falha ao criar sala no banco de dados.");
+
+  clearRoomPurgedMark(rawPin);
+  recordAdminAuditAction(`Criou sala ${rawPin} (${roomCategory})`, label, rawPin, "CREATE_ROOM");
+  toast(`✅ Sala ${rawPin} criada e direcionada!`);
+  await navigateAdminSubRoute(isOnline ? "/painel-de-controle/salas/salas-online" : "/painel-de-controle/salas/salas-offiline");
+}
+
 async function assertRoomActionAllowed() {
   if (!activeRoomPin || !activeRoomState) { toast("Selecione uma sala primeiro."); return false; }
   if (!isAdminUser() && !canLockOrTesterAccessRoom() && isMasterBlockedRoom(activeRoomMeta, activeRoomState)) { toast("Sala bloqueada."); return false; }
@@ -7153,6 +7388,9 @@ async function refreshControlPanel() {
           const pCount = getActivePlayersCountInRoomState(r.state);
           const isLocked = !!(r.admin_locked || r.closed || r.state?.adminLocked || r.state?.entriesLocked || r.state?.closed || isRoomTimedOutByTeacherInactivity(r));
 
+  const roomCategory = r.room_category || r.state?.roomCategory || (isServer ? (cleanPin === "OFFLINE" ? "offline_bot" : "online") : (isTeacherOwned ? "school" : "online"));
+          const maxStudents = Number(r.max_players || r.state?.maxStudents || (roomCategory === "online" ? 10 : 40));
+
           roomMap.set(cleanPin, {
             pin: cleanPin,
             rawLabel: r.state?.roomLabel || `Sala ${cleanPin}`,
@@ -7162,11 +7400,15 @@ async function refreshControlPanel() {
             assignedOwnerEmail: r.state?.assignedOwnerEmail || "",
             schoolCie: r.school_cie || r.state?.schoolCie || "",
             players: r.state?.players || {},
-            mode: isServer ? (cleanPin === "OFFLINE" ? "Offline (Bots)" : "Online 24h") : (isTeacherOwned ? "Turma" : "Geral"),
+            mode: roomCategory === "online" ? "Online 24h" : (roomCategory === "offline_bot" ? "Offline (Bots)" : (roomCategory === "offline_solo" ? "Offline Solo" : (isTeacherOwned ? "Turma" : "Geral"))),
+            roomCategory,
+            difficulty: r.difficulty || r.state?.difficulty || "normal",
+            botCount: Number(r.bot_count || r.state?.botCount || (roomCategory === "offline_bot" ? 3 : 0)),
+            autoCycle24h: roomCategory === "online" || !!(r.state?.autoCycle24h),
             isServerRoom: isServer,
             isTeacherRoom: isTeacherOwned,
             playersCount: pCount,
-            maxStudents: Number(r.state?.maxStudents || 40),
+            maxStudents,
             closed: !!(r.closed || r.state?.closed || r.state?.ended),
             locked: isLocked,
             deleted: false,
@@ -7187,10 +7429,14 @@ async function refreshControlPanel() {
           schoolCie: "",
           players: {},
           mode: "Online 24h",
+          roomCategory: "online",
+          difficulty: "normal",
+          botCount: 0,
+          autoCycle24h: true,
           isServerRoom: true,
           isTeacherRoom: false,
           playersCount: 0,
-          maxStudents: 200,
+          maxStudents: 10,
           closed: false,
           locked: false,
           deleted: false,
@@ -7209,6 +7455,10 @@ async function refreshControlPanel() {
           schoolCie: "",
           players: {},
           mode: "Offline (Bots)",
+          roomCategory: "offline_bot",
+          difficulty: "normal",
+          botCount: 3,
+          autoCycle24h: false,
           isServerRoom: true,
           isTeacherRoom: false,
           playersCount: 0,
@@ -7223,6 +7473,7 @@ async function refreshControlPanel() {
 
       cachedRoomsForAdmin = Array.from(roomMap.values());
       document.getElementById("ctrlKpiRooms").textContent = String(cachedRoomsForAdmin.length);
+      renderFilteredAdminRoomsTables(isMaster);
       document.getElementById("ctrlRoomsBody").innerHTML = cachedRoomsForAdmin.map(r => {
         const safePin = escapeJsSingle(r.pin);
         return `
