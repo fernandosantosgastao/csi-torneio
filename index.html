@@ -2365,7 +2365,7 @@
 
     <div class="math-timer-banner" id="arenaMathBanner">
       <span>🧮 Matemática a cada <strong>2 minutos</strong> e <strong>3 questões</strong> ao concluir as <strong>16 palavras</strong>.</span>
-      <span>Próxima questão em: <strong class="math-timer-clock" id="arenaMathClock">02:00</strong></span>
+      <span>Próxima questão em: <strong class="math-timer-clock" id="arenaMathClock">02:00</strong><span id="arenaShuffleClockWrap" class="hidden"> • 🌀 Tabuleiro gira em: <strong class="math-timer-clock" id="arenaShuffleClock" style="color:#7dd3fc;">02:00</strong></span></span>
     </div>
 
     <div id="arenaPlayableContent" class="game-layout">
@@ -3711,6 +3711,7 @@
     </div>
     <div style="display:flex; align-items:center; gap:12px; flex-wrap:wrap;">
       <div>Próxima questão em: <strong class="math-timer-clock" id="focusMathClock">02:00</strong></div>
+      <div id="focusShuffleClockWrap" class="hidden">🌀 Tabuleiro em: <strong class="math-timer-clock" id="focusShuffleClock" style="color:#7dd3fc;">02:00</strong></div>
       <button type="button" class="btn-primary btn-sm" onclick="toggleFocusLandscapeOrientation()">📱 Horizontal</button>
       <button type="button" class="btn-danger btn-sm" onclick="closeMatchFocusMode()">✖️ Sair do Modo Foco</button>
     </div>
@@ -4125,6 +4126,6 @@
 
 <script src="/qrcode.min.js"></script>
 <script src="/jsQR.min.js"></script>
-<script src="/app.js?v=121"></script>
+<script src="/app.js?v=122"></script>
 </body>
 </html>

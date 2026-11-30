@@ -6667,6 +6667,8 @@ function startTwoMinMathLoop() {
       if (clockEl) clockEl.textContent = "02:00";
       if (focusClockEl) focusClockEl.textContent = "02:00";
       if (indEl) indEl.textContent = "⏳ Aguardando início";
+      document.getElementById("arenaShuffleClockWrap")?.classList.add("hidden");
+      document.getElementById("focusShuffleClockWrap")?.classList.add("hidden");
       return;
     }
     try {
@@ -6683,6 +6685,17 @@ function startTwoMinMathLoop() {
       if (indEl) indEl.textContent = `⏱️ Questão em ${formatted}`;
 
       const rules = getRoomGameplayRules();
+      const showShuffleClock = !!(rules.enableBoardShuffle && Number(activeRoomState.stage || 1) >= rules.boardShuffleMinStage);
+      document.getElementById("arenaShuffleClockWrap")?.classList.toggle("hidden", !showShuffleClock);
+      document.getElementById("focusShuffleClockWrap")?.classList.toggle("hidden", !showShuffleClock);
+      if (showShuffleClock) {
+        const shufSec = Math.max(0, Math.ceil(shuffleInfo.leftMs / 1000));
+        const shufFormatted = `${String(Math.floor(shufSec / 60)).padStart(2, "0")}:${String(shufSec % 60).padStart(2, "0")}`;
+        const shufEl = document.getElementById("arenaShuffleClock");
+        const focusShufEl = document.getElementById("focusShuffleClock");
+        if (shufEl) shufEl.textContent = shufFormatted;
+        if (focusShufEl) focusShufEl.textContent = shufFormatted;
+      }
       if (shuffleInfo.cycleIndex > lastTriggeredBoardShuffleCycle) {
         lastTriggeredBoardShuffleCycle = shuffleInfo.cycleIndex;
         if (rules.enableBoardShuffle && Number(activeRoomState.stage || 1) >= rules.boardShuffleMinStage) {
