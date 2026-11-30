@@ -4015,6 +4015,11 @@ function openRecompositionChoiceModal(reason = recompState.reason || "all", targ
   const me = getCurrentPlayerRecord();
   if (me) me.eliminated = true;
 
+  const rules = getRoomGameplayRules();
+  if (!rules.enableRecomp) {
+    if (me) me.eliminated = false;
+    return;
+  }
   if (!recompState.active || recompState.reason !== normalizedReason || !recompState.waitEndsAtMs) {
     stopRecompWaitTimer();
     recompState = {
@@ -4023,7 +4028,7 @@ function openRecompositionChoiceModal(reason = recompState.reason || "all", targ
       targetWordItem: targetItem || null,
       wrongClasses: Array.isArray(wrongClassesArr) ? [...wrongClassesArr] : [],
       waitInterval: null,
-      waitEndsAtMs: Date.now() + PENALTY_DEFAULT_MS,
+      waitEndsAtMs: Date.now() + rules.recompWaitMs,
       grammarErrors: 0,
       mathErrors: 0
     };
@@ -4432,12 +4437,28 @@ function ensureRoomSharedMathClock() {
   return activeRoomState.mathCycleStartMs;
 }
 
+function getRoomGameplayRules(stateObj = activeRoomState) {
+  const r = stateObj?.rules || {};
+  return {
+    mathIntervalMs: Math.max(15, Number(r.mathIntervalSec || 120)) * 1000,
+    mathFinishCount: Math.max(1, Number(r.mathFinishCount || 3)),
+    maxMathErrors: Math.max(1, Number(r.maxMathErrors || MAX_MATH_ATTEMPTS_PER_QUESTION)),
+    maxGrammarErrors: Math.max(1, Number(r.maxGrammarErrors || 2)),
+    recompWaitMs: Math.max(10, Number(r.recompWaitSec || 120)) * 1000,
+    recompMathCount: Math.max(1, Number(r.recompMathCount || 3)),
+    enableMath: r.enableMath !== false,
+    enableRecomp: r.enableRecomp !== false,
+    enableOrientation: r.enableOrientation !== false
+  };
+}
+
 function getSharedRoomMathCycleInfo(nowMs = Date.now()) {
   const startMs = ensureRoomSharedMathClock();
+  const intervalMs = getRoomGameplayRules().mathIntervalMs || MATH_INTERVAL_MS;
   const elapsed = Math.max(0, nowMs - startMs);
-  const cycleIndex = Math.floor(elapsed / MATH_INTERVAL_MS);
-  const cycleStartMs = startMs + cycleIndex * MATH_INTERVAL_MS;
-  return { startMs, cycleIndex, cycleStartMs, leftMs: Math.max(0, cycleStartMs + MATH_INTERVAL_MS - nowMs) };
+  const cycleIndex = Math.floor(elapsed / intervalMs);
+  const cycleStartMs = startMs + cycleIndex * intervalMs;
+  return { startMs, cycleIndex, cycleStartMs, leftMs: Math.max(0, cycleStartMs + intervalMs - nowMs) };
 }
 
 async function callSupabaseRpc(fnName, argsObj) {
@@ -6104,19 +6125,25 @@ function flushPendingMathAfterQuiz() {
 function startMathQueue(mode, count, customSubtitle = "") {
   const me = getCurrentPlayerRecord();
   if (!me || me.eliminatedPermanent || me.removedFromRoom) return;
+  const rules = getRoomGameplayRules();
+  if (mode !== "recomposition" && !rules.enableMath) {
+    if (mode === "all_words_16") advanceTournamentStageOrFinishPodium().catch(() => {});
+    return;
+  }
+  const effectiveCount = mode === "all_words_16" ? rules.mathFinishCount : (mode === "recomposition" ? rules.recompMathCount : count);
   if (mode !== "recomposition" && (me.eliminated || recompState.active || orientationState.active)) return;
   if (mode !== "recomposition" && isGrammarQuizOpen()) {
     if (!pendingMathAfterQuiz || mode === "all_words_16") {
-      pendingMathAfterQuiz = { mode, count, subtitle: customSubtitle };
+      pendingMathAfterQuiz = { mode, count: effectiveCount, subtitle: customSubtitle };
     }
     return;
   }
   mathSessionState = {
     active: true,
     mode,
-    remainingCount: count,
-    totalCount: count,
-    attemptsLeft: MAX_MATH_ATTEMPTS_PER_QUESTION,
+    remainingCount: effectiveCount,
+    totalCount: effectiveCount,
+    attemptsLeft: rules.maxMathErrors,
     task: generateMathProblem(),
     subtitle: customSubtitle,
     lastStageObserved: Number(activeRoomState?.stage || 1)
@@ -6738,6 +6765,7 @@ function renderFilteredAdminRoomsTables(isMaster = isMasterAdminUser()) {
           <td>
             <div class="mod-btn-row">
               <button type="button" class="btn-primary btn-xs" onclick="inspectRoomInConsole('${safePin}', true)">👁️ Abrir</button>
+              <button type="button" class="btn-ghost btn-xs" onclick="openEditRoomRulesModal('${safePin}')">✏️ Editar</button>
               ${canLockOrTesterAccessRoom() ? `<button type="button" class="btn-gold btn-xs" onclick="adminToggleLockRoom('${safePin}')">${r.locked ? "🔓 Liberar" : "🔐 Bloquear"}</button>` : ""}
               ${isMaster ? `
                 <button type="button" class="btn-danger btn-xs" onclick="adminSoftDeleteRoomMaster('${safePin}')">🗑️ Lixeira</button>
@@ -6769,6 +6797,7 @@ function renderFilteredAdminRoomsTables(isMaster = isMasterAdminUser()) {
           <td>
             <div class="mod-btn-row">
               <button type="button" class="btn-primary btn-xs" onclick="inspectRoomInConsole('${safePin}', true)">👁️ Abrir</button>
+              <button type="button" class="btn-ghost btn-xs" onclick="openEditRoomRulesModal('${safePin}')">✏️ Editar</button>
               ${canLockOrTesterAccessRoom() ? `<button type="button" class="btn-gold btn-xs" onclick="adminToggleLockRoom('${safePin}')">${r.locked ? "🔓 Liberar" : "🔐 Bloquear"}</button>` : ""}
               ${isMaster ? `
                 <button type="button" class="btn-danger btn-xs" onclick="adminSoftDeleteRoomMaster('${safePin}')">🗑️ Lixeira</button>
@@ -6922,6 +6951,143 @@ async function submitUnifiedRoomCreator() {
   recordAdminAuditAction(`Criou sala ${rawPin} (${roomCategory})`, label, rawPin, "CREATE_ROOM");
   toast(`✅ Sala ${rawPin} criada e direcionada!`);
   await navigateAdminSubRoute(isOnline ? "/painel-de-controle/salas/salas-online" : "/painel-de-controle/salas/salas-offiline");
+}
+
+async function openEditRoomRulesModal(pin) {
+  if (!canAccessControlPanel()) return toast("Acesso negado.");
+  const cleanPin = String(pin || "").trim().toUpperCase();
+  const cached = (cachedRoomsForAdmin || []).find(r => r.pin === cleanPin);
+  const snap = await fetchLatestRoomSnapshot(cleanPin).catch(() => null);
+  const st = snap?.state || cached?.rawState || {};
+  const rules = st.rules || {};
+  const cat = snap?.room_category || st.roomCategory || cached?.roomCategory || "online";
+
+  document.getElementById("editRoomOriginalPinInput").value = cleanPin;
+  document.getElementById("editRoomLabelInput").value = st.roomLabel || cached?.rawLabel || `Sala ${cleanPin}`;
+  document.getElementById("editRoomPinInput").value = cleanPin;
+  document.getElementById("editRoomCategorySelect").value = cat;
+  document.getElementById("editRoomDifficultySelect").value = snap?.difficulty || st.difficulty || cached?.difficulty || "normal";
+  document.getElementById("editRoomMaxPlayersInput").value = String(Number(snap?.max_players || st.maxStudents || cached?.maxStudents || (cat === "online" ? 10 : 40)));
+  document.getElementById("editRoomBotCountInput").value = String(Number(snap?.bot_count || st.botCount || cached?.botCount || 0));
+
+  document.getElementById("editRuleMathIntervalInput").value = String(Number(rules.mathIntervalSec || 120));
+  document.getElementById("editRuleMathFinishCountInput").value = String(Number(rules.mathFinishCount || 3));
+  document.getElementById("editRuleMaxMathErrorsInput").value = String(Number(rules.maxMathErrors || 3));
+  document.getElementById("editRuleMaxGrammarErrorsInput").value = String(Number(rules.maxGrammarErrors || 2));
+  document.getElementById("editRuleRecompWaitSecInput").value = String(Number(rules.recompWaitSec || 120));
+  document.getElementById("editRuleRecompMathCountInput").value = String(Number(rules.recompMathCount || 3));
+  document.getElementById("editRuleEnableMathChk").checked = rules.enableMath !== false;
+  document.getElementById("editRuleEnableRecompChk").checked = rules.enableRecomp !== false;
+  document.getElementById("editRuleEnableOrientationChk").checked = rules.enableOrientation !== false;
+
+  document.getElementById("editRoomRulesModal")?.classList.remove("hidden");
+}
+
+function closeEditRoomRulesModal() {
+  document.getElementById("editRoomRulesModal")?.classList.add("hidden");
+}
+
+async function saveEditRoomRulesModal() {
+  if (!canAccessControlPanel()) return toast("Acesso negado.");
+  const origPin = String(document.getElementById("editRoomOriginalPinInput")?.value || "").trim().toUpperCase();
+  const newPin = String(document.getElementById("editRoomPinInput")?.value || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const label = String(document.getElementById("editRoomLabelInput")?.value || "").trim() || `Sala ${newPin}`;
+  const roomCategory = document.getElementById("editRoomCategorySelect")?.value || "online";
+  const difficulty = document.getElementById("editRoomDifficultySelect")?.value || "normal";
+  const rawMax = Number(document.getElementById("editRoomMaxPlayersInput")?.value || 10);
+  const maxPlayers = roomCategory === "online" ? Math.min(10, Math.max(1, rawMax || 10)) : Math.min(200, Math.max(1, rawMax || 40));
+  const botCount = roomCategory === "offline_bot" ? Math.min(15, Math.max(1, Number(document.getElementById("editRoomBotCountInput")?.value || 3))) : Number(document.getElementById("editRoomBotCountInput")?.value || 0);
+  if (!newPin || newPin.length < 3) return toast("Informe um código válido (mín. 3 caracteres).");
+
+  const rules = {
+    mathIntervalSec: Math.max(15, Number(document.getElementById("editRuleMathIntervalInput")?.value || 120)),
+    mathFinishCount: Math.max(1, Number(document.getElementById("editRuleMathFinishCountInput")?.value || 3)),
+    maxMathErrors: Math.max(1, Number(document.getElementById("editRuleMaxMathErrorsInput")?.value || 3)),
+    maxGrammarErrors: Math.max(1, Number(document.getElementById("editRuleMaxGrammarErrorsInput")?.value || 2)),
+    recompWaitSec: Math.max(10, Number(document.getElementById("editRuleRecompWaitSecInput")?.value || 120)),
+    recompMathCount: Math.max(1, Number(document.getElementById("editRuleRecompMathCountInput")?.value || 3)),
+    enableMath: !!document.getElementById("editRuleEnableMathChk")?.checked,
+    enableRecomp: !!document.getElementById("editRuleEnableRecompChk")?.checked,
+    enableOrientation: !!document.getElementById("editRuleEnableOrientationChk")?.checked
+  };
+
+  const snap = await fetchLatestRoomSnapshot(origPin).catch(() => null);
+  const story = STORIES[0];
+  const baseState = snap?.state && Array.isArray(snap.state.grid)
+    ? { ...snap.state }
+    : (() => {
+        const built = buildWordSearchMatrix(`edit_${newPin}_${Date.now()}`, story.words);
+        return { stage: 1, storyIdx: 0, grid: built.grid, wordPlacements: built.placements, claimedWords: {}, players: {}, removedPlayers: {}, mathCycleStartMs: Date.now() };
+      })();
+
+  const updatedState = {
+    ...baseState,
+    pin: newPin,
+    accessCode: newPin,
+    roomLabel: label,
+    roomCategory,
+    difficulty,
+    botCount,
+    maxStudents: maxPlayers,
+    autoCycle24h: roomCategory === "online",
+    is24hOnline: roomCategory === "online",
+    isServerRoom: roomCategory === "online",
+    isTeacherRoom: roomCategory === "school",
+    rules
+  };
+
+  const fullPayload = {
+    pin: newPin,
+    owner_id: snap?.owner_id || null,
+    school_cie: snap?.school_cie || "",
+    room_category: roomCategory,
+    access_code: newPin,
+    difficulty,
+    bot_count: botCount,
+    max_players: maxPlayers,
+    closed: !!(snap?.closed),
+    admin_locked: !!(snap?.admin_locked),
+    admin_deleted: false,
+    state: updatedState,
+    updated_at: new Date().toISOString()
+  };
+
+  let res = await fetch(`${SUPABASE_URL}/rest/v1/salas`, {
+    method: "POST",
+    headers: { ...getHeaders(true), "Prefer": "resolution=merge-duplicates" },
+    body: JSON.stringify(fullPayload)
+  });
+  if (res.status === 400) {
+    res = await fetch(`${SUPABASE_URL}/rest/v1/salas`, {
+      method: "POST",
+      headers: { ...getHeaders(true), "Prefer": "resolution=merge-duplicates" },
+      body: JSON.stringify({
+        pin: newPin,
+        owner_id: snap?.owner_id || null,
+        school_cie: snap?.school_cie || "",
+        closed: !!(snap?.closed),
+        admin_locked: !!(snap?.admin_locked),
+        admin_deleted: false,
+        state: updatedState,
+        updated_at: new Date().toISOString()
+      })
+    });
+  }
+  if (!res.ok) return toast("Não foi possível salvar as alterações da sala.");
+
+  if (origPin && origPin !== newPin) {
+    await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(origPin)}`, {
+      method: "DELETE",
+      headers: getHeaders(true)
+    }).catch(() => {});
+  }
+
+  recordAdminAuditAction(`Editou/moveu sala ${origPin} -> ${newPin} (${roomCategory})`, label, newPin, "EDIT_ROOM");
+  closeEditRoomRulesModal();
+  toast(`✅ Sala ${newPin} atualizada e movida!`);
+  if (roomCategory === "online") await navigateAdminSubRoute("/painel-de-controle/salas/salas-online");
+  else if (roomCategory === "offline_solo" || roomCategory === "offline_bot") await navigateAdminSubRoute("/painel-de-controle/salas/salas-offiline");
+  else await navigateAdminSubRoute("/painel-de-controle/salas");
 }
 
 async function assertRoomActionAllowed() {
@@ -7760,7 +7926,13 @@ async function refreshControlPanel() {
           const pCount = getActivePlayersCountInRoomState(r.state);
           const isLocked = !!(r.admin_locked || r.closed || r.state?.adminLocked || r.state?.entriesLocked || r.state?.closed || isRoomTimedOutByTeacherInactivity(r));
 
-  const roomCategory = r.room_category || r.state?.roomCategory || (isServer ? (cleanPin === "OFFLINE" ? "offline_bot" : "online") : (isTeacherOwned ? "school" : "online"));
+  const inferredCat = r.room_category || r.state?.roomCategory || (
+    (/^BOT/i.test(cleanPin) || cleanPin === "OFFLINE") ? "offline_bot"
+      : ((/^SOLO/i.test(cleanPin)) ? "offline_solo"
+        : ((isServer || /^A24H|^ON/i.test(cleanPin) || r.state?.is24hOnline) ? "online"
+          : ((isTeacherOwned || !!(r.school_cie || r.state?.schoolCie)) ? "school" : "online")))
+  );
+  const roomCategory = inferredCat;
           const maxStudents = Number(r.max_players || r.state?.maxStudents || (roomCategory === "online" ? 10 : 40));
 
           roomMap.set(cleanPin, {
@@ -7772,10 +7944,12 @@ async function refreshControlPanel() {
             assignedOwnerEmail: r.state?.assignedOwnerEmail || "",
             schoolCie: r.school_cie || r.state?.schoolCie || "",
             players: r.state?.players || {},
-            mode: roomCategory === "online" ? "Online 24h" : (roomCategory === "offline_bot" ? "Offline (Bots)" : (roomCategory === "offline_solo" ? "Offline Solo" : (isTeacherOwned ? "Turma" : "Geral"))),
+            mode: roomCategory === "online" ? "Online 24h" : (roomCategory === "offline_bot" ? "Offline (Bots)" : (roomCategory === "offline_solo" ? "Offline Solo" : (isTeacherOwned ? "Turma" : "Escolar"))),
             roomCategory,
             difficulty: r.difficulty || r.state?.difficulty || "normal",
             botCount: Number(r.bot_count || r.state?.botCount || (roomCategory === "offline_bot" ? 3 : 0)),
+            rules: r.state?.rules || {},
+            rawState: r.state || {},
             autoCycle24h: roomCategory === "online" || !!(r.state?.autoCycle24h),
             isServerRoom: isServer,
             isTeacherRoom: isTeacherOwned,
@@ -7846,7 +8020,8 @@ async function refreshControlPanel() {
       cachedRoomsForAdmin = Array.from(roomMap.values());
       document.getElementById("ctrlKpiRooms").textContent = String(cachedRoomsForAdmin.length);
       renderFilteredAdminRoomsTables(isMaster);
-      document.getElementById("ctrlRoomsBody").innerHTML = cachedRoomsForAdmin.map(r => {
+      const schoolAndGeneralRooms = cachedRoomsForAdmin.filter(r => r.roomCategory === "school");
+      document.getElementById("ctrlRoomsBody").innerHTML = schoolAndGeneralRooms.map(r => {
         const safePin = escapeJsSingle(r.pin);
         return `
           <tr>
@@ -7858,6 +8033,7 @@ async function refreshControlPanel() {
             <td>
               <div class="mod-btn-row">
                 <button type="button" class="btn-primary btn-xs" onclick="inspectRoomInConsole('${safePin}', true)">👁️ Abrir</button>
+                <button type="button" class="btn-ghost btn-xs" onclick="openEditRoomRulesModal('${safePin}')">✏️ Editar</button>
                 ${canLockOrTesterAccessRoom() ? `<button type="button" class="btn-gold btn-xs" onclick="adminToggleLockRoom('${safePin}')">${r.locked ? "🔓 Liberar" : "🔐 Bloquear"}</button>` : ""}
                 ${isMaster ? `
                   <button type="button" class="btn-danger btn-xs" onclick="adminSoftDeleteRoomMaster('${safePin}')">🗑️ Lixeira</button>
@@ -7867,7 +8043,7 @@ async function refreshControlPanel() {
             </td>
           </tr>
         `;
-      }).join("") || `<tr><td colspan="6" style="text-align:center;">Nenhuma sala ativa no momento. Crie uma sala acima.</td></tr>`;
+      }).join("") || `<tr><td colspan="6" style="text-align:center;">Nenhuma sala escolar ativa no momento.</td></tr>`;
 
       const softTb = document.getElementById("ctrlTrashRoomsBody");
       if (softTb) {
