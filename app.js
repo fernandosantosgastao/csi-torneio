@@ -3845,7 +3845,8 @@ function syncEliminationPenaltyUi() {
   spectatorBanner?.classList.add("hidden");
   playable?.classList.remove("spectator-dimmed-mode");
 
-  if (me.eliminated && !orientationState.active) {
+  if ((me.eliminated || recompState.active) && !orientationState.active) {
+    me.eliminated = true;
     banner?.classList.remove("hidden");
     playable?.classList.add("arena-locked-overlay");
     const remMs = recompState.waitEndsAtMs ? Math.max(0, recompState.waitEndsAtMs - Date.now()) : 0;
@@ -4985,15 +4986,130 @@ function getRankSortedPlayersForStage() {
   return Object.entries(activeRoomState?.players || {}).map(([k, v]) => ({ key: k, ...v })).filter(p => p && !p.removedFromRoom).sort((a, b) => Number(b.score || 0) - Number(a.score || 0));
 }
 
+async function advanceTournamentStageOrFinishPodium() {
+  if (!activeRoomState || !activeRoomPin || activeRoomState.closed || activeRoomState.ended) return;
+  const activePlayers = Object.entries(activeRoomState.players || {})
+    .map(([k, v]) => ({ key: k, ...v }))
+    .filter(p => p && !p.removedFromRoom && !p.eliminatedPermanent)
+    .sort((a, b) => Number(b.stageScore ?? b.score ?? 0) - Number(a.stageScore ?? a.score ?? 0) || Number(b.score || 0) - Number(a.score || 0));
+
+  const currentStage = Number(activeRoomState.stage || 1);
+
+  if (activePlayers.length <= 6) {
+    const podiumList = getRankSortedPlayersForStage();
+    activeRoomState.started = false;
+    activeRoomState.ended = true;
+    autoStageAdvanceInFlight = false;
+    if (!isOfflineBotMode && (canAccessControlPanel() || canAccessTeacherGenerator())) {
+      await persistRoomStatePatch({ started: false, ended: true });
+      await publishRoomEvent({ room_pin: activeRoomPin, event_type: "ADMIN_SHOW_PODIUM", player_key: "admin_system" });
+    }
+    openPodiumClassificationModal(podiumList, "🏆 3 Ganhadores da Partida");
+    renderTeacherConsole();
+    renderAdminRoomInspector();
+    toast("🏆 Fase final concluída! Confira os 3 ganhadores no pódio.");
+    return;
+  }
+
+  const excess = activePlayers.length - 6;
+  const elimCount = Math.max(1, Math.min(excess, Math.ceil(excess / 2)));
+  const recompTarget = Math.max(1, Number(activeRoomState.autoRecompCount || AUTO_RECOMP_DEFAULT_COUNT));
+  const recompCount = Math.min(recompTarget, Math.max(0, activePlayers.length - elimCount - 3));
+
+  const eliminatedKeys = activePlayers.slice(activePlayers.length - elimCount).map(p => p.key);
+  const recompKeys = activePlayers.slice(activePlayers.length - elimCount - recompCount, activePlayers.length - elimCount).map(p => p.key);
+
+  const nextStoryIdx = ((activeRoomState.storyIdx || 0) + 1) % STORIES.length;
+  const nextStory = STORIES[nextStoryIdx];
+  const nextStage = currentStage + 1;
+  const builtNext = buildWordSearchMatrix(`${activeRoomPin}_st_${nextStage}_${Date.now()}`, nextStory.words);
+
+  const updatedPlayers = { ...(activeRoomState.players || {}) };
+  Object.keys(updatedPlayers).forEach(k => {
+    const p = updatedPlayers[k];
+    if (!p || p.removedFromRoom) return;
+    p.stageScore = 0;
+    if (eliminatedKeys.includes(k)) {
+      p.eliminatedPermanent = true;
+      p.eliminated = false;
+    } else if (recompKeys.includes(k)) {
+      p.eliminated = true;
+    }
+  });
+
+  const nextPatch = {
+    started: true,
+    ended: false,
+    closed: false,
+    stage: nextStage,
+    storyIdx: nextStoryIdx,
+    grid: builtNext.grid,
+    wordPlacements: builtNext.placements,
+    claimedWords: {},
+    players: updatedPlayers,
+    mathCycleStartMs: Date.now()
+  };
+
+  activeRoomState = { ...activeRoomState, ...nextPatch };
+  lastTriggeredRoomMathCycle = 0;
+  autoStageAdvanceInFlight = false;
+
+  if (!isOfflineBotMode) {
+    if (canAccessControlPanel() || canAccessTeacherGenerator()) {
+      await persistRoomStatePatch(nextPatch);
+      await publishRoomEvent({
+        room_pin: activeRoomPin,
+        stage: nextStage,
+        event_type: "ADMIN_ADVANCE_STAGE",
+        player_key: "admin_system",
+        bonus_points: nextStoryIdx
+      });
+    } else {
+      await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(activeRoomPin)}`, {
+        method: "PATCH",
+        headers: { ...getHeaders(true), "Prefer": "return=minimal" },
+        body: JSON.stringify({ state: activeRoomState, updated_at: new Date().toISOString() })
+      }).catch(() => {});
+    }
+  }
+
+  const myKey = activePlayerNick ? makePlayerKey(activePlayerNick, activePlayerClass) : "";
+  if (isStudentInActiveArena() && myKey) {
+    if (eliminatedKeys.includes(myKey)) {
+      openEliminatedPlayerModal("Você ficou entre os últimos desta fase e foi eliminado. Acompanhe os finalistas no modo de visualização.");
+    } else if (recompKeys.includes(myKey)) {
+      openRecompositionChoiceModal("grammar", null, []);
+    } else {
+      toast(`🚀 Fase ${nextStage} iniciada! ${elimCount} eliminado(s), ${recompCount} em recomposição.`);
+    }
+  } else {
+    toast(`🚀 Fase ${nextStage} iniciada automaticamente! ${elimCount} eliminado(s), ${recompCount} em recomposição.`);
+  }
+
+  renderArenaBoard(true);
+  renderTeacherConsole();
+  renderAdminRoomInspector();
+  syncEliminationPenaltyUi();
+}
+
 function checkAll16WordsCompletedAutoAdvance() {
   if (!activeRoomState || !activeRoomPin || autoStageAdvanceInFlight || activeRoomState.closed || activeRoomState.ended) return;
-  if (isCurrentPlayerPermanentlyEliminated()) return;
   const story = STORIES[(activeRoomState.storyIdx || 0) % STORIES.length];
   if (Object.keys(activeRoomState.claimedWords || {}).length >= (story?.words?.length || 16)) {
     const me = getCurrentPlayerRecord();
-    if (me && !me.eliminatedPermanent && !me.removedFromRoom && !mathSessionState.active && isStudentInActiveArena()) {
+    if (isStudentInActiveArena()) {
+      if (isCurrentPlayerPermanentlyEliminated()) return;
+      if (me && !me.eliminatedPermanent && !me.removedFromRoom && !mathSessionState.active) {
+        autoStageAdvanceInFlight = true;
+        startMathQueue("all_words_16", STAGE_MATH_COUNT, "16 palavras encontradas! Resolva 3 questões para avançar.");
+      }
+    } else if (canAccessControlPanel() || canAccessTeacherGenerator()) {
       autoStageAdvanceInFlight = true;
-      startMathQueue("all_words_16", STAGE_MATH_COUNT, "16 palavras encontradas! Resolva 3 questões.");
+      setTimeout(() => {
+        if (activeRoomState && !activeRoomState.closed && !activeRoomState.ended) {
+          advanceTournamentStageOrFinishPodium();
+        }
+      }, 4000);
     }
   }
 }
@@ -5035,6 +5151,13 @@ function reconcileRoomStateFromServer(snapRow) {
   const serverClaimed = isClosedNow ? {} : { ...(s.claimedWords || {}) };
   const serverPlayers = isClosedNow ? {} : { ...(s.players || {}) };
   const serverRemoved = isClosedNow ? {} : { ...(s.removedPlayers || {}) };
+
+  if (isStudentInActiveArena() && (recompState.active || orientationState.active)) {
+    const myKeyPreserve = makePlayerKey(activePlayerNick, activePlayerClass);
+    if (serverPlayers[myKeyPreserve] && !serverPlayers[myKeyPreserve].eliminatedPermanent) {
+      serverPlayers[myKeyPreserve] = { ...serverPlayers[myKeyPreserve], eliminated: true };
+    }
+  }
 
   if (activeQuizItem && serverClaimed[activeQuizItem.word]) {
     const claimedBy = serverClaimed[activeQuizItem.word].by || "Outro jogador";
@@ -5498,6 +5621,8 @@ async function resolveTwoMinMath(choice) {
           activeRoomState.claimedWords = {};
           autoStageAdvanceInFlight = false;
           renderArenaBoard(true);
+        } else {
+          await advanceTournamentStageOrFinishPodium();
         }
       } else {
         toast("🧮 Resposta correta! +60 pts");
@@ -7043,3 +7168,130 @@ async function initPortal() {
 }
 
 initPortal();
+
+
+function consoleTriggerRecompModal(kind = "grammar") {
+  if (!activeRoomPin || !activeRoomState) {
+    return toast("Selecione uma sala primeiro.");
+  }
+  const normalized = kind === "math" ? "math" : "grammar";
+  if (normalized === "math") {
+    mathSessionState = {
+      active: true,
+      mode: "recomposition",
+      remainingCount: RECOMP_MATH_COUNT,
+      totalCount: RECOMP_MATH_COUNT,
+      attemptsLeft: MAX_MATH_ATTEMPTS_PER_QUESTION,
+      task: generateMathProblem(),
+      subtitle: "Recomposição de Matemática (Visualização da Sala)",
+      lastStageObserved: Number(activeRoomState?.stage || 1)
+    };
+    renderMathSessionModal();
+    toast("🧮 Recomposição de Matemática aberta.");
+    return;
+  }
+
+  const story = STORIES[(activeRoomState?.storyIdx || 0) % STORIES.length];
+  const sampleWord = (story?.words || [])[0] || { word: "CABANA", cls: "Substantivo" };
+  openOrientationReviewModal(sampleWord, ["Substantivo", "Adjetivo", "Verbo"]);
+  toast("📘 Recomposição de Português (Revisão/Orientação) aberta.");
+}
+
+async function toggleFocusLandscapeOrientation() {
+  try {
+    if (screen.orientation && typeof screen.orientation.lock === "function") {
+      const currentType = String(screen.orientation.type || "");
+      if (currentType.startsWith("landscape")) {
+        if (typeof screen.orientation.unlock === "function") screen.orientation.unlock();
+        toast("📱 Orientação liberada.");
+      } else {
+        if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+          await document.documentElement.requestFullscreen().catch(() => {});
+        }
+        await screen.orientation.lock("landscape");
+        toast("📱 Modo horizontal ativado para ampliar o caça-palavras!");
+      }
+      return;
+    }
+  } catch (e) {}
+  toast("📱 Gire o celular na horizontal para ampliar o caça-palavras automaticamente.");
+}
+
+async function adminQuickCreateServerRoom(kind = "online") {
+  if (!canAccessControlPanel()) return toast("Acesso negado.");
+  const isBot = kind === "bot";
+  const greekNames = ["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "Omega", "Sigma", "Nova", "Prime"];
+  const existingPins = new Set((cachedRoomsForAdmin || []).map(r => String(r.pin || "").toUpperCase()));
+  const existingLabels = new Set((cachedRoomsForAdmin || []).map(r => String(r.rawLabel || "").toLowerCase()));
+
+  let chosenName = greekNames.find(g => {
+    const candidateLabel = isBot ? `BOT - ${g}` : `A24H - ${g}`;
+    return !existingLabels.has(candidateLabel.toLowerCase());
+  }) || `${Date.now().toString().slice(-3)}`;
+
+  let num = 1;
+  let pin = "";
+  while (num < 99) {
+    const candidate = isBot
+      ? `BOT${String(num).padStart(2, "0")}`
+      : `A24H${String(num).padStart(2, "0")}`;
+    if (!existingPins.has(candidate)) {
+      pin = candidate;
+      break;
+    }
+    num++;
+  }
+  if (!pin) pin = isBot ? `BOT${Math.floor(10 + Math.random() * 89)}` : `A24H${Math.floor(10 + Math.random() * 89)}`;
+
+  const label = isBot ? `BOT - ${chosenName}` : `A24H - ${chosenName}`;
+  const storyIdx = Math.floor(Math.random() * STORIES.length);
+  const story = STORIES[storyIdx];
+  const built = buildWordSearchMatrix(`srv_${pin}_${Date.now()}`, story.words);
+
+  const newState = {
+    pin,
+    roomLabel: label,
+    maxStudents: 200,
+    isServerRoom: true,
+    isTeacherRoom: false,
+    isOfflineServerRoom: isBot,
+    createdByRole: "admin",
+    started: true,
+    ended: false,
+    closed: false,
+    entriesLocked: false,
+    adminLocked: false,
+    adminDeleted: false,
+    autoRecompCount: AUTO_RECOMP_DEFAULT_COUNT,
+    teacherLastActiveMs: Date.now(),
+    mathCycleStartMs: Date.now(),
+    stage: 1,
+    storyIdx,
+    grid: built.grid,
+    wordPlacements: built.placements,
+    claimedWords: {},
+    players: {},
+    removedPlayers: {}
+  };
+
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/salas`, {
+    method: "POST",
+    headers: { ...getHeaders(true), "Prefer": "resolution=merge-duplicates" },
+    body: JSON.stringify({
+      pin,
+      owner_id: null,
+      closed: false,
+      admin_locked: false,
+      admin_deleted: false,
+      state: newState,
+      updated_at: new Date().toISOString()
+    })
+  });
+
+  if (!res.ok) return toast("Falha ao gerar sala de servidor no banco.");
+
+  clearRoomPurgedMark(pin);
+  recordAdminAuditAction(`Gerou sala ${isBot ? "Bot" : "Online 24h"}: ${label} (${pin})`, "", pin, "CREATE_SERVER_ROOM");
+  await refreshControlPanel();
+  toast(`✅ Sala "${label}" (${pin}) gerada com sucesso!`);
+}
