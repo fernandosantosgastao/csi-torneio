@@ -1028,6 +1028,11 @@ function isAdminUser() {
   return !!(authSession && getEffectiveRole() === "admin");
 }
 
+function isAdminOrModeratorUser() {
+  const r = getEffectiveRole();
+  return !!(authSession && (r === "admin" || r === "moderator"));
+}
+
 function isTeacherOnlyUser() {
   return !!(authSession && getEffectiveRole() === "teacher");
 }
@@ -7502,17 +7507,62 @@ function renderAdminMembersTable() {
         </td>
         <td>
           <div>${escapeHtml(mStatus)}</div>
-          <div style="font-size:0.74rem; color:var(--text-muted);">Assinatura: ${escapeHtml(sStatus)}</div>
+          <div style="font-size:0.74rem; color:var(--text-muted);">Assinatura: ${escapeHtml(sStatus)} • <strong style="color:var(--gold);">🪙 ${Number(u.coins || 0)}</strong></div>
         </td>
         <td>
           <div class="mod-btn-row">
             <button type="button" class="btn-primary btn-xs" onclick="openEditMemberModal('${safeIdJs}')">✏️ Editar</button>
+            ${isAdminOrModeratorUser() ? `<button type="button" class="btn-gold btn-xs" onclick="openGrantCoinsModal('${safeIdJs}')">🪙 Moedas</button>` : ""}
             <button type="button" class="btn-ghost btn-xs" onclick="prefillResetPassword('${safeEmailJs}')">🔑 Senha</button>
           </div>
         </td>
       </tr>
     `;
   }).join("");
+}
+
+function openGrantCoinsModal(userId) {
+  if (!isAdminOrModeratorUser()) return toast("Apenas administradores e moderadores podem conceder moedas.");
+  const member = (cachedUsersForAdmin || []).find(u => String(u.id) === String(userId));
+  if (!member) return toast("Membro não encontrado.");
+  document.getElementById("grantCoinsTargetIdInput").value = member.id || "";
+  document.getElementById("grantCoinsTargetName").textContent = member.full_name || member.email || "Jogador";
+  document.getElementById("grantCoinsCurrentInfo").textContent = `Saldo atual: 🪙 ${Number(member.coins || 0)} • ${member.email || ""}`;
+  document.getElementById("grantCoinsAmountInput").value = "50";
+  document.getElementById("grantCoinsReasonInput").value = "";
+  document.getElementById("grantCoinsModal")?.classList.remove("hidden");
+}
+
+function closeGrantCoinsModal() {
+  document.getElementById("grantCoinsModal")?.classList.add("hidden");
+}
+
+function setGrantCoinsPreset(val) {
+  const input = document.getElementById("grantCoinsAmountInput");
+  if (input) input.value = String(val);
+}
+
+async function submitGrantCoinsModal() {
+  if (!isAdminOrModeratorUser()) return toast("Apenas administradores e moderadores podem conceder moedas.");
+  const targetId = String(document.getElementById("grantCoinsTargetIdInput")?.value || "").trim();
+  const delta = parseInt(document.getElementById("grantCoinsAmountInput")?.value || "0", 10);
+  const reason = String(document.getElementById("grantCoinsReasonInput")?.value || "").trim();
+  if (!targetId || !Number.isFinite(delta) || delta === 0) return toast("Informe uma quantidade válida de moedas.");
+
+  const res = await callSupabaseRpc("admin_grant_member_coins", {
+    p_target_user_id: targetId,
+    p_coins_delta: delta,
+    p_reason: reason
+  });
+  if (!res || !res.ok) return toast(res?.message || "Erro ao conceder moedas.");
+
+  const member = (cachedUsersForAdmin || []).find(u => String(u.id) === targetId);
+  if (member) member.coins = res.coins;
+  if (currentProfile && String(currentProfile.id) === targetId) currentProfile.coins = res.coins;
+  recordAdminAuditAction(`${delta > 0 ? "Concedeu" : "Removeu"} ${Math.abs(delta)} moedas para ${member?.email || targetId}`, reason, "", "GRANT_COINS");
+  closeGrantCoinsModal();
+  renderAdminMembersTable();
+  toast(`🪙 Saldo atualizado para ${res.coins} moedas!`);
 }
 
 function openEditMemberModal(userId) {
