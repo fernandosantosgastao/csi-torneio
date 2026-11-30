@@ -1753,6 +1753,10 @@
       </div>
     </div>
 
+    <div class="nav-group-item hidden" id="navGroupMember">
+      <button type="button" class="nav-pill-btn" id="navMemberBtn" onclick="navigateToRoute('/membro')">👤 Membro</button>
+    </div>
+
     <div class="nav-group-item hidden" id="navGroupLogout">
       <button type="button" class="nav-pill-btn" id="navLogoutBtn" onclick="logoutAccountSession()">🚪 Sair da conta</button>
     </div>
@@ -2047,6 +2051,76 @@
         </div>
       </div>
       <div class="rooms-24h-grid" id="roomsOfflineBotsGrid" style="margin-top:14px;"></div>
+    </div>
+  </section>
+
+  <section id="routeMembro" class="route-view hidden">
+    <div class="card">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+        <div>
+          <h2 style="margin-bottom:4px;">👤 Perfil do Membro</h2>
+          <p style="margin-bottom:0; color:#cbd5e1; font-size:0.88rem;">Gerencie seus dados, acompanhe seu progresso, conquistas e carteira de moedas.</p>
+        </div>
+        <button type="button" class="btn-ghost btn-sm" onclick="navigateToRoute('/')">🏠 Início</button>
+      </div>
+
+      <div id="memberAuthGate" class="hidden" style="padding:18px; border-radius:14px; border:1.5px solid rgba(56,189,248,0.45); background:rgba(15,36,76,0.85); text-align:center;">
+        <h3 style="margin:0 0 8px 0; color:var(--accent);">🔒 Entre na sua conta para acessar seu perfil</h3>
+        <button type="button" class="btn-gold btn-sm" onclick="navigateToRoute('/entrar')">🔐 Entrar na minha conta</button>
+      </div>
+
+      <div id="memberDashboardContent">
+        <div class="kpi-strip">
+          <div class="kpi-box"><div style="font-size:0.74rem; color:var(--text-muted); font-weight:800;">PONTOS OFFLINE</div><div class="kpi-num" id="memberKpiPoints" style="color:var(--gold);">0</div></div>
+          <div class="kpi-box"><div style="font-size:0.74rem; color:var(--text-muted); font-weight:800;">NÍVEL OFFLINE</div><div class="kpi-num" id="memberKpiLevel">1</div></div>
+          <div class="kpi-box"><div style="font-size:0.74rem; color:var(--text-muted); font-weight:800;">MOEDAS (LOJA EM BREVE)</div><div class="kpi-num" id="memberKpiCoins" style="color:#facc15;">🪙 0</div></div>
+          <div class="kpi-box"><div style="font-size:0.74rem; color:var(--text-muted); font-weight:800;">CONQUISTAS</div><div class="kpi-num" id="memberKpiAchievements" style="color:var(--success);">0</div></div>
+        </div>
+
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap:16px; margin-top:16px;">
+          <div class="card" style="background:rgba(8,20,46,0.72);">
+            <h3 style="margin:0 0 10px 0; color:var(--accent);">✏️ Dados da Conta</h3>
+            <form onsubmit="event.preventDefault(); saveMemberProfileSettings();">
+              <div class="form-group">
+                <label for="memberFullNameInput">Nome</label>
+                <input type="text" id="memberFullNameInput" placeholder="Seu nome">
+              </div>
+              <div class="form-group">
+                <label for="memberUserIdInput">User ID (@identificador)</label>
+                <input type="text" id="memberUserIdInput" maxlength="32" placeholder="Ex: lucas_csi">
+              </div>
+              <div class="form-group">
+                <label>E-mail cadastrado</label>
+                <input type="text" id="memberEmailDisplay" disabled style="opacity:0.7;">
+              </div>
+              <button type="submit" class="btn-gold btn-sm">💾 Salvar Alterações</button>
+            </form>
+          </div>
+
+          <div class="card" style="background:rgba(8,20,46,0.72);">
+            <h3 style="margin:0 0 10px 0; color:#e9d5ff;">🔐 Redefinir Senha</h3>
+            <form onsubmit="event.preventDefault(); updateMemberPassword();">
+              <div class="form-group">
+                <label for="memberNewPasswordInput">Nova senha (mín. 6 caracteres)</label>
+                <input type="password" id="memberNewPasswordInput" placeholder="Nova senha" autocomplete="new-password">
+              </div>
+              <div class="form-group">
+                <label for="memberConfirmPasswordInput">Confirmar nova senha</label>
+                <input type="password" id="memberConfirmPasswordInput" placeholder="Repita a nova senha" autocomplete="new-password">
+              </div>
+              <button type="submit" class="btn-purple btn-sm">🔑 Atualizar Senha</button>
+            </form>
+          </div>
+        </div>
+
+        <div class="card" style="margin-top:16px; background:rgba(8,20,46,0.72);">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+            <h3 style="margin:0; color:var(--gold);">🏅 Conquistas &amp; Carteira</h3>
+            <span style="font-size:0.78rem; color:#94a3b8; font-weight:700;">🛒 Loja de itens em breve!</span>
+          </div>
+          <div class="rooms-24h-grid" id="memberAchievementsGrid"></div>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -3376,6 +3450,6 @@
     }
   })();
 </script>
-<script src="/app.js?v=77"></script>
+<script src="/app.js?v=78"></script>
 </body>
 </html>
