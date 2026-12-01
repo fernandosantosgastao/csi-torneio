@@ -4615,6 +4615,25 @@ async function loadSessionAndProfile() {
   }
 }
 
+async function reloadModeratorsEmailsList() {
+  moderatorsEmails = [];
+  try {
+    if (authSession?.access_token && isAdminUser()) {
+      const modRes = await fetch(`${SUPABASE_URL}/rest/v1/moderators?select=email`, {
+        cache: "no-store",
+        headers: getHeaders(false)
+      });
+      if (modRes.ok) {
+        const rows = await modRes.json().catch(() => []);
+        if (Array.isArray(rows)) {
+          moderatorsEmails = rows.map(r => String(r.email || "").trim().toLowerCase()).filter(Boolean);
+        }
+      }
+    }
+  } catch (e) {}
+  return moderatorsEmails;
+}
+
 async function loadPlatformState() {
   loadOperatorInvites();
   if (navigator.onLine === false) {
@@ -4656,16 +4675,7 @@ async function loadPlatformState() {
   loadSiteBlogPosts().catch(() => {});
   subscribeSitePostsRealtime();
 
-  moderatorsEmails = [];
-  try {
-    if (authSession?.access_token) {
-      const modRes = await fetch(`${SUPABASE_URL}/rest/v1/moderators?select=email`, { cache: "no-store", headers: getHeaders(false) });
-      if (modRes.ok) {
-        const rows = await modRes.json().catch(() => []);
-        if (Array.isArray(rows)) moderatorsEmails = rows.map(r => String(r.email || "").trim().toLowerCase()).filter(Boolean);
-      }
-    }
-  } catch (e) {}
+  await reloadModeratorsEmailsList();
 
   updateNavVisibility();
   updateOnlineCounterUi();
@@ -4673,6 +4683,8 @@ async function loadPlatformState() {
 
 function logoutAccountSession() {
   stopTeacherPortalHeartbeat();
+  if (typeof clearOfflineSyncRetryTimer === "function") clearOfflineSyncRetryTimer();
+  lastOfflineSyncSuccessAtMs = 0;
   authRefreshPromise = null;
   if (authSession?.access_token) {
     fetch(`${SUPABASE_URL}/auth/v1/logout`, {
@@ -4682,6 +4694,7 @@ function logoutAccountSession() {
   }
   authSession = null;
   currentProfile = null;
+  moderatorsEmails = [];
   recoveryTokenReady = false;
   recoveryAccessToken = "";
   teardownActiveRoomSession({ clearStorage: true, keepOffline: false });
@@ -4798,12 +4811,17 @@ function getSharedRoomMathCycleInfo(nowMs = Date.now()) {
 }
 
 async function callSupabaseRpc(fnName, argsObj) {
-  const allowDuringOfflineMode = fnName === "sync_offline_player_progress" || fnName === "update_my_member_profile" || fnName === "get_offline_leaderboard";
+  const cleanFn = String(fnName || "").trim();
+  const allowDuringOfflineMode =
+    cleanFn === "sync_offline_player_progress" ||
+    cleanFn === "update_my_member_profile" ||
+    cleanFn === "get_offline_leaderboard" ||
+    cleanFn.startsWith("admin_");
   if (isOfflineBotMode && !allowDuringOfflineMode) return null;
   if (authSession?.access_token) {
     await ensureFreshAuthSession(false).catch(() => null);
   }
-  const invokeRpc = () => fetch(`${SUPABASE_URL}/rest/v1/rpc/${encodeURIComponent(fnName)}`, {
+  const invokeRpc = () => fetch(`${SUPABASE_URL}/rest/v1/rpc/${encodeURIComponent(cleanFn)}`, {
     method: "POST",
     cache: "no-store",
     headers: getHeaders(true),
@@ -5149,48 +5167,266 @@ async function enterRoom24h(pin, label, storyIdx = 0) {
 }
 
 const OFFLINE_SYNC_QUEUE_KEY = "csi_pending_offline_sync_v1";
+const OFFLINE_SYNC_MAX_POINTS_PER_BATCH = 2500;
+const OFFLINE_SYNC_MAX_COINS_PER_BATCH = 120;
+const OFFLINE_SYNC_MAX_LEVEL_STEP = 5;
+const OFFLINE_SYNC_MAX_ACHIEVEMENTS = 60;
+const OFFLINE_SYNC_BATCH_COOLDOWN_MS = 5200;
+const OFFLINE_SYNC_TRANSIENT_RETRY_MS = 8000;
+
+let offlineSyncInFlightPromise = null;
+let offlineSyncRetryTimer = null;
+let lastOfflineSyncSuccessAtMs = 0;
+
+function sanitizeOfflineAchievementIds(list) {
+  if (!Array.isArray(list)) return [];
+  const valid = [];
+  const seen = new Set();
+  for (const item of list) {
+    const id = String(item || "").trim();
+    if (!id || id.length > 64 || !/^[a-zA-Z0-9_.-]+$/.test(id) || seen.has(id)) continue;
+    seen.add(id);
+    valid.push(id);
+    if (valid.length >= OFFLINE_SYNC_MAX_ACHIEVEMENTS) break;
+  }
+  return valid;
+}
+
+function normalizeOfflineSyncQueue(raw) {
+  const base = raw && typeof raw === "object" ? raw : {};
+  const level = Math.max(1, Math.floor(Number(base.level || 1) || 1));
+  const pointsDelta = Math.max(0, Math.floor(Number(base.pointsDelta || 0) || 0));
+  const coinsDelta = Math.max(0, Math.floor(Number(base.coinsDelta || 0) || 0));
+  const achievements = sanitizeOfflineAchievementIds(base.achievements);
+  return { level, pointsDelta, coinsDelta, achievements };
+}
 
 function loadOfflineSyncQueue() {
   try {
     const raw = localStorage.getItem(OFFLINE_SYNC_QUEUE_KEY);
     const parsed = raw ? JSON.parse(raw) : null;
-    return parsed && typeof parsed === "object" ? parsed : { level: 1, pointsDelta: 0, coinsDelta: 0, achievements: [] };
+    return normalizeOfflineSyncQueue(parsed);
   } catch (e) {
     return { level: 1, pointsDelta: 0, coinsDelta: 0, achievements: [] };
   }
 }
 
+function saveOfflineSyncQueue(queueObj) {
+  const normalized = normalizeOfflineSyncQueue(queueObj);
+  try {
+    localStorage.setItem(OFFLINE_SYNC_QUEUE_KEY, JSON.stringify(normalized));
+  } catch (e) {}
+  return normalized;
+}
+
+function getUnsyncedOfflineAchievements(queueAchievements) {
+  const profileSet = new Set(sanitizeOfflineAchievementIds(currentProfile?.achievements));
+  return sanitizeOfflineAchievementIds(queueAchievements).filter(id => !profileSet.has(id));
+}
+
+function hasPendingOfflineSyncWork(queueObj = loadOfflineSyncQueue()) {
+  const q = normalizeOfflineSyncQueue(queueObj);
+  const serverLevel = Math.max(1, Math.floor(Number(currentProfile?.offline_level || 1) || 1));
+  const unsyncedAch = getUnsyncedOfflineAchievements(q.achievements);
+  return q.pointsDelta > 0 || q.coinsDelta > 0 || unsyncedAch.length > 0 || q.level > serverLevel;
+}
+
+function clearOfflineSyncRetryTimer() {
+  if (offlineSyncRetryTimer) {
+    clearTimeout(offlineSyncRetryTimer);
+    offlineSyncRetryTimer = null;
+  }
+}
+
+function scheduleOfflineSyncRetry(delayMs = OFFLINE_SYNC_BATCH_COOLDOWN_MS) {
+  clearOfflineSyncRetryTimer();
+  if (!authSession) return;
+  const safeDelay = Math.max(1000, Number(delayMs) || OFFLINE_SYNC_BATCH_COOLDOWN_MS);
+  offlineSyncRetryTimer = setTimeout(() => {
+    offlineSyncRetryTimer = null;
+    if (authSession && navigator.onLine !== false) {
+      flushPendingOfflineProgressSync().catch(() => {});
+    }
+  }, safeDelay);
+}
+
+function refreshOfflineProgressUiIfVisible() {
+  const q = loadOfflineSyncQueue();
+  const pending = hasPendingOfflineSyncWork(q);
+  const curLevel = authSession ? Math.max(Number(currentProfile?.offline_level || 1), Number(q.level || 1)) : 1;
+  const curPts = authSession ? (Number(currentProfile?.offline_points || 0) + Number(q.pointsDelta || 0)) : 0;
+  const curCoins = authSession ? (Number(currentProfile?.coins || 0) + Number(q.coinsDelta || 0)) : 0;
+
+  const levelEl = document.getElementById("offlineMyLevelKpi");
+  const ptsEl = document.getElementById("offlineMyPointsKpi");
+  const syncEl = document.getElementById("offlineSyncStateKpi");
+  if (levelEl) levelEl.textContent = String(curLevel);
+  if (ptsEl) ptsEl.textContent = String(curPts);
+  if (syncEl) {
+    if (!authSession) syncEl.textContent = "Sem conta";
+    else if (navigator.onLine === false) syncEl.textContent = "Aguardando rede";
+    else if (pending) syncEl.textContent = "Sincronizando...";
+    else syncEl.textContent = "Sincronizado ✅";
+  }
+
+  const memberPtsEl = document.getElementById("memberKpiPoints");
+  const memberLvlEl = document.getElementById("memberKpiLevel");
+  const memberCoinsEl = document.getElementById("memberKpiCoins");
+  const memberAchEl = document.getElementById("memberKpiAchievements");
+  if (memberPtsEl) memberPtsEl.textContent = String(curPts);
+  if (memberLvlEl) memberLvlEl.textContent = String(curLevel);
+  if (memberCoinsEl) memberCoinsEl.textContent = `🪙 ${curCoins}`;
+  if (memberAchEl) {
+    const unlocked = new Set([
+      ...sanitizeOfflineAchievementIds(currentProfile?.achievements),
+      ...sanitizeOfflineAchievementIds(q.achievements)
+    ]);
+    memberAchEl.textContent = String(unlocked.size);
+  }
+}
+
+function waitOfflineSyncDelay(ms) {
+  return new Promise(resolve => setTimeout(resolve, Math.max(0, Number(ms) || 0)));
+}
+
 async function queueOfflineProgressSync(levelReached = 1, pointsDelta = 0, coinsDelta = 0, newAchievements = []) {
   if (!authSession) return;
   const q = loadOfflineSyncQueue();
-  q.level = Math.max(Number(q.level || 1), Number(levelReached || 1));
-  q.pointsDelta = Math.max(0, Number(q.pointsDelta || 0)) + Math.max(0, Number(pointsDelta || 0));
-  q.coinsDelta = Math.max(0, Number(q.coinsDelta || 0)) + Math.max(0, Number(coinsDelta || 0));
-  const merged = new Set([...(Array.isArray(q.achievements) ? q.achievements : []), ...(Array.isArray(newAchievements) ? newAchievements : [])]);
-  q.achievements = Array.from(merged);
-  try { localStorage.setItem(OFFLINE_SYNC_QUEUE_KEY, JSON.stringify(q)); } catch (e) {}
+  q.level = Math.max(Number(q.level || 1), Math.max(1, Math.floor(Number(levelReached || 1) || 1)));
+  q.pointsDelta = Math.max(0, Number(q.pointsDelta || 0)) + Math.max(0, Math.floor(Number(pointsDelta || 0) || 0));
+  q.coinsDelta = Math.max(0, Number(q.coinsDelta || 0)) + Math.max(0, Math.floor(Number(coinsDelta || 0) || 0));
+  q.achievements = sanitizeOfflineAchievementIds([
+    ...(Array.isArray(q.achievements) ? q.achievements : []),
+    ...(Array.isArray(newAchievements) ? newAchievements : [])
+  ]);
+  saveOfflineSyncQueue(q);
+  refreshOfflineProgressUiIfVisible();
   await flushPendingOfflineProgressSync();
 }
 
 async function flushPendingOfflineProgressSync() {
-  if (!authSession || navigator.onLine === false) return;
-  const q = loadOfflineSyncQueue();
-  if (!q.pointsDelta && !q.coinsDelta && (!q.achievements || !q.achievements.length) && Number(q.level || 1) <= Number(currentProfile?.offline_level || 1)) return;
-  const res = await callSupabaseRpc("sync_offline_player_progress", {
-    p_offline_level: Number(q.level || 1),
-    p_points_delta: Number(q.pointsDelta || 0),
-    p_coins_delta: Number(q.coinsDelta || 0),
-    p_new_achievements: q.achievements || []
-  });
-  if (res && res.ok) {
-    try { localStorage.removeItem(OFFLINE_SYNC_QUEUE_KEY); } catch (e) {}
-    if (currentProfile) {
-      currentProfile.offline_level = res.offline_level;
-      currentProfile.offline_points = res.offline_points;
-      currentProfile.coins = res.coins;
-      currentProfile.achievements = res.achievements;
-    }
+  if (!authSession) return;
+  if (navigator.onLine === false) {
+    refreshOfflineProgressUiIfVisible();
+    return;
   }
+  if (offlineSyncInFlightPromise) {
+    return offlineSyncInFlightPromise;
+  }
+
+  offlineSyncInFlightPromise = (async () => {
+    clearOfflineSyncRetryTimer();
+    let knownServerLevel = Math.max(1, Math.floor(Number(currentProfile?.offline_level || 1) || 1));
+
+    while (authSession && navigator.onLine !== false) {
+      let q = loadOfflineSyncQueue();
+      const unsyncedAch = getUnsyncedOfflineAchievements(q.achievements);
+      const needsSync = q.pointsDelta > 0 || q.coinsDelta > 0 || unsyncedAch.length > 0 || q.level > knownServerLevel;
+
+      if (!needsSync) {
+        try { localStorage.removeItem(OFFLINE_SYNC_QUEUE_KEY); } catch (e) {}
+        refreshOfflineProgressUiIfVisible();
+        break;
+      }
+
+      if (lastOfflineSyncSuccessAtMs > 0) {
+        const elapsedSinceLast = Date.now() - lastOfflineSyncSuccessAtMs;
+        if (elapsedSinceLast < OFFLINE_SYNC_BATCH_COOLDOWN_MS) {
+          refreshOfflineProgressUiIfVisible();
+          await waitOfflineSyncDelay(OFFLINE_SYNC_BATCH_COOLDOWN_MS - elapsedSinceLast);
+          if (!authSession || navigator.onLine === false) break;
+          q = loadOfflineSyncQueue();
+        }
+      }
+
+      const latestUnsyncedAch = getUnsyncedOfflineAchievements(q.achievements);
+      const batchPoints = Math.min(OFFLINE_SYNC_MAX_POINTS_PER_BATCH, Math.max(0, q.pointsDelta));
+      const batchCoins = Math.min(OFFLINE_SYNC_MAX_COINS_PER_BATCH, Math.max(0, q.coinsDelta));
+      const targetLevel = Math.max(knownServerLevel, q.level);
+      const batchLevel = Math.min(targetLevel, knownServerLevel + OFFLINE_SYNC_MAX_LEVEL_STEP);
+      const batchAchievements = latestUnsyncedAch.slice(0, OFFLINE_SYNC_MAX_ACHIEVEMENTS);
+
+      if (batchPoints <= 0 && batchCoins <= 0 && batchAchievements.length === 0 && batchLevel <= knownServerLevel) {
+        try { localStorage.removeItem(OFFLINE_SYNC_QUEUE_KEY); } catch (e) {}
+        refreshOfflineProgressUiIfVisible();
+        break;
+      }
+
+      const res = await callSupabaseRpc("sync_offline_player_progress", {
+        p_offline_level: batchLevel,
+        p_points_delta: batchPoints,
+        p_coins_delta: batchCoins,
+        p_new_achievements: batchAchievements
+      });
+
+      if (res && res.ok === true) {
+        lastOfflineSyncSuccessAtMs = Date.now();
+        knownServerLevel = Math.max(1, Math.floor(Number(res.offline_level || batchLevel) || 1));
+
+        if (currentProfile) {
+          currentProfile.offline_level = knownServerLevel;
+          currentProfile.offline_points = Number(res.offline_points ?? currentProfile.offline_points ?? 0);
+          currentProfile.coins = Number(res.coins ?? currentProfile.coins ?? 0);
+          currentProfile.achievements = Array.isArray(res.achievements)
+            ? res.achievements
+            : sanitizeOfflineAchievementIds([...(currentProfile.achievements || []), ...batchAchievements]);
+        }
+
+        const syncedAchSet = new Set([
+          ...batchAchievements,
+          ...sanitizeOfflineAchievementIds(res.achievements)
+        ]);
+        const updatedQueue = loadOfflineSyncQueue();
+        updatedQueue.pointsDelta = Math.max(0, updatedQueue.pointsDelta - batchPoints);
+        updatedQueue.coinsDelta = Math.max(0, updatedQueue.coinsDelta - batchCoins);
+        updatedQueue.achievements = updatedQueue.achievements.filter(id => !syncedAchSet.has(id));
+        updatedQueue.level = Math.max(knownServerLevel, updatedQueue.level);
+
+        const stillPending =
+          updatedQueue.pointsDelta > 0 ||
+          updatedQueue.coinsDelta > 0 ||
+          updatedQueue.achievements.length > 0 ||
+          updatedQueue.level > knownServerLevel;
+
+        if (!stillPending) {
+          try { localStorage.removeItem(OFFLINE_SYNC_QUEUE_KEY); } catch (e) {}
+          refreshOfflineProgressUiIfVisible();
+          break;
+        }
+
+        saveOfflineSyncQueue(updatedQueue);
+        refreshOfflineProgressUiIfVisible();
+        continue;
+      }
+
+      if (res?.reason === "cooldown") {
+        lastOfflineSyncSuccessAtMs = Date.now();
+        refreshOfflineProgressUiIfVisible();
+        scheduleOfflineSyncRetry(OFFLINE_SYNC_BATCH_COOLDOWN_MS);
+        break;
+      }
+
+      if (res?.reason === "level_jump_exceeded") {
+        knownServerLevel = 1;
+        if (currentProfile) currentProfile.offline_level = 1;
+        scheduleOfflineSyncRetry(OFFLINE_SYNC_BATCH_COOLDOWN_MS);
+        break;
+      }
+
+      if (res?.reason === "unauthenticated") {
+        refreshOfflineProgressUiIfVisible();
+        break;
+      }
+
+      refreshOfflineProgressUiIfVisible();
+      scheduleOfflineSyncRetry(OFFLINE_SYNC_TRANSIENT_RETRY_MS);
+      break;
+    }
+  })().finally(() => {
+    offlineSyncInFlightPromise = null;
+  });
+
+  return offlineSyncInFlightPromise;
 }
 
 if (typeof window !== "undefined") {
@@ -5235,7 +5471,8 @@ async function renderOfflineSoloRoute() {
   if (ptsEl) ptsEl.textContent = String(curPts);
   if (syncEl) {
     if (!authSession) syncEl.textContent = "Sem conta";
-    else if (navigator.onLine === false || q.pointsDelta > 0) syncEl.textContent = "Aguardando rede";
+    else if (navigator.onLine === false) syncEl.textContent = "Aguardando rede";
+    else if (hasPendingOfflineSyncWork(q)) syncEl.textContent = "Sincronizando...";
     else syncEl.textContent = "Sincronizado ✅";
   }
   if (statusEl) {
@@ -8703,10 +8940,30 @@ function isDesktopComputerForFocusStudio() {
 }
 
 function openFocusVisualStudio() {
+  const isMaster = isAdminUser();
   const chk = document.getElementById("focusDisableToggleChk");
   const msgEl = document.getElementById("focusDisabledMessageInput");
-  if (chk) chk.checked = !!focusVisualConfig.disabled;
-  if (msgEl) msgEl.value = focusVisualConfig.disabledMessage || "";
+  if (chk) {
+    chk.checked = !!focusVisualConfig.disabled;
+    chk.disabled = !isMaster;
+  }
+  if (msgEl) {
+    msgEl.value = focusVisualConfig.disabledMessage || "";
+    msgEl.disabled = !isMaster;
+  }
+
+  document.querySelectorAll(
+    '#adminPageFocusVisual button[onclick="saveFocusDisableToggleOnly()"], #adminPageFocusVisual button[onclick="saveFocusVisualSettingsToPlatform()"], #adminPageFocusVisual button[onclick="resetFocusVisualSettings()"]'
+  ).forEach(btn => {
+    btn.disabled = !isMaster;
+    btn.classList.toggle("hidden", !isMaster);
+  });
+
+  if (!isMaster) {
+    document.getElementById("focusStudioDesktopOnlyError")?.classList.add("hidden");
+    document.getElementById("focusStudioEditorBox")?.classList.add("hidden");
+    return;
+  }
 
   const errBox = document.getElementById("focusStudioDesktopOnlyError");
   const editorBox = document.getElementById("focusStudioEditorBox");
@@ -8814,34 +9071,57 @@ function renderFocusStudioPreview() {
 }
 
 async function persistFocusVisualConfigToServer() {
+  if (!isAdminUser()) return false;
+  focusVisualConfig = mergeFocusVisualDefaults(focusVisualConfig);
   try { localStorage.setItem(FOCUS_VISUAL_CONFIG_KEY, JSON.stringify(focusVisualConfig)); } catch (e) {}
   applyFocusVisualConfigToDom();
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/platform_config?id=eq.global`, {
-    method: "PATCH",
-    headers: { ...getHeaders(true), "Prefer": "return=minimal" },
-    body: JSON.stringify({ focus_config: focusVisualConfig, updated_at: new Date().toISOString() })
+  const rpcRes = await callSupabaseRpc("admin_update_platform_config", {
+    p_bot_test_enabled: Boolean(botTestAllowed),
+    p_focus_config: focusVisualConfig
   });
-  return res.ok;
+  if (rpcRes && rpcRes.ok === true) {
+    if (rpcRes.config && typeof rpcRes.config === "object") {
+      handleLivePlatformConfigPayload(rpcRes.config);
+    }
+    return true;
+  }
+  return false;
 }
 
 async function saveFocusDisableToggleOnly() {
-  if (!canAccessControlPanel()) return toast("Acesso negado.");
+  if (!isAdminUser()) return toast("Apenas o administrador pode alterar o status do Modo Foco.");
   focusVisualConfig.disabled = !!document.getElementById("focusDisableToggleChk")?.checked;
   focusVisualConfig.disabledMessage = String(document.getElementById("focusDisabledMessageInput")?.value || "").trim() || "O Modo Foco está temporariamente desativado.";
   const ok = await persistFocusVisualConfigToServer();
-  toast(ok ? "✅ Status do Modo Foco salvo e aplicado no site!" : "⚠️ Salvo localmente (execute o SQL atualizado no Supabase para sincronizar com todos).");
+  if (ok) {
+    recordAdminAuditAction(
+      focusVisualConfig.disabled ? "Desativou o Modo Foco globalmente" : "Reativou o Modo Foco globalmente",
+      focusVisualConfig.disabledMessage || "",
+      null,
+      "UPDATE_FOCUS_STATUS"
+    );
+    toast("✅ Status do Modo Foco salvo e aplicado no site!");
+  } else {
+    toast("⚠️ Não foi possível sincronizar o status do Modo Foco no servidor.");
+  }
 }
 
 async function saveFocusVisualSettingsToPlatform() {
-  if (!canAccessControlPanel()) return toast("Acesso negado.");
+  if (!isAdminUser()) return toast("Apenas o administrador pode alterar o visual global do Modo Foco.");
   if (!isDesktopComputerForFocusStudio()) return toast("Este recurso só pode ser usado em um computador.");
   focusVisualConfig.disabled = !!document.getElementById("focusDisableToggleChk")?.checked;
   focusVisualConfig.disabledMessage = String(document.getElementById("focusDisabledMessageInput")?.value || "").trim() || "O Modo Foco está temporariamente desativado.";
   const ok = await persistFocusVisualConfigToServer();
-  toast(ok ? "🚀 Visual do Modo Foco e Tabuleiro enviado e aplicado para todos os dispositivos!" : "⚠️ Aplicado localmente (execute o SQL atualizado no Supabase para sincronizar globalmente).");
+  if (ok) {
+    recordAdminAuditAction("Publicou configuração visual do Modo Foco", "", null, "UPDATE_FOCUS_VISUAL");
+    toast("🚀 Visual do Modo Foco e Tabuleiro enviado e aplicado para todos os dispositivos!");
+  } else {
+    toast("⚠️ Não foi possível publicar o visual do Modo Foco no servidor.");
+  }
 }
 
 async function resetFocusVisualSettings() {
+  if (!isAdminUser()) return toast("Apenas o administrador pode restaurar o padrão do Modo Foco.");
   focusVisualConfig = getDefaultFocusVisualConfig();
   loadFocusStudioProfileInputs();
   applyFocusVisualConfigToDom();
@@ -8871,10 +9151,11 @@ function handleLivePlatformConfigPayload(row) {
 
 function subscribePlatformConfigRealtime() {
   try {
-    if (platformConfigRealtimeChannel || !supabaseClient || navigator.onLine === false) return;
-    platformConfigRealtimeChannel = supabaseClient
+    const client = getSupabaseClient();
+    if (platformConfigRealtimeChannel || !client || navigator.onLine === false) return;
+    platformConfigRealtimeChannel = client
       .channel("platform_config_live")
-      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "platform_config", filter: "id=eq.global" }, payload => {
+      .on("postgres_changes", { event: "*", schema: "public", table: "platform_config", filter: "id=eq.global" }, payload => {
         if (payload?.new) handleLivePlatformConfigPayload(payload.new);
       })
       .subscribe();
@@ -10374,13 +10655,39 @@ async function openRoomQrScanner() {
 async function controlRemoveModerator(email) {
   if (!isAdminUser()) return toast("Acesso negado.");
   const targetEmail = String(email || "").trim().toLowerCase();
-  await fetch(`${SUPABASE_URL}/rest/v1/moderators?email=eq.${encodeURIComponent(targetEmail)}`, { method: "DELETE", headers: getHeaders(false) }).catch(() => {});
-  await fetch(`${SUPABASE_URL}/rest/v1/role_invites?email=ilike.${encodeURIComponent(targetEmail)}`, { method: "DELETE", headers: getHeaders(false) }).catch(() => {});
+  if (!targetEmail || !targetEmail.includes("@")) return toast("E-mail inválido.");
+
+  const modRes = await callSupabaseRpc("admin_manage_moderator", {
+    p_email: targetEmail,
+    p_action: "remove"
+  });
+  if (!modRes || modRes.ok !== true) {
+    toast(modRes?.message || "Erro ao remover moderador no servidor.");
+    return;
+  }
+
+  await fetch(`${SUPABASE_URL}/rest/v1/role_invites?email=ilike.${encodeURIComponent(targetEmail)}`, {
+    method: "DELETE",
+    headers: getHeaders(false)
+  }).catch(() => {});
+
+  const matchedUser = (cachedUsersForAdmin || []).find(
+    u => String(u.email || "").trim().toLowerCase() === targetEmail
+  );
+  if (matchedUser?.id && matchedUser.role && matchedUser.role !== "admin" && matchedUser.role !== "moderator" && matchedUser.role !== "user") {
+    await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(matchedUser.id)}`, {
+      method: "PATCH",
+      headers: { ...getHeaders(true), "Prefer": "return=minimal" },
+      body: JSON.stringify({ role: "user" })
+    }).catch(() => {});
+  }
+
   moderatorsEmails = moderatorsEmails.filter(em => em !== targetEmail);
-  operatorInvites = operatorInvites.filter(inv => inv.email !== targetEmail);
+  operatorInvites = operatorInvites.filter(inv => String(inv.email || "").trim().toLowerCase() !== targetEmail);
   saveOperatorInvites();
   recordAdminAuditAction(`Removeu acesso de ${targetEmail}`, "", null, "REMOVE_ACCESS");
-  await refreshControlPanel(); toast(`${targetEmail} removido.`);
+  await refreshControlPanel();
+  toast(`✅ Acesso de ${targetEmail} removido.`);
 }
 
 async function controlChangeUserRole(userId, email, nextRole) {
@@ -10800,10 +11107,17 @@ async function refreshControlPanel() {
   const canRestorePermanent = isMaster || role === "moderator";
   document.getElementById("btnControlNukeAll")?.classList.toggle("hidden", !isMaster);
   document.getElementById("btnCtrlClearRanking")?.classList.toggle("hidden", !isMaster);
+  document.getElementById("subTabFocusVisual")?.classList.toggle("hidden", !isMaster);
   if (document.getElementById("btnCtrlAddMod")) document.getElementById("btnCtrlAddMod").disabled = !isMaster;
   if (document.getElementById("btnCtrlToggleBot")) document.getElementById("btnCtrlToggleBot").disabled = !isMaster;
   document.getElementById("ctrlKpiBots").textContent = botTestAllowed ? "ATIVO" : "PAUSADO";
   document.getElementById("ctrlBotDesc").textContent = botTestAllowed ? "Ativo" : "Pausado";
+
+  if (isMaster) {
+    await reloadModeratorsEmailsList();
+  } else {
+    moderatorsEmails = [];
+  }
 
   let dbInvites = [];
   try {
@@ -10814,12 +11128,17 @@ async function refreshControlPanel() {
     }
   } catch (e) {}
 
+  const seenModEmails = new Set();
   const tagsHtml = [];
   moderatorsEmails.forEach(em => {
-    tagsHtml.push(`<span class="mod-chip">👮 ${escapeHtml(em)}${isMaster ? ` <button type="button" class="btn-danger btn-xs" onclick="controlRemoveModerator('${escapeJsSingle(em)}')">🗑️ Remover</button>` : ""}</span>`);
+    const cleanEm = String(em || "").trim().toLowerCase();
+    if (!cleanEm || seenModEmails.has(cleanEm)) return;
+    seenModEmails.add(cleanEm);
+    tagsHtml.push(`<span class="mod-chip">👮 ${escapeHtml(cleanEm)}${isMaster ? ` <button type="button" class="btn-danger btn-xs" onclick="controlRemoveModerator('${escapeJsSingle(cleanEm)}')">🗑️ Remover</button>` : ""}</span>`);
   });
   dbInvites.forEach(inv => {
-    const invEmail = String(inv.email || "").toLowerCase();
+    const invEmail = String(inv.email || "").trim().toLowerCase();
+    if (!invEmail || (inv.role === "moderator" && seenModEmails.has(invEmail))) return;
     tagsHtml.push(`<span class="mod-chip">🎟️ ${escapeHtml(ROLE_TITLES[inv.role] || inv.role)}: ${escapeHtml(invEmail)} (${inv.status === "accepted" ? "Aceito" : "Pendente"})${isMaster ? ` <button type="button" class="btn-danger btn-xs" onclick="controlRemoveModerator('${escapeJsSingle(invEmail)}')">🗑️ Remover</button>` : ""}</span>`);
   });
   document.getElementById("ctrlModsTags").innerHTML = tagsHtml.join("") || `<span style="font-size:0.8rem; color:var(--text-muted);">Nenhum convite ativo.</span>`;
@@ -11095,21 +11414,33 @@ async function controlSendPasswordReset() {
 
 async function controlAddModerator() {
   if (!isAdminUser()) return toast("Acesso negado.");
-  const email = String(document.getElementById("ctrlNewModInput")?.value || "").trim().toLowerCase();
-  const chosenRole = String(document.getElementById("ctrlInviteRoleSelect")?.value || "operator");
-  if (!email.includes("@")) return toast("E-mail inválido.");
+  const inputEl = document.getElementById("ctrlNewModInput");
+  const email = String(inputEl?.value || "").trim().toLowerCase();
+  const chosenRole = String(document.getElementById("ctrlInviteRoleSelect")?.value || "operator").trim();
+  if (!email || email.indexOf("@") <= 0) return toast("E-mail inválido.");
 
   if (chosenRole === "moderator") {
-    await fetch(`${SUPABASE_URL}/rest/v1/moderators`, {
-      method: "POST",
-      headers: { ...getHeaders(true), "Prefer": "resolution=merge-duplicates" },
-      body: JSON.stringify({ email, added_by: authSession.user.id })
-    }).catch(() => {});
+    const modRes = await callSupabaseRpc("admin_manage_moderator", {
+      p_email: email,
+      p_action: "add"
+    });
+    if (!modRes || modRes.ok !== true) {
+      toast(modRes?.message || "Não foi possível adicionar o moderador no servidor.");
+      return;
+    }
     if (!moderatorsEmails.includes(email)) moderatorsEmails.push(email);
+  } else if (moderatorsEmails.includes(email)) {
+    const remRes = await callSupabaseRpc("admin_manage_moderator", {
+      p_email: email,
+      p_action: "remove"
+    });
+    if (remRes && remRes.ok === true) {
+      moderatorsEmails = moderatorsEmails.filter(em => em !== email);
+    }
   }
 
-  const matchedUser = cachedUsersForAdmin.find(u => String(u.email || "").trim().toLowerCase() === email);
-  if (matchedUser?.id && chosenRole !== "operator") {
+  const matchedUser = (cachedUsersForAdmin || []).find(u => String(u.email || "").trim().toLowerCase() === email);
+  if (matchedUser?.id && chosenRole !== "operator" && chosenRole !== "moderator") {
     await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(matchedUser.id)}`, {
       method: "PATCH",
       headers: { ...getHeaders(true), "Prefer": "return=minimal" },
@@ -11117,7 +11448,7 @@ async function controlAddModerator() {
     }).catch(() => {});
   }
 
-  await fetch(`${SUPABASE_URL}/rest/v1/role_invites`, {
+  const invRes = await fetch(`${SUPABASE_URL}/rest/v1/role_invites`, {
     method: "POST",
     headers: { ...getHeaders(true), "Prefer": "resolution=merge-duplicates" },
     body: JSON.stringify({
@@ -11128,7 +11459,12 @@ async function controlAddModerator() {
       accepted_at: chosenRole === "operator" ? null : new Date().toISOString(),
       updated_at: new Date().toISOString()
     })
-  }).catch(() => {});
+  }).catch(() => null);
+
+  if (chosenRole !== "moderator" && (!invRes || !invRes.ok)) {
+    toast("Não foi possível registrar o convite/permissão no servidor.");
+    return;
+  }
 
   recordAdminAuditAction(
     chosenRole === "operator"
@@ -11139,22 +11475,56 @@ async function controlAddModerator() {
     chosenRole === "operator" ? "INVITE_OPERATOR" : "SET_ROLE"
   );
 
-  document.getElementById("ctrlNewModInput").value = "";
+  if (inputEl) inputEl.value = "";
   await refreshControlPanel();
-  toast(chosenRole === "operator" ? `🎟️ Convite enviado para ${email}.` : "Acesso atualizado.");
+  toast(chosenRole === "operator" ? `🎟️ Convite enviado para ${email}.` : `✅ Acesso de ${email} atualizado para ${ROLE_TITLES[chosenRole] || chosenRole}.`);
 }
 
 async function controlToggleBotFlag() {
-  if (!isAdminUser()) return;
+  if (!isAdminUser()) return toast("Apenas o administrador pode alterar o status dos bots de teste.");
   const next = !botTestAllowed;
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/platform_config?id=eq.global`, { method: "PATCH", headers: { ...getHeaders(true), "Prefer": "return=minimal" }, body: JSON.stringify({ bot_test_enabled: next, updated_at: new Date().toISOString() }) });
-  if (res.ok) { botTestAllowed = next; await refreshControlPanel(); }
+  const rpcRes = await callSupabaseRpc("admin_update_platform_config", {
+    p_bot_test_enabled: next,
+    p_focus_config: mergeFocusVisualDefaults(focusVisualConfig)
+  });
+  if (!rpcRes || rpcRes.ok !== true) {
+    toast(rpcRes?.message || "Não foi possível alterar o status dos bots no servidor.");
+    return;
+  }
+  botTestAllowed = typeof rpcRes.config?.bot_test_enabled === "boolean"
+    ? rpcRes.config.bot_test_enabled
+    : next;
+  if (rpcRes.config && typeof rpcRes.config === "object") {
+    handleLivePlatformConfigPayload(rpcRes.config);
+  }
+  recordAdminAuditAction(
+    botTestAllowed ? "Ativou bots de teste globalmente" : "Pausou bots de teste globalmente",
+    "",
+    null,
+    "TOGGLE_BOT_FLAG"
+  );
+  await refreshControlPanel();
+  toast(botTestAllowed ? "🤖 Bots de teste ativados." : "⏸️ Bots de teste pausados.");
 }
 
 async function controlClearRankingOnly() {
-  if (!isAdminUser()) return;
-  await fetch(`${SUPABASE_URL}/rest/v1/global_leaderboard?pontos_totais=gte.0`, { method: "DELETE", headers: getHeaders(false) }).catch(() => {});
-  recordAdminAuditAction("Limpou ranking global", "", null, "CLEAR_RANKING"); toast("Ranking limpo.");
+  if (!isAdminUser()) {
+    toast("Apenas o administrador pode limpar o ranking global.");
+    return false;
+  }
+  const rpcRes = await callSupabaseRpc("admin_clear_global_leaderboard", {});
+  if (!rpcRes || rpcRes.ok !== true) {
+    toast(rpcRes?.message || "Não foi possível limpar o ranking global no servidor.");
+    return false;
+  }
+  const rankingBody = document.getElementById("homeRankingBody");
+  if (rankingBody) {
+    rankingBody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Nenhuma pontuação registrada ainda.</td></tr>`;
+  }
+  await loadGlobalRankingTable().catch(() => {});
+  recordAdminAuditAction("Limpou ranking global", "", null, "CLEAR_RANKING");
+  toast("✅ Ranking global limpo com sucesso.");
+  return true;
 }
 
 async function controlCloseAllRoomsAndClearRanking() {
