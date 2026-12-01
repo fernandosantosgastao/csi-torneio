@@ -12699,8 +12699,8 @@ function applyEquippedShopCosmetics() {
   const navMemberBtn = document.getElementById("navMemberBtn");
   if (navMemberBtn) {
     navMemberBtn.textContent = avatarEmoji ? `${avatarEmoji} Membro` : "👤 Membro";
-    navMemberBtn.style.borderColor = frameBorder || "";
-    navMemberBtn.style.boxShadow = frameBorder ? `0 0 10px ${frameGlow}` : "";
+    navMemberBtn.style.borderColor = "";
+    navMemberBtn.style.boxShadow = "";
   }
 
   // 3. Public / Member profile avatar badge
