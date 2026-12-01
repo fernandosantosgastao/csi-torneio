@@ -1339,6 +1339,9 @@ function parseControlRoutePtBr(pathname) {
   if (clean === "/painel-de-controle/publicacoes") {
     return { subKey: "blog_posts", route: "/painel-de-controle/publicacoes", schoolSlug: "", teacherSlug: "", userSlug: "" };
   }
+  if (clean === "/painel-de-controle/loja") {
+    return { subKey: "shop", route: "/painel-de-controle/loja", schoolSlug: "", teacherSlug: "", userSlug: "" };
+  }
 
   const roomDedicatedMatch = clean.match(/^\/painel-de-controle\/salas\/([a-z0-9-]+)$/i);
   if (roomDedicatedMatch) {
@@ -1428,7 +1431,7 @@ function extractSalasRouteInfo(pathname) {
   return null;
 }
 
-const RESERVED_TOP_ROUTES = new Set(["/", "/index.html", "/login", "/entrar", "/cadastro", "/salas", "/membro", "/perfil", "/minha-conta", "/portal-do-professor", "/gerador-de-salas", "/conta.html", "/publicacao", "/noticias", "/ranking-online", "/ranking-offline"]);
+const RESERVED_TOP_ROUTES = new Set(["/", "/index.html", "/login", "/entrar", "/cadastro", "/salas", "/membro", "/perfil", "/minha-conta", "/portal-do-professor", "/gerador-de-salas", "/conta.html", "/publicacao", "/noticias", "/ranking-online", "/ranking-offline", "/loja"]);
 
 function extractBlogPostIdFromRoute(pathname) {
   let decoded = String(pathname || "").trim();
@@ -1459,7 +1462,7 @@ function normalizePath(pathname) {
   if (extractSalasRouteInfo(p)) return p;
   if (p === "/membro" || p === "/perfil" || p === "/minha-conta") return "/membro";
   if (p === "/portal-do-professor" || p === "/gerador-de-salas") return "/portal-do-professor";
-  if (p === "/cadastro" || p === "/entrar" || p === "/" || p === "/noticias" || p === "/ranking-online" || p === "/ranking-offline") return p;
+  if (p === "/cadastro" || p === "/entrar" || p === "/" || p === "/noticias" || p === "/ranking-online" || p === "/ranking-offline" || p === "/loja") return p;
   const blogPostId = extractBlogPostIdFromRoute(p);
   if (blogPostId) return `/publicacao/${blogPostId}`;
   const handle = extractPublicMemberHandle(p);
@@ -1518,6 +1521,7 @@ function setControlSubpageVisibility(subKey) {
   document.getElementById("subTabStories")?.classList.toggle("active", effectiveSubKey === "stories");
   document.getElementById("subTabFocusVisual")?.classList.toggle("active", effectiveSubKey === "focus_visual");
   document.getElementById("subTabBlogPosts")?.classList.toggle("active", effectiveSubKey === "blog_posts");
+  document.getElementById("subTabShop")?.classList.toggle("active", effectiveSubKey === "shop");
   document.getElementById("subTabRoomsAssign")?.classList.toggle("active", effectiveSubKey === "rooms_assign" || effectiveSubKey === "room_detail");
   document.getElementById("subTabSchools")?.classList.toggle("active", effectiveSubKey.startsWith("school"));
   document.getElementById("subTabRoles")?.classList.toggle("active", effectiveSubKey === "roles_invites");
@@ -1549,6 +1553,10 @@ function setControlSubpageVisibility(subKey) {
   else if (effectiveSubKey === "blog_posts") {
     document.getElementById("adminPageBlogPosts")?.classList.remove("hidden");
     openAdminBlogStudio();
+  }
+  else if (effectiveSubKey === "shop") {
+    document.getElementById("adminPageShop")?.classList.remove("hidden");
+    loadShopCatalogAndInventory(true).catch(() => {});
   }
   else if (effectiveSubKey === "rooms_assign") document.getElementById("adminPageRoomsAssign")?.classList.remove("hidden");
   else if (effectiveSubKey === "room_detail") document.getElementById("adminRoomInspector")?.classList.remove("hidden");
@@ -1593,6 +1601,7 @@ function showRouteSection(route) {
   document.getElementById("navSalasHubBtn")?.classList.toggle("active", salasInfo?.kind === "salas_hub" || salasInfo?.kind === "offline_solo" || salasInfo?.kind === "offline_bot");
   document.getElementById("navSalasOnlineBtn")?.classList.toggle("active", salasInfo?.kind === "online_24h" || salasInfo?.kind === "room_arena_24h");
   document.getElementById("navCodigoEscolarBtn")?.classList.toggle("active", salasInfo?.kind === "escolares" || salasInfo?.kind === "room_arena_escolar");
+  document.getElementById("navShopBtn")?.classList.toggle("active", route === "/loja");
   document.getElementById("navCreateClassBtn")?.classList.toggle("active", route === "/portal-do-professor");
   document.getElementById("navMemberBtn")?.classList.toggle("active", route === "/membro");
   document.getElementById("navControlPanelBtn")?.classList.toggle("active", !!ctrlSub);
@@ -1607,6 +1616,7 @@ function showRouteSection(route) {
   else if (route === "/noticias") document.getElementById("routeNoticias")?.classList.remove("hidden");
   else if (route === "/ranking-online") document.getElementById("routeRankingOnline")?.classList.remove("hidden");
   else if (route === "/ranking-offline") document.getElementById("routeRankingOffline")?.classList.remove("hidden");
+  else if (route === "/loja") document.getElementById("routeShop")?.classList.remove("hidden");
   else if (salasInfo?.kind === "salas_hub") {
     document.getElementById("routeSalasHub")?.classList.remove("hidden");
   }
@@ -1731,6 +1741,8 @@ async function navigateToRoute(targetPath, replaceState = false, persistRoute = 
     await loadGlobalRankingTable();
   } else if (route === "/ranking-offline") {
     await loadOfflineGlobalRankingTable();
+  } else if (route === "/loja") {
+    await loadShopCatalogAndInventory(true);
   } else if (route === "/portal-do-professor") {
     syncTeacherGeneratorView();
     if (authSession && canAccessTeacherGenerator()) await loadTeacherOwnRooms();
@@ -12524,3 +12536,420 @@ async function adminQuickCreateServerRoom(kind = "online") {
   await refreshControlPanel();
   toast(`✅ Sala "${label}" (${pin}) gerada com sucesso!`);
 }
+
+
+// =============================================================================
+// LOJA DE MOEDAS, INVENTÁRIO, COSMÉTICOS, TEMAS, POWER-UPS & ADMIN (v138)
+// =============================================================================
+const DEFAULT_SHOP_CATALOG = [
+  { id: "avatar_detetive", name: "Avatar Detetive CSI", description: "Ícone exclusivo de investigador no seu perfil.", category: "avatar", price: 40, icon: "🕵️", payload: { emoji: "🕵️" }, stock: null, is_active: true, sort_order: 10 },
+  { id: "avatar_coruja", name: "Avatar Coruja Sábia", description: "Símbolo da sabedoria para destacar seu perfil.", category: "avatar", price: 60, icon: "🦉", payload: { emoji: "🦉" }, stock: null, is_active: true, sort_order: 12 },
+  { id: "avatar_robo", name: "Avatar Robô Quântico", description: "Estilo futurista de alta tecnologia.", category: "avatar", price: 80, icon: "🤖", payload: { emoji: "🤖" }, stock: null, is_active: true, sort_order: 14 },
+  { id: "avatar_coroa", name: "Avatar Campeão Real", description: "Coroa dourada para os líderes do torneio.", category: "avatar", price: 150, icon: "👑", payload: { emoji: "👑" }, stock: null, is_active: true, sort_order: 16 },
+  { id: "frame_ouro", name: "Moldura Ouro Imperial", description: "Borda dourada brilhante no seu avatar.", category: "frame", price: 75, icon: "🟡", payload: { border: "#facc15", glow: "rgba(250,204,21,0.55)" }, stock: null, is_active: true, sort_order: 20 },
+  { id: "frame_neon", name: "Moldura Ciano Neon", description: "Contorno azul elétrico futurista.", category: "frame", price: 75, icon: "💠", payload: { border: "#38bdf8", glow: "rgba(56,189,248,0.55)" }, stock: null, is_active: true, sort_order: 22 },
+  { id: "frame_esmeralda", name: "Moldura Esmeralda", description: "Brilho verde esmeralda de mestre.", category: "frame", price: 90, icon: "💚", payload: { border: "#22c55e", glow: "rgba(34,197,94,0.55)" }, stock: null, is_active: true, sort_order: 24 },
+  { id: "title_mestre_palavras", name: "Título: Mestre das Palavras", description: "Exibe a insígnia no seu perfil público.", category: "title", price: 65, icon: "📖", payload: { label: "Mestre das Palavras", color: "#38bdf8" }, stock: null, is_active: true, sort_order: 30 },
+  { id: "title_genio_mat", name: "Título: Gênio da Matemática", description: "Exibe a insígnia dourada no seu perfil.", category: "title", price: 85, icon: "🧮", payload: { label: "Gênio da Matemática", color: "#facc15" }, stock: null, is_active: true, sort_order: 32 },
+  { id: "title_lenda_csi", name: "Título: Lenda do CSI", description: "Insígnia rara para grandes campeões.", category: "title", price: 180, icon: "🏆", payload: { label: "Lenda do CSI", color: "#f472b6" }, stock: null, is_active: true, sort_order: 34 },
+  { id: "theme_neon", name: "Tema Tabuleiro Neon Cyber", description: "Grade do caça-palavras com brilho ciano e roxo.", category: "theme", price: 100, icon: "🌌", payload: { className: "shop-theme-neon" }, stock: null, is_active: true, sort_order: 40 },
+  { id: "theme_ouro", name: "Tema Tabuleiro Ouro Real", description: "Grade sofisticada com destaque dourado.", category: "theme", price: 120, icon: "✨", payload: { className: "shop-theme-gold" }, stock: null, is_active: true, sort_order: 42 },
+  { id: "theme_matrix", name: "Tema Tabuleiro Matrix", description: "Estilo terminal verde hacker clássico.", category: "theme", price: 110, icon: "🟩", payload: { className: "shop-theme-matrix" }, stock: null, is_active: true, sort_order: 44 },
+  { id: "pwr_dica", name: "Power-up: Dica Extra", description: "Pisca a localização de uma palavra no tabuleiro.", category: "powerup", price: 25, icon: "💡", payload: { effect: "hint" }, stock: null, is_active: true, sort_order: 50 },
+  { id: "pwr_tempo", name: "Power-up: +15 Segundos", description: "Adiciona 15 segundos extras ao cronômetro da fase.", category: "powerup", price: 35, icon: "⏱️", payload: { effect: "add_time", seconds: 15 }, stock: null, is_active: true, sort_order: 52 },
+  { id: "pwr_escudo", name: "Power-up: Escudo de Erro", description: "Protege você do próximo erro na recomposição.", category: "powerup", price: 50, icon: "🛡️", payload: { effect: "shield" }, stock: null, is_active: true, sort_order: 54 },
+  { id: "reward_brinde_escolar", name: "Vale-Brinde Escolar", description: "Troque com a coordenação/professor por um brinde especial.", category: "reward", price: 300, icon: "🎁", payload: { redeemable: true }, stock: 20, is_active: true, sort_order: 60 }
+];
+
+const SHOP_CATEGORY_LABELS = {
+  avatar: "👤 Avatar",
+  frame: "🖼️ Moldura",
+  title: "🏷️ Título",
+  theme: "🎨 Tema",
+  powerup: "⚡ Power-up",
+  reward: "🎁 Prêmio Escolar"
+};
+
+let cachedShopItems = [...DEFAULT_SHOP_CATALOG];
+let cachedUserInventory = [];
+let shopActiveCategory = "all";
+let shopDbReady = false;
+let shopShieldActive = false;
+
+function getInventoryEntry(itemId) {
+  return cachedUserInventory.find(it => it.item_id === itemId) || null;
+}
+
+function getEquippedShopItemByCategory(category) {
+  const entry = cachedUserInventory.find(inv => {
+    if (!inv.equipped || Number(inv.quantity || 0) <= 0) return false;
+    const item = cachedShopItems.find(s => s.id === inv.item_id);
+    return item && item.category === category;
+  });
+  if (!entry) return null;
+  return cachedShopItems.find(s => s.id === entry.item_id) || null;
+}
+
+function applyEquippedShopCosmetics() {
+  document.body.classList.remove("shop-theme-neon", "shop-theme-gold", "shop-theme-matrix");
+  const eqTheme = getEquippedShopItemByCategory("theme");
+  const cls = eqTheme?.payload?.className;
+  if (cls) document.body.classList.add(cls);
+
+  const eqAvatar = getEquippedShopItemByCategory("avatar");
+  const drawerAvatar = document.getElementById("mobileDrawerAvatar");
+  if (drawerAvatar && eqAvatar?.payload?.emoji) {
+    drawerAvatar.textContent = eqAvatar.payload.emoji;
+  }
+
+  const eqFrame = getEquippedShopItemByCategory("frame");
+  if (drawerAvatar) {
+    if (eqFrame?.payload?.border) {
+      drawerAvatar.style.border = `2px solid ${eqFrame.payload.border}`;
+      drawerAvatar.style.boxShadow = `0 0 10px ${eqFrame.payload.glow || eqFrame.payload.border}`;
+    } else {
+      drawerAvatar.style.border = "";
+      drawerAvatar.style.boxShadow = "";
+    }
+  }
+}
+
+async function loadShopCatalogAndInventory(forceRefresh = false) {
+  const statusEl = document.getElementById("shopStatusBanner");
+  const balEl = document.getElementById("shopCoinsBalance");
+  const coinsNow = Number(authProfile?.coins || 0);
+  if (balEl) balEl.textContent = `🪙 ${coinsNow}`;
+
+  if (supabaseClient) {
+    try {
+      const { data: items, error } = await supabaseClient
+        .from("shop_items")
+        .select("*")
+        .order("sort_order", { ascending: true });
+      if (!error && Array.isArray(items) && items.length > 0) {
+        cachedShopItems = items;
+        shopDbReady = true;
+      } else if (!error && Array.isArray(items)) {
+        cachedShopItems = items;
+        shopDbReady = true;
+      } else {
+        shopDbReady = false;
+        cachedShopItems = [...DEFAULT_SHOP_CATALOG];
+      }
+    } catch (e) {
+      shopDbReady = false;
+      cachedShopItems = [...DEFAULT_SHOP_CATALOG];
+    }
+
+    if (shopDbReady && authSession?.user?.id) {
+      try {
+        const { data: inv, error: invErr } = await supabaseClient
+          .from("user_inventory")
+          .select("*")
+          .eq("user_id", authSession.user.id);
+        if (!invErr && Array.isArray(inv)) {
+          cachedUserInventory = inv;
+        }
+        const { data: prof } = await supabaseClient
+          .from("profiles")
+          .select("coins")
+          .eq("id", authSession.user.id)
+          .maybeSingle();
+        if (prof && authProfile) {
+          authProfile.coins = Number(prof.coins || 0);
+          if (balEl) balEl.textContent = `🪙 ${authProfile.coins}`;
+          const kpiCoins = document.getElementById("memberKpiCoins");
+          if (kpiCoins) kpiCoins.textContent = `🪙 ${authProfile.coins}`;
+        }
+      } catch (e) {}
+    } else if (!authSession?.user?.id) {
+      cachedUserInventory = [];
+    }
+  }
+
+  if (statusEl) {
+    if (!authSession?.user?.id) {
+      statusEl.innerHTML = `🔐 <strong>Entre na sua conta</strong> para comprar e equipar itens com suas moedas.`;
+    } else if (!shopDbReady) {
+      statusEl.innerHTML = `ℹ️ Modo prévia: execute o script <code>update_loja_csi.sql</code> no Supabase para ativar compras reais.`;
+    } else {
+      statusEl.textContent = `${cachedShopItems.filter(i => i.is_active).length} itens disponíveis na loja • ${cachedUserInventory.filter(i => i.quantity > 0).length} no seu inventário.`;
+    }
+  }
+
+  applyEquippedShopCosmetics();
+  renderShopView();
+  renderAdminShopTable();
+}
+
+function setShopCategoryFilter(cat) {
+  shopActiveCategory = cat || "all";
+  document.querySelectorAll("#shopCategoryTabs .sub-tab-btn").forEach(btn => {
+    btn.classList.toggle("active", btn.getAttribute("data-shop-cat") === shopActiveCategory);
+  });
+  renderShopView();
+}
+
+function renderShopView() {
+  const grid = document.getElementById("shopItemsGrid");
+  if (!grid) return;
+
+  const activeItems = cachedShopItems.filter(it => it.is_active !== false);
+  const filtered = activeItems.filter(it => {
+    if (shopActiveCategory === "all") return true;
+    if (shopActiveCategory === "profile") return ["avatar", "frame", "title"].includes(it.category);
+    if (shopActiveCategory === "inventory") {
+      const inv = getInventoryEntry(it.id);
+      return inv && Number(inv.quantity || 0) > 0;
+    }
+    return it.category === shopActiveCategory;
+  });
+
+  if (!filtered.length) {
+    grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; padding:28px; color:var(--text-muted);">Nenhum item encontrado nesta categoria.</div>`;
+    return;
+  }
+
+  const coinsNow = Number(authProfile?.coins || 0);
+  grid.innerHTML = filtered.map(it => {
+    const inv = getInventoryEntry(it.id);
+    const qty = Number(inv?.quantity || 0);
+    const isEquipped = !!inv?.equipped && qty > 0;
+    const isConsumable = it.category === "powerup" || it.category === "reward";
+    const owned = qty > 0;
+    const outOfStock = it.stock !== null && it.stock !== undefined && Number(it.stock) <= 0;
+    const canAfford = coinsNow >= Number(it.price || 0);
+    const catLabel = SHOP_CATEGORY_LABELS[it.category] || it.category;
+
+    let actionHtml = "";
+    if (!authSession?.user?.id) {
+      actionHtml = `<button type="button" class="btn-ghost btn-xs" style="width:100%;" onclick="navigateToRoute('/entrar')">🔐 Entrar para comprar</button>`;
+    } else if (owned && !isConsumable) {
+      actionHtml = isEquipped
+        ? `<button type="button" class="btn-ghost btn-xs" style="width:100%; border-color:rgba(250,204,21,0.7); color:#fde047;" onclick="equipShopItem('${escapeHtml(it.id)}', false)">✅ Equipado (Remover)</button>`
+        : `<button type="button" class="btn-primary btn-xs" style="width:100%;" onclick="equipShopItem('${escapeHtml(it.id)}', true)">✨ Equipar</button>`;
+    } else {
+      const btnLabel = outOfStock ? "Esgotado" : `🪙 Comprar (${it.price})`;
+      const disabledAttr = outOfStock ? "disabled" : "";
+      const extraQty = owned ? `<div style="font-size:0.75rem; color:#4ade80; font-weight:800; margin-bottom:4px;">🎒 Você possui: ${qty}x</div>` : "";
+      actionHtml = `${extraQty}<button type="button" class="${canAfford && !outOfStock ? "btn-gold" : "btn-ghost"} btn-xs" style="width:100%;" ${disabledAttr} onclick="buyShopItem('${escapeHtml(it.id)}')">${btnLabel}</button>`;
+    }
+
+    const stockBadge = it.stock !== null && it.stock !== undefined
+      ? `<span style="font-size:0.72rem; color:${outOfStock ? "#f87171" : "#94a3b8"};">Estoque: ${it.stock}</span>`
+      : "";
+
+    return `
+      <div class="shop-card ${owned ? "owned" : ""} ${isEquipped ? "equipped" : ""}">
+        <div>
+          <div style="display:flex; align-items:center; gap:10px; margin-bottom:8px;">
+            <div class="shop-card-icon">${escapeHtml(it.icon || "🎁")}</div>
+            <div style="min-width:0;">
+              <div style="font-size:0.72rem; font-weight:800; color:#38bdf8; text-transform:uppercase;">${escapeHtml(catLabel)}</div>
+              <div style="font-size:0.98rem; font-weight:900; color:#f8fafc; line-height:1.2;">${escapeHtml(it.name)}</div>
+              ${stockBadge}
+            </div>
+          </div>
+          <p style="margin:0; font-size:0.82rem; color:#cbd5e1; line-height:1.35;">${escapeHtml(it.description || "")}</p>
+        </div>
+        <div style="margin-top:6px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
+            <span style="font-weight:900; color:#fde047; font-size:0.95rem;">🪙 ${Number(it.price || 0)}</span>
+            ${owned && !isConsumable ? `<span style="font-size:0.72rem; font-weight:800; color:#4ade80;">✓ Adquirido</span>` : ""}
+          </div>
+          ${actionHtml}
+        </div>
+      </div>
+    `;
+  }).join("");
+}
+
+async function buyShopItem(itemId) {
+  if (!authSession?.user?.id) {
+    showToast("Faça login para comprar itens na loja.", "warning");
+    return;
+  }
+  if (!shopDbReady || !supabaseClient) {
+    showToast("Execute o arquivo update_loja_csi.sql no Supabase para ativar as compras.", "warning");
+    return;
+  }
+  try {
+    const { data, error } = await supabaseClient.rpc("shop_purchase_item", { p_item_id: itemId });
+    if (error) throw error;
+    if (authProfile && data && typeof data.coins === "number") {
+      authProfile.coins = data.coins;
+    }
+    showToast("Compra realizada com sucesso! 🎉", "success");
+    await loadShopCatalogAndInventory(true);
+  } catch (err) {
+    showToast(err?.message || "Não foi possível concluir a compra.", "error");
+  }
+}
+
+async function equipShopItem(itemId, equip = true) {
+  if (!authSession?.user?.id || !supabaseClient) return;
+  try {
+    const { error } = await supabaseClient.rpc("shop_equip_item", { p_item_id: itemId, p_equip: !!equip });
+    if (error) throw error;
+    showToast(equip ? "Item equipado! ✨" : "Item removido.", "success");
+    await loadShopCatalogAndInventory(true);
+  } catch (err) {
+    showToast(err?.message || "Erro ao equipar item.", "error");
+  }
+}
+
+async function useShopPowerup(itemId) {
+  if (!authSession?.user?.id || !supabaseClient || !shopDbReady) {
+    showToast("Faça login para usar power-ups da loja.", "warning");
+    return false;
+  }
+  try {
+    const { data, error } = await supabaseClient.rpc("shop_consume_powerup", { p_item_id: itemId });
+    if (error) throw error;
+    const inv = getInventoryEntry(itemId);
+    if (inv && data && typeof data.remaining === "number") inv.quantity = data.remaining;
+    const item = cachedShopItems.find(s => s.id === itemId);
+    const effect = item?.payload?.effect;
+    if (effect === "hint" && typeof triggerLocalWordHintPulse === "function") {
+      triggerLocalWordHintPulse();
+      showToast("💡 Dica Extra ativada!", "success");
+    } else if (effect === "add_time") {
+      const secs = Number(item?.payload?.seconds || 15);
+      if (typeof stageTimeRemaining === "number") stageTimeRemaining += secs;
+      showToast(`⏱️ +${secs} segundos adicionados!`, "success");
+    } else if (effect === "shield") {
+      shopShieldActive = true;
+      showToast("🛡️ Escudo de Erro ativado para a próxima tentativa!", "success");
+    } else {
+      showToast("⚡ Power-up ativado!", "success");
+    }
+    return true;
+  } catch (err) {
+    showToast(err?.message || "Não foi possível usar o power-up.", "error");
+    return false;
+  }
+}
+
+function renderAdminShopTable() {
+  const tbody = document.getElementById("adminShopItemsTbody");
+  if (!tbody) return;
+  if (!cachedShopItems.length) {
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Nenhum item cadastrado na loja.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = cachedShopItems.map(it => `
+    <tr>
+      <td><strong>${escapeHtml(it.icon || "🎁")} ${escapeHtml(it.name)}</strong><br><span style="font-size:0.75rem; color:#94a3b8;">${escapeHtml(it.id)}</span></td>
+      <td>${escapeHtml(SHOP_CATEGORY_LABELS[it.category] || it.category)}</td>
+      <td style="color:#fde047; font-weight:800;">🪙 ${Number(it.price || 0)}</td>
+      <td>${it.stock === null || it.stock === undefined ? "Ilimitado" : Number(it.stock)}</td>
+      <td>${it.is_active !== false ? '<span style="color:#4ade80; font-weight:800;">Ativo</span>' : '<span style="color:#f87171;">Oculto</span>'}</td>
+      <td style="white-space:nowrap;">
+        <button type="button" class="btn-ghost btn-xs" onclick="editAdminShopItem('${escapeHtml(it.id)}')">✏️ Editar</button>
+        <button type="button" class="btn-danger btn-xs" onclick="deleteAdminShopItem('${escapeHtml(it.id)}')">🗑️</button>
+      </td>
+    </tr>
+  `).join("");
+}
+
+function resetAdminShopForm() {
+  const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+  setVal("adminShopIdInput", "");
+  setVal("adminShopNameInput", "");
+  setVal("adminShopCategorySelect", "reward");
+  setVal("adminShopPriceInput", "50");
+  setVal("adminShopIconInput", "🎁");
+  setVal("adminShopStockInput", "");
+  setVal("adminShopDescInput", "");
+  setVal("adminShopPayloadInput", "");
+  const chk = document.getElementById("adminShopActiveChk");
+  if (chk) chk.checked = true;
+}
+
+function editAdminShopItem(itemId) {
+  const it = cachedShopItems.find(x => x.id === itemId);
+  if (!it) return;
+  const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+  setVal("adminShopIdInput", it.id);
+  setVal("adminShopNameInput", it.name || "");
+  setVal("adminShopCategorySelect", it.category || "reward");
+  setVal("adminShopPriceInput", String(it.price ?? 50));
+  setVal("adminShopIconInput", it.icon || "🎁");
+  setVal("adminShopStockInput", it.stock === null || it.stock === undefined ? "" : String(it.stock));
+  setVal("adminShopDescInput", it.description || "");
+  setVal("adminShopPayloadInput", it.payload ? JSON.stringify(it.payload) : "");
+  const chk = document.getElementById("adminShopActiveChk");
+  if (chk) chk.checked = it.is_active !== false;
+  document.getElementById("adminShopIdInput")?.focus();
+}
+
+async function saveAdminShopItem() {
+  if (!isAdminUser()) {
+    showToast("Apenas administradores podem gerenciar a loja.", "error");
+    return;
+  }
+  const id = String(document.getElementById("adminShopIdInput")?.value || "").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "_");
+  const name = String(document.getElementById("adminShopNameInput")?.value || "").trim();
+  const category = String(document.getElementById("adminShopCategorySelect")?.value || "reward");
+  const price = Math.max(0, parseInt(document.getElementById("adminShopPriceInput")?.value || "0", 10) || 0);
+  const icon = String(document.getElementById("adminShopIconInput")?.value || "🎁").trim() || "🎁";
+  const stockRaw = String(document.getElementById("adminShopStockInput")?.value || "").trim();
+  const stock = stockRaw === "" ? null : Math.max(0, parseInt(stockRaw, 10) || 0);
+  const description = String(document.getElementById("adminShopDescInput")?.value || "").trim();
+  const payloadRaw = String(document.getElementById("adminShopPayloadInput")?.value || "").trim();
+  const isActive = !!document.getElementById("adminShopActiveChk")?.checked;
+
+  if (!id || !name) {
+    showToast("Preencha o ID único e o Nome do item.", "warning");
+    return;
+  }
+  let payload = {};
+  if (payloadRaw) {
+    try { payload = JSON.parse(payloadRaw); }
+    catch (e) { showToast("Config JSON inválido.", "error"); return; }
+  }
+
+  try {
+    const { error } = await supabaseClient.rpc("shop_admin_upsert_item", {
+      p_id: id,
+      p_name: name,
+      p_description: description,
+      p_category: category,
+      p_price: price,
+      p_icon: icon,
+      p_payload: payload,
+      p_stock: stock,
+      p_is_active: isActive,
+      p_sort_order: 100
+    });
+    if (error) throw error;
+    showToast("Item salvo na loja com sucesso!", "success");
+    resetAdminShopForm();
+    await loadShopCatalogAndInventory(true);
+  } catch (err) {
+    showToast(err?.message || "Erro ao salvar item (verifique se rodou update_loja_csi.sql).", "error");
+  }
+}
+
+async function deleteAdminShopItem(itemId) {
+  if (!isAdminUser()) return;
+  if (!confirm(`Excluir o item "${itemId}" da loja?`)) return;
+  try {
+    const { error } = await supabaseClient.rpc("shop_admin_delete_item", { p_id: itemId });
+    if (error) throw error;
+    showToast("Item excluído da loja.", "success");
+    await loadShopCatalogAndInventory(true);
+  } catch (err) {
+    showToast(err?.message || "Erro ao excluir item.", "error");
+  }
+}
+
+window.loadShopCatalogAndInventory = loadShopCatalogAndInventory;
+window.setShopCategoryFilter = setShopCategoryFilter;
+window.buyShopItem = buyShopItem;
+window.equipShopItem = equipShopItem;
+window.useShopPowerup = useShopPowerup;
+window.resetAdminShopForm = resetAdminShopForm;
+window.editAdminShopItem = editAdminShopItem;
+window.saveAdminShopItem = saveAdminShopItem;
+window.deleteAdminShopItem = deleteAdminShopItem;

@@ -1709,6 +1709,69 @@
       padding: 4px 0;
       text-decoration: underline;
     }
+    /* === LOJA CSI & TEMAS DO TABULEIRO === */
+    .shop-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(235px, 1fr));
+      gap: 14px;
+      margin-top: 14px;
+    }
+    .shop-card {
+      background: linear-gradient(160deg, rgba(16,32,70,0.92), rgba(7,16,38,0.96));
+      border: 1.5px solid rgba(56,189,248,0.28);
+      border-radius: 16px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 10px;
+      transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    }
+    .shop-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(250,204,21,0.58);
+      box-shadow: 0 8px 24px rgba(2,8,23,0.45);
+    }
+    .shop-card.owned { border-color: rgba(34,197,94,0.55); }
+    .shop-card.equipped { border-color: rgba(250,204,21,0.85); box-shadow: 0 0 18px rgba(250,204,21,0.22); }
+    .shop-card-icon {
+      width: 54px;
+      height: 54px;
+      border-radius: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.85rem;
+      background: rgba(15,23,42,0.85);
+      border: 1px solid rgba(148,163,184,0.25);
+      flex-shrink: 0;
+    }
+    .arena-powerup-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+      margin: 6px 0;
+    }
+    body.shop-theme-neon .word-grid, body.shop-theme-neon #focusWordGrid {
+      border-color: #38bdf8 !important;
+      box-shadow: 0 0 24px rgba(56,189,248,0.38), inset 0 0 18px rgba(168,85,247,0.25) !important;
+      background: linear-gradient(145deg, #06132b, #150b33) !important;
+    }
+    body.shop-theme-gold .word-grid, body.shop-theme-gold #focusWordGrid {
+      border-color: #facc15 !important;
+      box-shadow: 0 0 24px rgba(250,204,21,0.34), inset 0 0 18px rgba(234,179,8,0.18) !important;
+      background: linear-gradient(145deg, #1a1405, #0f172a) !important;
+    }
+    body.shop-theme-matrix .word-grid, body.shop-theme-matrix #focusWordGrid {
+      border-color: #22c55e !important;
+      box-shadow: 0 0 22px rgba(34,197,94,0.34) !important;
+      background: #021208 !important;
+    }
+    body.shop-theme-matrix .grid-cell {
+      color: #86efac !important;
+      border-color: rgba(34,197,94,0.24) !important;
+    }
   </style>
 </head>
 <body>
@@ -1756,6 +1819,10 @@
 
     <div class="nav-group-item" id="navGroupCodigoEscolar">
       <button type="button" class="nav-pill-btn" id="navCodigoEscolarBtn" onclick="navigateToRoute('/salas/salas-escolares')">🏫 Entrar com Código</button>
+    </div>
+
+    <div class="nav-group-item" id="navGroupShop">
+      <button type="button" class="nav-pill-btn" id="navShopBtn" onclick="navigateToRoute('/loja')">🛒 Loja</button>
     </div>
 
     <div class="nav-group-item hidden" id="navGroupTeacher">
@@ -2194,7 +2261,7 @@
       <div class="kpi-strip">
           <div class="kpi-box"><div style="font-size:0.74rem; color:var(--text-muted); font-weight:800;">PONTOS OFFLINE</div><div class="kpi-num" id="memberKpiPoints" style="color:var(--gold);">0</div></div>
           <div class="kpi-box"><div style="font-size:0.74rem; color:var(--text-muted); font-weight:800;">NÍVEL OFFLINE</div><div class="kpi-num" id="memberKpiLevel">1</div></div>
-          <div class="kpi-box"><div style="font-size:0.74rem; color:var(--text-muted); font-weight:800;">MOEDAS (LOJA EM BREVE)</div><div class="kpi-num" id="memberKpiCoins" style="color:#facc15;">🪙 0</div></div>
+          <div class="kpi-box"><div style="font-size:0.74rem; color:var(--text-muted); font-weight:800;">MOEDAS (LOJA)</div><div class="kpi-num" id="memberKpiCoins" style="color:#facc15;">🪙 0</div></div>
           <div class="kpi-box"><div style="font-size:0.74rem; color:var(--text-muted); font-weight:800;">CONQUISTAS</div><div class="kpi-num" id="memberKpiAchievements" style="color:var(--success);">0</div></div>
         </div>
 
@@ -2238,11 +2305,41 @@
         <div class="card" style="margin-top:16px; background:rgba(8,20,46,0.72);">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
             <h3 style="margin:0; color:var(--gold);">🏅 Conquistas &amp; Carteira</h3>
-            <span style="font-size:0.78rem; color:#94a3b8; font-weight:700;">🛒 Loja de itens em breve!</span>
+            <button type="button" class="btn-gold btn-xs" onclick="navigateToRoute('/loja')">🛒 Abrir Loja de Moedas</button>
           </div>
           <div class="rooms-24h-grid" id="memberAchievementsGrid"></div>
         </div>
       </div>
+    </div>
+  </section>
+
+  <section id="routeShop" class="route-view hidden">
+    <div class="card" style="max-width:1100px; margin:0 auto; border:1.5px solid rgba(250,204,21,0.45); background:linear-gradient(160deg, rgba(16,32,70,0.95), rgba(7,16,38,0.98));">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+        <div>
+          <span class="brand-pill" style="background:rgba(250,204,21,0.18); color:#fde047; border-color:rgba(250,204,21,0.5);">🛒 LOJA CSI TORNEIO</span>
+          <h2 style="margin:6px 0 4px 0; font-size:1.55rem; color:#f8fafc;">Loja de Moedas &amp; Inventário</h2>
+          <p style="margin:0; color:#cbd5e1; font-size:0.88rem;">Troque suas moedas por avatares, molduras, títulos, temas de tabuleiro, power-ups e prêmios escolares.</p>
+        </div>
+        <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+          <div style="padding:10px 16px; border-radius:14px; background:rgba(250,204,21,0.12); border:1.5px solid rgba(250,204,21,0.5); font-weight:900; font-size:1.15rem; color:#fde047;">
+            Saldo: <span id="shopCoinsBalance">🪙 0</span>
+          </div>
+          <button type="button" class="btn-ghost btn-sm" onclick="loadShopCatalogAndInventory(true)">🔄 Atualizar</button>
+        </div>
+      </div>
+
+      <div class="sub-nav-tabs" id="shopCategoryTabs" style="margin-bottom:10px;">
+        <button type="button" class="sub-tab-btn active" data-shop-cat="all" onclick="setShopCategoryFilter('all')">✨ Todos</button>
+        <button type="button" class="sub-tab-btn" data-shop-cat="profile" onclick="setShopCategoryFilter('profile')">👤 Perfil (Avatares/Molduras/Títulos)</button>
+        <button type="button" class="sub-tab-btn" data-shop-cat="theme" onclick="setShopCategoryFilter('theme')">🎨 Temas de Tabuleiro</button>
+        <button type="button" class="sub-tab-btn" data-shop-cat="powerup" onclick="setShopCategoryFilter('powerup')">⚡ Power-ups</button>
+        <button type="button" class="sub-tab-btn" data-shop-cat="reward" onclick="setShopCategoryFilter('reward')">🎁 Prêmios Escolares</button>
+        <button type="button" class="sub-tab-btn" data-shop-cat="inventory" onclick="setShopCategoryFilter('inventory')">🎒 Meu Inventário</button>
+      </div>
+
+      <div id="shopStatusBanner" style="font-size:0.84rem; color:#94a3b8; margin-bottom:8px;"></div>
+      <div class="shop-grid" id="shopItemsGrid"></div>
     </div>
   </section>
 
@@ -2630,6 +2727,7 @@
       <button type="button" class="sub-tab-btn" id="subTabStories" onclick="navigateAdminSubRoute('/painel-de-controle/contos')">📚 Contos</button>
       <button type="button" class="sub-tab-btn" id="subTabFocusVisual" onclick="navigateAdminSubRoute('/painel-de-controle/modo-foco')">🎯 Modo Foco &amp; Tabuleiro</button>
       <button type="button" class="sub-tab-btn" id="subTabBlogPosts" onclick="navigateAdminSubRoute('/painel-de-controle/publicacoes')">📝 Publicações / Blog</button>
+      <button type="button" class="sub-tab-btn" id="subTabShop" onclick="navigateAdminSubRoute('/painel-de-controle/loja')">🛒 Loja</button>
       <button type="button" class="sub-tab-btn" id="subTabRoomsAssign" onclick="navigateAdminSubRoute('/painel-de-controle/salas')">🏫 Salas Escolares</button>
       <button type="button" class="sub-tab-btn" id="subTabSchools" onclick="navigateAdminSubRoute('/painel-de-controle/escolas')">🏛️ Escolas</button>
       <button type="button" class="sub-tab-btn" id="subTabRoles" onclick="navigateAdminSubRoute('/painel-de-controle/cargos-e-convites')">👥 Membros e cargos</button>
@@ -3029,6 +3127,92 @@
             <button type="button" class="btn-ghost" onclick="navigateAdminSubRoute('/painel-de-controle/salas/salas-online')">Cancelar</button>
           </div>
         </form>
+      </div>
+    </div>
+
+    <div id="adminPageShop" class="admin-subpage hidden">
+      <div class="card" style="margin-bottom:16px; border:1.5px solid rgba(250,204,21,0.45); background:rgba(8,20,46,0.78);">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <div>
+            <h3 style="margin:0; color:var(--gold);">🛒 Gerenciador da Loja de Moedas</h3>
+            <p style="margin:4px 0 0 0; font-size:0.82rem; color:#cbd5e1;">Crie ou edite avatares, molduras, títulos, temas de tabuleiro, power-ups e prêmios escolares.</p>
+          </div>
+          <button type="button" class="btn-ghost btn-xs" onclick="resetAdminShopForm()">➕ Novo Item</button>
+        </div>
+
+        <form onsubmit="event.preventDefault(); saveAdminShopItem();">
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap:10px;">
+            <div class="form-group">
+              <label for="adminShopIdInput">ID único (slug)</label>
+              <input type="text" id="adminShopIdInput" placeholder="ex: reward_caneta_csi" required>
+            </div>
+            <div class="form-group">
+              <label for="adminShopNameInput">Nome do Item</label>
+              <input type="text" id="adminShopNameInput" placeholder="Ex: Caneta CSI Especial" required>
+            </div>
+            <div class="form-group">
+              <label for="adminShopCategorySelect">Categoria</label>
+              <select id="adminShopCategorySelect">
+                <option value="avatar">👤 Avatar</option>
+                <option value="frame">🖼️ Moldura</option>
+                <option value="title">🏷️ Título / Insígnia</option>
+                <option value="theme">🎨 Tema de Tabuleiro</option>
+                <option value="powerup">⚡ Power-up</option>
+                <option value="reward">🎁 Prêmio Escolar</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label for="adminShopPriceInput">Preço (🪙 Moedas)</label>
+              <input type="number" id="adminShopPriceInput" min="0" value="50" required>
+            </div>
+            <div class="form-group">
+              <label for="adminShopIconInput">Ícone / Emoji</label>
+              <input type="text" id="adminShopIconInput" value="🎁" maxlength="8">
+            </div>
+            <div class="form-group">
+              <label for="adminShopStockInput">Estoque (vazio = ilimitado)</label>
+              <input type="number" id="adminShopStockInput" min="0" placeholder="Ilimitado">
+            </div>
+          </div>
+          <div style="display:grid; grid-template-columns: 2fr 1fr auto; gap:10px; align-items:end; margin-top:8px;">
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="adminShopDescInput">Descrição</label>
+              <input type="text" id="adminShopDescInput" placeholder="Explique o benefício ou como resgatar">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="adminShopPayloadInput">Config JSON (opcional)</label>
+              <input type="text" id="adminShopPayloadInput" placeholder='{"emoji":"⭐"}'>
+            </div>
+            <label style="display:flex; align-items:center; gap:6px; font-weight:800; color:#e2e8f0; cursor:pointer; padding-bottom:10px;">
+              <input type="checkbox" id="adminShopActiveChk" checked> Ativo
+            </label>
+          </div>
+          <div style="display:flex; gap:10px; margin-top:12px;">
+            <button type="submit" class="btn-gold btn-sm">💾 Salvar Item na Loja</button>
+            <button type="button" class="btn-ghost btn-sm" onclick="loadShopCatalogAndInventory(true)">🔄 Recarregar Catálogo</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card" style="background:rgba(8,20,46,0.72);">
+        <h3 style="margin:0 0 10px 0; color:var(--accent);">📦 Itens Cadastrados</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th>Categoria</th>
+                <th>Preço</th>
+                <th>Estoque</th>
+                <th>Status</th>
+                <th>Ações</th>
+              </tr>
+            </thead>
+            <tbody id="adminShopItemsTbody">
+              <tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Carregando catálogo...</td></tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
 
@@ -4431,6 +4615,6 @@
 
 <script src="/qrcode.min.js"></script>
 <script src="/jsQR.min.js"></script>
-<script src="/app.js?v=137"></script>
+<script src="/app.js?v=138"></script>
 </body>
 </html>
