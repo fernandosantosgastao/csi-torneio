@@ -7953,6 +7953,14 @@ async function checkGrammarChoice(cls) {
     }
     flushPendingMathAfterQuiz();
   } else {
+    if (typeof shopShieldActive !== "undefined" && shopShieldActive) {
+      shopShieldActive = false;
+      quizWrongSet.add(cls);
+      renderGrammarChoiceButtons();
+      syncInGamePowerupButtons();
+      toast("🛡️ Escudo de Erro ativado! Esse erro foi bloqueado sem perder tentativa.");
+      return;
+    }
     quizTries++; quizWrongSet.add(cls); renderGrammarChoiceButtons();
     const quizAttemptsEl = document.getElementById("quizAttemptsBadge");
     if (quizAttemptsEl) {
@@ -12817,8 +12825,14 @@ async function buyShopItem(itemId) {
   }
   try {
     const data = await shopRpcCall("shop_purchase_item", { p_item_id: itemId });
-    if (currentProfile && data && typeof data.coins === "number") {
-      currentProfile.coins = data.coins;
+    if (data && typeof data.coins === "number") {
+      if (currentProfile) currentProfile.coins = Number(data.coins);
+      const balEl = document.getElementById("shopCoinsBalance");
+      if (balEl) balEl.textContent = `🪙 ${data.coins}`;
+      const qBalEl = document.getElementById("quickShopCoinsBalance");
+      if (qBalEl) qBalEl.textContent = `🪙 ${data.coins}`;
+      const kpiCoins = document.getElementById("memberKpiCoins");
+      if (kpiCoins) kpiCoins.textContent = `🪙 ${data.coins}`;
     }
     toast("Compra realizada com sucesso! 🎉");
     await loadShopCatalogAndInventory(true);
@@ -12992,6 +13006,8 @@ window.deleteAdminShopItem = deleteAdminShopItem;
 function syncInGamePowerupButtons() {
   const hideShop = typeof isInstitutionalTeacherAccount === "function" && isInstitutionalTeacherAccount();
   const hintQty = Number(getInventoryEntry("pwr_dica")?.quantity || 0);
+  const timeQty = Number(getInventoryEntry("pwr_tempo")?.quantity || 0);
+  const shieldQty = Number(getInventoryEntry("pwr_escudo")?.quantity || 0);
   const elimQty = Number(getInventoryEntry("pwr_5050_classes")?.quantity || 0);
 
   const hintQtyEl = document.getElementById("arenaHintPowerupQty");
@@ -13000,6 +13016,20 @@ function syncInGamePowerupButtons() {
   if (hintBtn) {
     hintBtn.classList.toggle("hidden", hideShop);
     hintBtn.style.opacity = hintQty > 0 ? "1" : "0.75";
+  }
+  const timeQtyEl = document.getElementById("arenaTimePowerupQty");
+  if (timeQtyEl) timeQtyEl.textContent = String(timeQty);
+  const timeBtn = document.getElementById("btnArenaUseTimePowerup");
+  if (timeBtn) {
+    timeBtn.classList.toggle("hidden", hideShop);
+    timeBtn.style.opacity = timeQty > 0 ? "1" : "0.75";
+  }
+  const shieldQtyEl = document.getElementById("arenaShieldPowerupQty");
+  if (shieldQtyEl) shieldQtyEl.textContent = shopShieldActive ? "ATIVO" : String(shieldQty);
+  const shieldBtn = document.getElementById("btnArenaUseShieldPowerup");
+  if (shieldBtn) {
+    shieldBtn.classList.toggle("hidden", hideShop);
+    shieldBtn.style.opacity = (shieldQty > 0 || shopShieldActive) ? "1" : "0.75";
   }
   const quickArenaBtn = document.getElementById("btnArenaQuickShop");
   if (quickArenaBtn) quickArenaBtn.classList.toggle("hidden", hideShop);
@@ -13109,10 +13139,58 @@ async function useArenaWordHintPowerup() {
   const ok = await useShopPowerup("pwr_dica");
   if (!ok) return;
   const pick = remaining[Math.floor(Math.random() * remaining.length)];
-  const wordUpper = String(pick.word || "").trim().toUpperCase();
+  const rawWord = String(pick.word || "").trim();
+  const wordUpper = rawWord.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+  const coordKey = typeof resolveWordInitialCoord === "function" ? resolveWordInitialCoord(wordUpper) : null;
   if (typeof blinkWordInitialOnBoard === "function") {
-    blinkWordInitialOnBoard(wordUpper, pick.display || pick.word || wordUpper);
+    blinkWordInitialOnBoard(wordUpper, pick.display || rawWord || wordUpper);
   }
+  if (coordKey) {
+    const [r, c] = coordKey.split(",").map(Number);
+    toast(`💡 Dica: "${pick.display || rawWord}" começa na linha ${r + 1}, coluna ${c + 1} (piscando só para você)!`);
+  } else {
+    toast(`💡 Dica ativada para "${pick.display || rawWord}"!`);
+  }
+  syncInGamePowerupButtons();
+}
+
+async function useArenaTimePowerup() {
+  if (!activeRoomState) {
+    toast("Entre em uma partida ativa para usar +15 Segundos.");
+    return;
+  }
+  const qty = Number(getInventoryEntry("pwr_tempo")?.quantity || 0);
+  if (qty <= 0) {
+    toast("Você não tem +15 Segundos. Abrindo a Loja Rápida...");
+    openQuickShopModal();
+    return;
+  }
+  const ok = await useShopPowerup("pwr_tempo");
+  if (!ok) return;
+  if (activeRoomState && typeof activeRoomState.mathCycleStartMs === "number") {
+    activeRoomState.mathCycleStartMs += 15000;
+  }
+  syncInGamePowerupButtons();
+}
+
+async function useArenaShieldPowerup() {
+  if (!activeRoomState) {
+    toast("Entre em uma partida ativa para usar o Escudo de Erro.");
+    return;
+  }
+  if (shopShieldActive) {
+    toast("🛡️ Seu Escudo de Erro já está ativo!");
+    return;
+  }
+  const qty = Number(getInventoryEntry("pwr_escudo")?.quantity || 0);
+  if (qty <= 0) {
+    toast("Você não tem Escudo de Erro. Abrindo a Loja Rápida...");
+    openQuickShopModal();
+    return;
+  }
+  const ok = await useShopPowerup("pwr_escudo");
+  if (!ok) return;
+  shopShieldActive = true;
   syncInGamePowerupButtons();
 }
 
@@ -13153,3 +13231,5 @@ window.useArenaWordHintPowerup = useArenaWordHintPowerup;
 window.useQuizEliminate6ClassesPowerup = useQuizEliminate6ClassesPowerup;
 window.openQuickShopModal = openQuickShopModal;
 window.closeQuickShopModal = closeQuickShopModal;
+window.useArenaTimePowerup = useArenaTimePowerup;
+window.useArenaShieldPowerup = useArenaShieldPowerup;

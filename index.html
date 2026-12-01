@@ -1753,24 +1753,32 @@
       align-items: center;
       margin: 6px 0;
     }
-    body.shop-theme-neon .word-grid, body.shop-theme-neon #focusWordGrid {
-      border-color: #38bdf8 !important;
-      box-shadow: 0 0 24px rgba(56,189,248,0.38), inset 0 0 18px rgba(168,85,247,0.25) !important;
-      background: linear-gradient(145deg, #06132b, #150b33) !important;
+    body.shop-theme-neon #arenaWsGrid, body.shop-theme-neon #focusWsGrid {
+      border: 2px solid #38bdf8 !important;
+      box-shadow: 0 0 26px rgba(56,189,248,0.45), inset 0 0 20px rgba(168,85,247,0.3) !important;
+      background: linear-gradient(145deg, #06132b, #1e0b3a) !important;
     }
-    body.shop-theme-gold .word-grid, body.shop-theme-gold #focusWordGrid {
-      border-color: #facc15 !important;
-      box-shadow: 0 0 24px rgba(250,204,21,0.34), inset 0 0 18px rgba(234,179,8,0.18) !important;
-      background: linear-gradient(145deg, #1a1405, #0f172a) !important;
+    body.shop-theme-neon #arenaWsGrid .cell, body.shop-theme-neon #focusWsGrid .cell {
+      color: #7dd3fc !important;
+      border-color: rgba(56,189,248,0.3) !important;
     }
-    body.shop-theme-matrix .word-grid, body.shop-theme-matrix #focusWordGrid {
-      border-color: #22c55e !important;
-      box-shadow: 0 0 22px rgba(34,197,94,0.34) !important;
+    body.shop-theme-gold #arenaWsGrid, body.shop-theme-gold #focusWsGrid {
+      border: 2px solid #facc15 !important;
+      box-shadow: 0 0 26px rgba(250,204,21,0.4), inset 0 0 18px rgba(234,179,8,0.22) !important;
+      background: linear-gradient(145deg, #241b06, #0f172a) !important;
+    }
+    body.shop-theme-gold #arenaWsGrid .cell, body.shop-theme-gold #focusWsGrid .cell {
+      color: #fde047 !important;
+      border-color: rgba(250,204,21,0.3) !important;
+    }
+    body.shop-theme-matrix #arenaWsGrid, body.shop-theme-matrix #focusWsGrid {
+      border: 2px solid #22c55e !important;
+      box-shadow: 0 0 24px rgba(34,197,94,0.4) !important;
       background: #021208 !important;
     }
-    body.shop-theme-matrix .grid-cell {
+    body.shop-theme-matrix #arenaWsGrid .cell, body.shop-theme-matrix #focusWsGrid .cell {
       color: #86efac !important;
-      border-color: rgba(34,197,94,0.24) !important;
+      border-color: rgba(34,197,94,0.28) !important;
     }
   </style>
 </head>
@@ -2487,6 +2495,8 @@
       <span>🧮 Matemática a cada <strong>2 minutos</strong> e <strong>3 questões</strong> ao concluir as <strong>16 palavras</strong>.</span>
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
         <button type="button" class="btn-gold btn-xs" id="btnArenaUseHintPowerup" onclick="useArenaWordHintPowerup()" title="Pisca a dica de uma palavra somente para você">💡 Dica (<span id="arenaHintPowerupQty">0</span>)</button>
+        <button type="button" class="btn-primary btn-xs" id="btnArenaUseTimePowerup" onclick="useArenaTimePowerup()" title="Adiciona +15s ao seu tempo">⏱️ +15s (<span id="arenaTimePowerupQty">0</span>)</button>
+        <button type="button" class="btn-purple btn-xs" id="btnArenaUseShieldPowerup" onclick="useArenaShieldPowerup()" title="Protege contra 1 erro na classificação">🛡️ Escudo (<span id="arenaShieldPowerupQty">0</span>)</button>
         <button type="button" class="btn-ghost btn-xs" id="btnArenaQuickShop" onclick="openQuickShopModal()" title="Compre power-ups sem sair da partida">🛒 Loja Rápida</button>
         <span>Próxima questão em: <strong class="math-timer-clock" id="arenaMathClock">02:00</strong><span id="arenaShuffleClockWrap" class="hidden"> • 🌀 Tabuleiro gira em: <strong class="math-timer-clock" id="arenaShuffleClock" style="color:#7dd3fc;">02:00</strong></span></span>
       </div>
@@ -4640,6 +4650,6 @@
   </div>
 </div>
 
-<script src="/app.js?v=142"></script>
+<script src="/app.js?v=143"></script>
 </body>
 </html>
