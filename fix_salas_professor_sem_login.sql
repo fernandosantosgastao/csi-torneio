@@ -1,4 +1,9 @@
 -- =============================================================================
+-- [HISTÓRICO / OBSOLETO — NÃO EXECUTAR ISOLADAMENTE]
+-- Este script já foi reconciliado e consolidado integralmente em `supabase.sql`
+-- (Fase 1 de Segurança & Banco de Dados). Mantido apenas para histórico.
+-- Para aplicar ou atualizar o schema oficial, execute apenas `supabase.sql`.
+-- =============================================================================
 -- CORREÇÃO: Salas criadas por professores permitem alunos SEM login
 -- Execute no SQL Editor do Supabase
 -- =============================================================================

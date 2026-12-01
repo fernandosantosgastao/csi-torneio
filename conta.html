@@ -273,20 +273,31 @@
     <div id="statusBox" class="status" role="status" aria-live="polite"></div>
   </main>
 
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
   <script type="module">
-    import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+    const createClient = window.supabase?.createClient;
 
     const SUPABASE_URL = "https://tznqkmhqyyklpaluglqn.supabase.co";
     const SUPABASE_ANON_KEY = "sb_publishable_XvY-BRmqI19BNPevoPUMLQ_UZoGHnam";
     const REDIRECT_URL = `${window.location.origin}/conta.html`;
 
-    const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
-      auth: {
-        persistSession: true,
-        autoRefreshToken: true,
-        detectSessionInUrl: true,
-      },
-    });
+    if (!createClient || window.__csiSupabaseSdkOffline) {
+      const statusEl = document.getElementById("statusBox");
+      if (statusEl) {
+        statusEl.textContent = "Sem conexão com a internet no momento. Reconecte-se para gerenciar sua conta e senha.";
+        statusEl.className = "status show error";
+      }
+    }
+
+    const supabase = createClient
+      ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
+          auth: {
+            persistSession: true,
+            autoRefreshToken: true,
+            detectSessionInUrl: true,
+          },
+        })
+      : null;
 
     const ui = {
       pageTitle: document.getElementById("pageTitle"),
@@ -511,25 +522,27 @@
       }
     });
 
-    supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "PASSWORD_RECOVERY") {
-        isRecoveryMode = true;
+    if (supabase) {
+      supabase.auth.onAuthStateChange((event, session) => {
+        if (event === "PASSWORD_RECOVERY") {
+          isRecoveryMode = true;
+          updateScreen(session);
+          showMessage("Link validado! Digite e confirme sua nova senha abaixo.", "info");
+          return;
+        }
+
+        if (event === "SIGNED_OUT") {
+          isRecoveryMode = false;
+          updateScreen(null);
+          return;
+        }
+
         updateScreen(session);
-        showMessage("Link validado! Digite e confirme sua nova senha abaixo.", "info");
-        return;
-      }
+      });
 
-      if (event === "SIGNED_OUT") {
-        isRecoveryMode = false;
-        updateScreen(null);
-        return;
-      }
-
-      updateScreen(session);
-    });
-
-    const { data: initial } = await supabase.auth.getSession();
-    updateScreen(initial?.session || null);
+      const { data: initial } = await supabase.auth.getSession();
+      updateScreen(initial?.session || null);
+    }
   </script>
 </body>
 </html>

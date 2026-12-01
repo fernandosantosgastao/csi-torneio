@@ -1,4 +1,9 @@
 -- =============================================================================
+-- [HISTÓRICO / OBSOLETO — NÃO EXECUTAR ISOLADAMENTE]
+-- Este script já foi reconciliado e consolidado integralmente em `supabase.sql`
+-- (Fase 1 de Segurança & Banco de Dados). Mantido apenas para histórico.
+-- Para aplicar ou atualizar o schema oficial, execute apenas `supabase.sql`.
+-- =============================================================================
 -- BLOG: Curtidas (Likes) e Comentários para Membros e Público
 -- Execute no SQL Editor do Supabase
 -- =============================================================================
