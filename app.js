@@ -12695,10 +12695,9 @@ function applyEquippedShopCosmetics() {
     drawerAvatar.style.boxShadow = frameBorder ? `0 0 10px ${frameGlow}` : "";
   }
 
-  // 2. Top nav MEMBRO button (desktop & mobile)
+  // 2. Top nav MEMBRO button: manter sempre no visual original
   const navMemberBtn = document.getElementById("navMemberBtn");
   if (navMemberBtn) {
-    navMemberBtn.textContent = avatarEmoji ? `${avatarEmoji} Membro` : "👤 Membro";
     navMemberBtn.style.borderColor = "";
     navMemberBtn.style.boxShadow = "";
   }
