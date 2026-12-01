@@ -1067,6 +1067,15 @@ function isTeacherOnlyUser() {
   return !!(authSession && getEffectiveRole() === "teacher");
 }
 
+function isInstitutionalTeacherAccount() {
+  if (!authSession || isAdminUser()) return false;
+  if (isTeacherOnlyUser()) return true;
+  const email = String(authSession?.user?.email || authProfile?.email || "").trim().toLowerCase();
+  if (!email) return false;
+  const cls = typeof classifyRegistrationEmail === "function" ? classifyRegistrationEmail(email) : null;
+  return cls?.status === "verified_teacher";
+}
+
 function canAccessControlPanel() {
   if (!authSession) return false;
   const r = getEffectiveRole();
@@ -1228,6 +1237,9 @@ function syncMenuRoleVisibility() {
   const navGroupSalasOnline = document.getElementById("navGroupSalasOnline");
   const navGroupSalasOffline = document.getElementById("navGroupSalasOffline");
   const navGroupCodigoEscolar = document.getElementById("navGroupCodigoEscolar");
+  const navGroupShop = document.getElementById("navGroupShop");
+  const memberOpenShopBtn = document.getElementById("memberOpenShopBtn");
+  const hideShopForTeacher = isInstitutionalTeacherAccount();
   const navGroupTeacher = document.getElementById("navGroupTeacher");
   const navGroupAdmin = document.getElementById("navGroupAdmin");
   const navGroupMember = document.getElementById("navGroupMember");
@@ -1293,6 +1305,8 @@ function syncMenuRoleVisibility() {
   if (homeGuestCodeTile) homeGuestCodeTile.classList.toggle("hidden", !allowGuestCode || isTeacherOnly);
   if (homeTeacherCard) homeTeacherCard.classList.toggle("hidden", !canTeacher);
   if (homeAdminCard) homeAdminCard.classList.toggle("hidden", !canCtrl);
+  if (navGroupShop) navGroupShop.classList.toggle("hidden", hideShopForTeacher);
+  if (memberOpenShopBtn) memberOpenShopBtn.classList.toggle("hidden", hideShopForTeacher);
   if (extBar) extBar.classList.toggle("hidden", role !== "admin");
 
   const isMasterAdmin = role === "admin";
@@ -1742,6 +1756,11 @@ async function navigateToRoute(targetPath, replaceState = false, persistRoute = 
   } else if (route === "/ranking-offline") {
     await loadOfflineGlobalRankingTable();
   } else if (route === "/loja") {
+    if (isInstitutionalTeacherAccount()) {
+      toast("A loja de moedas não está disponível para contas institucionais de professor.");
+      await navigateToRoute("/portal-do-professor");
+      return;
+    }
     await loadShopCatalogAndInventory(true);
   } else if (route === "/portal-do-professor") {
     syncTeacherGeneratorView();
@@ -1994,6 +2013,7 @@ async function submitCadastroPage() {
       data: {
         full_name: fullName,
         birth_date: birthDate,
+        role: classification.status === "verified_teacher" ? "teacher" : "user",
         school_cie: selectedSchoolCie,
         school_name: selectedSchoolName,
         school_unregistered: isUnregisteredSchool
@@ -2031,7 +2051,8 @@ async function submitCadastroPage() {
     const profilePatchPayload = {
       full_name: fullName,
       email,
-      birth_date: birthDate
+      birth_date: birthDate,
+      role: classification.status === "verified_teacher" ? "teacher" : "user"
     };
     if (selectedSchoolCie || selectedSchoolName || selectedSchoolNotes) {
       profilePatchPayload.school_cie = selectedSchoolCie;
@@ -12616,57 +12637,74 @@ function applyEquippedShopCosmetics() {
   }
 }
 
+async function shopRpcCall(fnName, params = {}) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fnName}`, {
+    method: "POST",
+    headers: { ...getHeaders(true), "Content-Type": "application/json" },
+    body: JSON.stringify(params || {})
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data?.message || data?.error_description || data?.details || `Erro HTTP ${res.status}`);
+  }
+  return data;
+}
+
 async function loadShopCatalogAndInventory(forceRefresh = false) {
   const statusEl = document.getElementById("shopStatusBanner");
   const balEl = document.getElementById("shopCoinsBalance");
   const coinsNow = Number(authProfile?.coins || 0);
   if (balEl) balEl.textContent = `🪙 ${coinsNow}`;
 
-  if (supabaseClient) {
-    try {
-      const { data: items, error } = await supabaseClient
-        .from("shop_items")
-        .select("*")
-        .order("sort_order", { ascending: true });
-      if (!error && Array.isArray(items) && items.length > 0) {
-        cachedShopItems = items;
-        shopDbReady = true;
-      } else if (!error && Array.isArray(items)) {
+  try {
+    const itemsRes = await fetch(`${SUPABASE_URL}/rest/v1/shop_items?select=*&order=sort_order.asc`, {
+      headers: getHeaders(!!authSession?.access_token)
+    });
+    if (itemsRes.ok) {
+      const items = await itemsRes.json().catch(() => null);
+      if (Array.isArray(items)) {
         cachedShopItems = items;
         shopDbReady = true;
       } else {
         shopDbReady = false;
         cachedShopItems = [...DEFAULT_SHOP_CATALOG];
       }
-    } catch (e) {
+    } else {
       shopDbReady = false;
       cachedShopItems = [...DEFAULT_SHOP_CATALOG];
     }
+  } catch (e) {
+    shopDbReady = false;
+    cachedShopItems = [...DEFAULT_SHOP_CATALOG];
+  }
 
-    if (shopDbReady && authSession?.user?.id) {
-      try {
-        const { data: inv, error: invErr } = await supabaseClient
-          .from("user_inventory")
-          .select("*")
-          .eq("user_id", authSession.user.id);
-        if (!invErr && Array.isArray(inv)) {
-          cachedUserInventory = inv;
-        }
-        const { data: prof } = await supabaseClient
-          .from("profiles")
-          .select("coins")
-          .eq("id", authSession.user.id)
-          .maybeSingle();
+  if (shopDbReady && authSession?.user?.id) {
+    try {
+      const invRes = await fetch(
+        `${SUPABASE_URL}/rest/v1/user_inventory?select=*&user_id=eq.${encodeURIComponent(authSession.user.id)}`,
+        { headers: getHeaders(true) }
+      );
+      if (invRes.ok) {
+        const inv = await invRes.json().catch(() => []);
+        if (Array.isArray(inv)) cachedUserInventory = inv;
+      }
+      const profRes = await fetch(
+        `${SUPABASE_URL}/rest/v1/profiles?select=coins&id=eq.${encodeURIComponent(authSession.user.id)}&limit=1`,
+        { headers: getHeaders(true) }
+      );
+      if (profRes.ok) {
+        const profArr = await profRes.json().catch(() => []);
+        const prof = Array.isArray(profArr) ? profArr[0] : null;
         if (prof && authProfile) {
           authProfile.coins = Number(prof.coins || 0);
           if (balEl) balEl.textContent = `🪙 ${authProfile.coins}`;
           const kpiCoins = document.getElementById("memberKpiCoins");
           if (kpiCoins) kpiCoins.textContent = `🪙 ${authProfile.coins}`;
         }
-      } catch (e) {}
-    } else if (!authSession?.user?.id) {
-      cachedUserInventory = [];
-    }
+      }
+    } catch (e) {}
+  } else if (!authSession?.user?.id) {
+    cachedUserInventory = [];
   }
 
   if (statusEl) {
@@ -12769,66 +12807,61 @@ function renderShopView() {
 
 async function buyShopItem(itemId) {
   if (!authSession?.user?.id) {
-    showToast("Faça login para comprar itens na loja.", "warning");
+    toast("Faça login para comprar itens na loja.");
     return;
   }
-  if (!shopDbReady || !supabaseClient) {
-    showToast("Execute o arquivo update_loja_csi.sql no Supabase para ativar as compras.", "warning");
+  if (!shopDbReady) {
+    toast("Execute o arquivo update_loja_csi.sql no Supabase para ativar as compras.");
     return;
   }
   try {
-    const { data, error } = await supabaseClient.rpc("shop_purchase_item", { p_item_id: itemId });
-    if (error) throw error;
+    const data = await shopRpcCall("shop_purchase_item", { p_item_id: itemId });
     if (authProfile && data && typeof data.coins === "number") {
       authProfile.coins = data.coins;
     }
-    showToast("Compra realizada com sucesso! 🎉", "success");
+    toast("Compra realizada com sucesso! 🎉");
     await loadShopCatalogAndInventory(true);
   } catch (err) {
-    showToast(err?.message || "Não foi possível concluir a compra.", "error");
+    toast(err?.message || "Não foi possível concluir a compra.");
   }
 }
 
 async function equipShopItem(itemId, equip = true) {
-  if (!authSession?.user?.id || !supabaseClient) return;
+  if (!authSession?.user?.id) return;
   try {
-    const { error } = await supabaseClient.rpc("shop_equip_item", { p_item_id: itemId, p_equip: !!equip });
-    if (error) throw error;
-    showToast(equip ? "Item equipado! ✨" : "Item removido.", "success");
+    await shopRpcCall("shop_equip_item", { p_item_id: itemId, p_equip: !!equip });
+    toast(equip ? "Item equipado! ✨" : "Item removido.");
     await loadShopCatalogAndInventory(true);
   } catch (err) {
-    showToast(err?.message || "Erro ao equipar item.", "error");
+    toast(err?.message || "Erro ao equipar item.");
   }
 }
 
 async function useShopPowerup(itemId) {
-  if (!authSession?.user?.id || !supabaseClient || !shopDbReady) {
-    showToast("Faça login para usar power-ups da loja.", "warning");
+  if (!authSession?.user?.id || !shopDbReady) {
+    toast("Faça login para usar power-ups da loja.");
     return false;
   }
   try {
-    const { data, error } = await supabaseClient.rpc("shop_consume_powerup", { p_item_id: itemId });
-    if (error) throw error;
+    const data = await shopRpcCall("shop_consume_powerup", { p_item_id: itemId });
     const inv = getInventoryEntry(itemId);
     if (inv && data && typeof data.remaining === "number") inv.quantity = data.remaining;
     const item = cachedShopItems.find(s => s.id === itemId);
     const effect = item?.payload?.effect;
     if (effect === "hint" && typeof triggerLocalWordHintPulse === "function") {
       triggerLocalWordHintPulse();
-      showToast("💡 Dica Extra ativada!", "success");
+      toast("💡 Dica Extra ativada!");
     } else if (effect === "add_time") {
       const secs = Number(item?.payload?.seconds || 15);
       if (typeof stageTimeRemaining === "number") stageTimeRemaining += secs;
-      showToast(`⏱️ +${secs} segundos adicionados!`, "success");
+      toast(`⏱️ +${secs} segundos adicionados!`);
     } else if (effect === "shield") {
       shopShieldActive = true;
-      showToast("🛡️ Escudo de Erro ativado para a próxima tentativa!", "success");
-    } else {
-      showToast("⚡ Power-up ativado!", "success");
+      toast("🛡️ Escudo de Erro ativado para a próxima tentativa!");
     }
     return true;
   } catch (err) {
-    showToast(err?.message || "Não foi possível usar o power-up.", "error");
+    toast(err?.message || "Não foi possível usar o power-up.");
     return false;
   }
 }
@@ -12888,7 +12921,7 @@ function editAdminShopItem(itemId) {
 
 async function saveAdminShopItem() {
   if (!isAdminUser()) {
-    showToast("Apenas administradores podem gerenciar a loja.", "error");
+    toast("Apenas administradores podem gerenciar a loja.", "error");
     return;
   }
   const id = String(document.getElementById("adminShopIdInput")?.value || "").trim().toLowerCase().replace(/[^a-z0-9_-]/g, "_");
@@ -12903,17 +12936,17 @@ async function saveAdminShopItem() {
   const isActive = !!document.getElementById("adminShopActiveChk")?.checked;
 
   if (!id || !name) {
-    showToast("Preencha o ID único e o Nome do item.", "warning");
+    toast("Preencha o ID único e o Nome do item.", "warning");
     return;
   }
   let payload = {};
   if (payloadRaw) {
     try { payload = JSON.parse(payloadRaw); }
-    catch (e) { showToast("Config JSON inválido.", "error"); return; }
+    catch (e) { toast("Config JSON inválido.", "error"); return; }
   }
 
   try {
-    const { error } = await supabaseClient.rpc("shop_admin_upsert_item", {
+    await shopRpcCall("shop_admin_upsert_item", {
       p_id: id,
       p_name: name,
       p_description: description,
@@ -12925,12 +12958,11 @@ async function saveAdminShopItem() {
       p_is_active: isActive,
       p_sort_order: 100
     });
-    if (error) throw error;
-    showToast("Item salvo na loja com sucesso!", "success");
+    toast("Item salvo na loja com sucesso!");
     resetAdminShopForm();
     await loadShopCatalogAndInventory(true);
   } catch (err) {
-    showToast(err?.message || "Erro ao salvar item (verifique se rodou update_loja_csi.sql).", "error");
+    toast(err?.message || "Erro ao salvar item (verifique se rodou update_loja_csi.sql).");
   }
 }
 
@@ -12938,12 +12970,11 @@ async function deleteAdminShopItem(itemId) {
   if (!isAdminUser()) return;
   if (!confirm(`Excluir o item "${itemId}" da loja?`)) return;
   try {
-    const { error } = await supabaseClient.rpc("shop_admin_delete_item", { p_id: itemId });
-    if (error) throw error;
-    showToast("Item excluído da loja.", "success");
+    await shopRpcCall("shop_admin_delete_item", { p_id: itemId });
+    toast("Item excluído da loja.");
     await loadShopCatalogAndInventory(true);
   } catch (err) {
-    showToast(err?.message || "Erro ao excluir item.", "error");
+    toast(err?.message || "Erro ao excluir item.");
   }
 }
 
@@ -12985,12 +13016,12 @@ function syncInGamePowerupButtons() {
 
 async function useArenaWordHintPowerup() {
   if (!activeRoomState || !Array.isArray(activeRoomState.words)) {
-    showToast("Entre em uma partida ativa para usar a Dica de Palavra.", "warning");
+    toast("Entre em uma partida ativa para usar a Dica de Palavra.", "warning");
     return;
   }
   const hintQty = Number(getInventoryEntry("pwr_dica")?.quantity || 0);
   if (hintQty <= 0) {
-    showToast("Você não tem Dicas de Palavra. Compre na 🛒 Loja!", "warning");
+    toast("Você não tem Dicas de Palavra. Compre na 🛒 Loja!", "warning");
     return;
   }
   const foundSet = new Set(
@@ -13001,7 +13032,7 @@ async function useArenaWordHintPowerup() {
     return clean && !foundSet.has(clean);
   });
   if (!remaining.length) {
-    showToast("Todas as palavras desta fase já foram encontradas!", "info");
+    toast("Todas as palavras desta fase já foram encontradas!", "info");
     return;
   }
   const ok = await useShopPowerup("pwr_dica");
@@ -13017,19 +13048,19 @@ async function useArenaWordHintPowerup() {
 async function useQuizEliminate6ClassesPowerup() {
   if (!activeQuizItem) return;
   if (activeQuizQuestionMode === "indicativo") {
-    showToast("Este power-up é exclusivo para as 12 classes gramaticais.", "warning");
+    toast("Este power-up é exclusivo para as 12 classes gramaticais.", "warning");
     return;
   }
   const elimQty = Number(getInventoryEntry("pwr_5050_classes")?.quantity || 0);
   if (elimQty <= 0) {
-    showToast("Você não tem 'Eliminar 6 Classes'. Compre na 🛒 Loja!", "warning");
+    toast("Você não tem 'Eliminar 6 Classes'. Compre na 🛒 Loja!", "warning");
     return;
   }
   const expected = activeQuizExpectedAnswer || activeQuizItem.cls;
   const availableWrong = GRAMMAR_CLASSES.filter(c => c !== expected && !quizWrongSet.has(c));
   const currentActiveCount = GRAMMAR_CLASSES.filter(c => !quizWrongSet.has(c)).length;
   if (currentActiveCount <= 6 || availableWrong.length === 0) {
-    showToast("Já existem 6 ou menos opções disponíveis.", "info");
+    toast("Já existem 6 ou menos opções disponíveis.", "info");
     return;
   }
   const ok = await useShopPowerup("pwr_5050_classes");
@@ -13042,7 +13073,7 @@ async function useQuizEliminate6ClassesPowerup() {
   shuffledWrong.slice(0, toRemoveCount).forEach(cls => quizWrongSet.add(cls));
 
   renderGrammarChoiceButtons();
-  showToast(`✂️ ${toRemoveCount} classes erradas eliminadas! Restaram 6 opções.`, "success");
+  toast(`✂️ ${toRemoveCount} classes erradas eliminadas! Restaram 6 opções.`, "success");
 }
 
 window.syncInGamePowerupButtons = syncInGamePowerupButtons;

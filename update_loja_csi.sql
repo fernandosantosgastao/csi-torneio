@@ -312,4 +312,13 @@ INSERT INTO public.shop_items (id, name, description, category, price, icon, pay
   ('pwr_escudo', 'Power-up: Escudo de Erro', 'Protege você do próximo erro na recomposição.', 'powerup', 50, '🛡️', '{"effect":"shield"}', NULL, true, 54),
 
   ('reward_brinde_escolar', 'Vale-Brinde Escolar', 'Troque com a coordenação/professor por um brinde especial.', 'reward', 300, '🎁', '{"redeemable":true}', 20, true, 60)
-ON CONFLICT (id) DO NOTHING;
+ON CONFLICT (id) DO UPDATE SET
+  name = EXCLUDED.name,
+  description = EXCLUDED.description,
+  category = EXCLUDED.category,
+  icon = EXCLUDED.icon,
+  payload = EXCLUDED.payload,
+  updated_at = now();
+
+-- Garantir que novos cadastros comuns entrem como usuário padrão ('user'), não 'professor'
+ALTER TABLE public.profiles ALTER COLUMN role SET DEFAULT 'user';
