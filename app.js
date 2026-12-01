@@ -2483,28 +2483,6 @@ function renderSchoolsListView() {
     });
   });
 
-  cachedRoomsForAdmin
-    .filter(r => r.isTeacherRoom || r.mode === "Turma")
-    .forEach(r => {
-      const rCie = String(r.schoolCie || "").trim().toUpperCase();
-      if (rCie && usedCies.has(rCie)) return;
-      items.push({
-        source: "room",
-        id: null,
-        cieCode: rCie || r.pin,
-        rawLabel: r.rawLabel || r.pin,
-        pin: r.pin,
-        address: "Turma criada no portal",
-        city: "",
-        phone: "",
-        slug: buildSchoolRouteSlug(r),
-        teachersCount: 1,
-        roomsCount: 1,
-        studentsTotal: Number(r.playersCount || 0),
-        ownerLabel: r.ownerName || "Professor"
-      });
-    });
-
   const filtered = term
     ? items.filter(it =>
         String(it.rawLabel || "").toLowerCase().includes(term) ||
