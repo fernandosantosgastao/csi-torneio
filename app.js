@@ -1344,6 +1344,7 @@ function parseControlRoutePtBr(pathname) {
     let normalizedPin = slug.toUpperCase().replace(/[^A-Z0-9]/g, "");
     if (slug === "24h-online") normalizedPin = "A24H01";
     else if (slug === "offline") normalizedPin = "OFFLINE";
+    else if (slug === "solo-niveis" || slug === "offline-niveis") normalizedPin = "SOLO01";
     return { subKey: "room_detail", route: clean, roomPin: normalizedPin, roomSlug: slug };
   }
 
@@ -1525,7 +1526,10 @@ function setControlSubpageVisibility(subKey) {
 
   if (effectiveSubKey === "overview") document.getElementById("adminPageOverview")?.classList.remove("hidden");
   else if (effectiveSubKey === "salas_online") document.getElementById("adminPageSalasOnline")?.classList.remove("hidden");
-  else if (effectiveSubKey === "salas_offline") document.getElementById("adminPageSalasOffline")?.classList.remove("hidden");
+  else if (effectiveSubKey === "salas_offline") {
+    document.getElementById("adminPageSalasOffline")?.classList.remove("hidden");
+    initAdminOfflineLevelsStudio().catch(() => {});
+  }
   else if (effectiveSubKey === "room_creator") {
     document.getElementById("adminPageRoomCreator")?.classList.remove("hidden");
     syncRoomCreatorFormMode();
@@ -3959,8 +3963,48 @@ function getOfflineStoryProgressKey(pin = activeRoomPin) {
   return `csi_story_prog_${uid}_${String(pin || "SOLO01").trim().toUpperCase()}`;
 }
 
+let isAdminOfflineStagePreview = false;
+
+function getActiveOrderedStoryIndices(rulesObj = null) {
+  const hidden = typeof getHiddenBuiltinStoryTitles === "function" ? getHiddenBuiltinStoryTitles() : new Set();
+  const validIndices = [];
+  for (let i = 0; i < STORIES.length; i++) {
+    const s = STORIES[i];
+    if (!s || (!s.isDbStory && hidden.has(s.title))) continue;
+    validIndices.push(i);
+  }
+  if (!validIndices.length) return [0];
+
+  const customOrder = Array.isArray(rulesObj?.stageStoryOrder) ? rulesObj.stageStoryOrder : [];
+  if (!customOrder.length) return validIndices;
+
+  const ordered = [];
+  const used = new Set();
+  customOrder.forEach(token => {
+    const key = String(token || "").trim();
+    if (!key) return;
+    const foundIdx = validIndices.find(idx =>
+      !used.has(idx) && (String(STORIES[idx]?.id || "") === key || String(STORIES[idx]?.title || "") === key)
+    );
+    if (foundIdx !== undefined) {
+      ordered.push(foundIdx);
+      used.add(foundIdx);
+    }
+  });
+  validIndices.forEach(idx => {
+    if (!used.has(idx)) ordered.push(idx);
+  });
+  return ordered.length ? ordered : validIndices;
+}
+
+function resolveStoryIndexForStage(stageNum = 1, rulesObj = null) {
+  const ordered = getActiveOrderedStoryIndices(rulesObj || activeRoomState?.rules || null);
+  const pos = (Math.max(1, Math.floor(Number(stageNum || 1))) - 1) % ordered.length;
+  return ordered[pos] ?? 0;
+}
+
 function saveOfflineStoryProgressLocal() {
-  if (!isOfflineBotMode || !activeRoomState) return;
+  if (!isOfflineBotMode || !activeRoomState || isAdminOfflineStagePreview) return;
   try {
     const me = getCurrentPlayerRecord();
     localStorage.setItem(getOfflineStoryProgressKey(activeRoomPin), JSON.stringify({
@@ -3982,16 +4026,29 @@ function loadOfflineStoryProgressLocal(pin) {
   } catch (e) { return null; }
 }
 
-async function startOfflineBotSoloMatch(customPin = "SOLO01", customCategory = "offline_bot", customLabel = "Modo Offline", customBotCount = 1) {
+async function startOfflineLevelPreview(pin = "SOLO01", levelNum = 1) {
+  const cleanPin = String(pin || "SOLO01").trim().toUpperCase();
+  const stageNum = Math.max(1, Math.floor(Number(levelNum || 1) || 1));
+  const cached = (cachedRoomsForAdmin || []).find(r => r.pin === cleanPin);
+  const cat = cached?.roomCategory === "offline_bot" ? "offline_bot" : "offline_solo";
+  const lbl = cached?.rawLabel || (cleanPin === "SOLO01" ? "Jornada Oficial Solo por Níveis" : `Sala ${cleanPin}`);
+  const bots = cat === "offline_bot" ? Number(cached?.botCount || 3) : 0;
+  await startOfflineBotSoloMatch(cleanPin, cat, lbl, bots, stageNum);
+  toast(`🎯 Testando Nível / Fase ${stageNum} em ${cleanPin}.`);
+}
+
+async function startOfflineBotSoloMatch(customPin = "SOLO01", customCategory = "offline_bot", customLabel = "Modo Offline", customBotCount = 1, forcedPreviewStage = null) {
   if (isTeacherOnlyUser()) {
     toast("Conta de professor não entra em partidas de jogo.");
     return navigateToRoute("/portal-do-professor");
   }
 
+  await ensurePublishedStoriesLoaded(false).catch(() => {});
+
   const cleanPin = String(customPin || "SOLO01").trim().toUpperCase();
-  let effectiveCategory = customCategory || "offline_bot";
-  let effectiveLabel = customLabel || "Modo Offline";
-  let effectiveBotCount = Number(customBotCount ?? 1);
+  let effectiveCategory = customCategory || (cleanPin === "SOLO01" ? "offline_solo" : "offline_bot");
+  let effectiveLabel = customLabel || (cleanPin === "SOLO01" ? "Jornada Oficial Solo por Níveis" : "Modo Offline");
+  let effectiveBotCount = Number(customBotCount ?? (effectiveCategory === "offline_solo" ? 0 : 1));
   let roomRules = {};
   let roomDifficulty = "ef1_5";
 
@@ -4015,15 +4072,28 @@ async function startOfflineBotSoloMatch(customPin = "SOLO01", customCategory = "
   teardownActiveRoomSession({ clearStorage: false, keepOffline: false });
   resetRecompState();
   isOfflineBotMode = true;
+  const hasForcedStage = Number.isFinite(Number(forcedPreviewStage)) && Number(forcedPreviewStage) >= 1;
+  isAdminOfflineStagePreview = hasForcedStage;
+
   const nick = authSession ? (currentProfile?.full_name || currentProfile?.email || "Jogador") : "Jogador sem conta";
   const cls = "Offline";
 
-  const savedLocal = authSession ? loadOfflineStoryProgressLocal(cleanPin) : null;
+  const savedLocal = (!hasForcedStage && authSession) ? loadOfflineStoryProgressLocal(cleanPin) : null;
   const profileLevel = authSession ? Math.max(1, Number(currentProfile?.offline_level || 1)) : 1;
-  const targetStage = Math.max(profileLevel, Number(savedLocal?.stage || 1));
-  const useSavedBoard = !!(savedLocal && Number(savedLocal.stage) === targetStage && Array.isArray(savedLocal.grid) && savedLocal.grid.length === GRID_SIZE);
-  const storyIdx = useSavedBoard ? Number(savedLocal.storyIdx || 0) % STORIES.length : ((targetStage - 1) % STORIES.length);
-  const story = STORIES[storyIdx];
+  const targetStage = hasForcedStage
+    ? Math.max(1, Math.floor(Number(forcedPreviewStage)))
+    : Math.max(profileLevel, Number(savedLocal?.stage || 1));
+  const expectedStoryIdx = resolveStoryIndexForStage(targetStage, roomRules);
+  const useSavedBoard = !!(
+    !hasForcedStage &&
+    savedLocal &&
+    Number(savedLocal.stage) === targetStage &&
+    Number(savedLocal.storyIdx) === expectedStoryIdx &&
+    Array.isArray(savedLocal.grid) &&
+    savedLocal.grid.length === GRID_SIZE
+  );
+  const storyIdx = useSavedBoard ? expectedStoryIdx : expectedStoryIdx;
+  const story = STORIES[storyIdx] || STORIES[0];
   const built = useSavedBoard
     ? { grid: savedLocal.grid, placements: savedLocal.wordPlacements || [] }
     : buildWordSearchMatrix(`offline_${cleanPin}_st_${targetStage}_${Date.now()}`, story.words);
@@ -5534,6 +5604,7 @@ async function loadPublicRoomsByCategory(targetCat = "online") {
 }
 
 async function renderOfflineSoloRoute() {
+  await ensurePublishedStoriesLoaded(false).catch(() => {});
   if (authSession && navigator.onLine !== false) {
     await flushPendingOfflineProgressSync().catch(() => {});
   }
@@ -5562,29 +5633,25 @@ async function renderOfflineSoloRoute() {
   const grid = document.getElementById("roomsOfflineSoloGrid");
   if (grid) {
     const rooms = await loadPublicRoomsByCategory("offline_solo");
-    const cardsHtml = rooms.map(r => {
-      const pin = escapeJsSingle(String(r.pin || "").toUpperCase());
-      const lbl = r.state?.roomLabel || `Sala ${r.pin}`;
-      const diff = (r.difficulty || r.state?.difficulty || "normal").toUpperCase();
+    const hasSolo01 = rooms.some(r => String(r.pin || "").trim().toUpperCase() === "SOLO01");
+    const listToRender = hasSolo01
+      ? rooms
+      : [{ pin: "SOLO01", difficulty: "ef1_5", state: { roomLabel: "Jornada Oficial Solo por Níveis" } }, ...rooms];
+    grid.innerHTML = listToRender.map(r => {
+      const rawPin = String(r.pin || "SOLO01").trim().toUpperCase();
+      const pin = escapeJsSingle(rawPin);
+      const lbl = r.state?.roomLabel || (rawPin === "SOLO01" ? "Jornada Oficial Solo por Níveis" : `Sala ${rawPin}`);
+      const diff = (r.difficulty || r.state?.difficulty || "ef1_5").toUpperCase();
       return `
         <div class="room-24h-card">
           <div>
             <div style="font-size:0.76rem; color:var(--success); font-weight:800;">🎯 SOLO POR NÍVEIS • ${escapeHtml(diff)}</div>
-            <div style="font-size:1.12rem; font-weight:900; color:var(--gold); margin-top:4px;">${escapeHtml(r.pin)} — ${escapeHtml(lbl)}</div>
+            <div style="font-size:1.12rem; font-weight:900; color:var(--gold); margin-top:4px;">${escapeHtml(rawPin)} — ${escapeHtml(lbl)} — Nível ${curLevel}</div>
           </div>
           <button type="button" class="btn-success btn-sm" onclick="startOfflineConfiguredMatch('${pin}', 'offline_solo', '${escapeJsSingle(lbl)}', 0)">▶️ Jogar Nível ${curLevel}</button>
         </div>
       `;
     }).join("");
-    grid.innerHTML = cardsHtml || `
-      <div class="room-24h-card">
-        <div>
-          <div style="font-size:0.76rem; color:var(--success); font-weight:800;">🎯 JORNADA DE NÍVEIS OFFLINE</div>
-          <div style="font-size:1.12rem; font-weight:900; color:var(--gold); margin-top:4px;">Nível ${curLevel} — Desafio Solo</div>
-        </div>
-        <button type="button" class="btn-success btn-sm" onclick="startOfflineConfiguredMatch('SOLO_LVL_${curLevel}', 'offline_solo', 'Jornada Nível ${curLevel}', 0)">▶️ Jogar Nível ${curLevel}</button>
-      </div>
-    `;
   }
 
   const rankBody = document.getElementById("offlineRankingBody");
@@ -6523,7 +6590,8 @@ function checkAll16WordsCompletedAutoAdvance() {
       if (isCurrentPlayerPermanentlyEliminated()) return;
       if (me && !me.eliminatedPermanent && !me.removedFromRoom && !mathSessionState.active) {
         autoStageAdvanceInFlight = true;
-        startMathQueue("all_words_16", STAGE_MATH_COUNT, "16 palavras encontradas! Resolva 3 questões para avançar.");
+        const finishCount = getRoomGameplayRules().mathFinishCount;
+        startMathQueue("all_words_16", finishCount, `16 palavras encontradas! Resolva ${finishCount} questão(ões) para avançar.`);
       }
     } else if (canAccessControlPanel() || canAccessTeacherGenerator()) {
       autoStageAdvanceInFlight = true;
@@ -7371,13 +7439,45 @@ function flushPendingMathAfterQuiz() {
   startMathQueue(queued.mode, queued.count, queued.subtitle);
 }
 
+function advanceOfflineSoloNextStage() {
+  if (!isOfflineBotMode || !activeRoomState) return;
+  const nextStage = Number(activeRoomState.stage || 1) + 1;
+  const nextIdx = resolveStoryIndexForStage(nextStage, activeRoomState.rules);
+  const nextStory = STORIES[nextIdx] || STORIES[0];
+  const builtNext = buildWordSearchMatrix(`offline_${activeRoomPin}_st_${nextStage}_${Date.now()}`, nextStory.words);
+  activeRoomState.stage = nextStage;
+  activeRoomState.storyIdx = nextIdx;
+  activeRoomState.grid = builtNext.grid;
+  activeRoomState.wordPlacements = builtNext.placements;
+  activeRoomState.claimedWords = {};
+  activeRoomState.mathCycleStartMs = Date.now();
+  lastTriggeredRoomMathCycle = 0;
+  autoStageAdvanceInFlight = false;
+  if (authSession && !isAdminOfflineStagePreview) {
+    queueOfflineProgressSync(nextStage, 0, 10, [`nivel_${nextStage - 1}`]).catch(() => {});
+  }
+  saveOfflineStoryProgressLocal();
+  const subEl = document.getElementById("arenaRoomSub");
+  if (subEl && authSession) {
+    subEl.textContent = `(Conta conectada • Nível ${nextStage})`;
+  }
+  renderArenaBoard(true);
+}
+
 function startMathQueue(mode, count, customSubtitle = "") {
   if (activeRoomState && activeRoomState.started === false && !isOfflineBotMode) return;
   const me = getCurrentPlayerRecord();
   if (!me || me.eliminatedPermanent || me.removedFromRoom) return;
   const rules = getRoomGameplayRules();
   if (mode !== "recomposition" && !rules.enableMath) {
-    if (mode === "all_words_16") advanceTournamentStageOrFinishPodium().catch(() => {});
+    if (mode === "all_words_16") {
+      if (isOfflineBotMode) {
+        toast("🎉 Todas as 16 palavras concluídas! Avançando para o próximo nível...");
+        advanceOfflineSoloNextStage();
+      } else {
+        advanceTournamentStageOrFinishPodium().catch(() => {});
+      }
+    }
     return;
   }
   const effectiveCount = mode === "all_words_16" ? rules.mathFinishCount : (mode === "recomposition" ? rules.recompMathCount : count);
@@ -7481,23 +7581,9 @@ async function resolveTwoMinMath(choice) {
       await publishRoomEvent({ room_pin: activeRoomPin, event_type: "MATH_SOLVED", player_key: playerKey, player_name: activePlayerNick, player_class: activePlayerClass, points: 60 });
       if (authSession) queueOfflineProgressSync(Number(activeRoomState?.stage || 1), 60, 3, []).catch(() => {});
       if (finishedMode === "all_words_16") {
-        toast("🎉 Todas as 16 palavras e as 3 contas concluídas! +60 pts");
+        toast(`🎉 Todas as 16 palavras e as contas concluídas! +60 pts`);
         if (isOfflineBotMode && activeRoomState) {
-          const nextStage = Number(activeRoomState.stage || 1) + 1;
-          const nextIdx = (nextStage - 1) % STORIES.length;
-          const nextStory = STORIES[nextIdx];
-          const builtNext = buildWordSearchMatrix(`offline_${activeRoomPin}_st_${nextStage}_${Date.now()}`, nextStory.words);
-          activeRoomState.stage = nextStage;
-          activeRoomState.storyIdx = nextIdx;
-          activeRoomState.grid = builtNext.grid;
-          activeRoomState.wordPlacements = builtNext.placements;
-          activeRoomState.claimedWords = {};
-          autoStageAdvanceInFlight = false;
-          if (authSession) {
-            queueOfflineProgressSync(nextStage, 0, 10, [`nivel_${nextStage - 1}`]).catch(() => {});
-          }
-          saveOfflineStoryProgressLocal();
-          renderArenaBoard(true);
+          advanceOfflineSoloNextStage();
         } else {
           await advanceTournamentStageOrFinishPodium();
         }
@@ -8165,18 +8251,23 @@ function renderFilteredAdminRoomsTables(isMaster = isMasterAdminUser()) {
     offlineBody.innerHTML = offlineRooms.map(r => {
       const safePin = escapeJsSingle(r.pin);
       const isBot = r.roomCategory === "offline_bot";
+      const mathSec = Number(r.rules?.mathIntervalSec || 120);
+      const shufSec = Number(r.rules?.boardShuffleSec || mathSec);
+      const mathEnabled = r.rules?.enableMath !== false;
+      const timerInfo = mathEnabled ? `⏱️ ${mathSec}s • 🌀 ${shufSec}s` : "⏱️ Mat. Desativada";
       return `
         <tr>
           <td><strong style="color:var(--gold);">${escapeHtml(r.pin)}</strong></td>
-          <td>${escapeHtml(r.rawLabel || r.label)}</td>
+          <td><strong>${escapeHtml(r.rawLabel || r.label)}</strong></td>
           <td>${isBot ? "🤖 Com Bots" : "🎯 Solo (Níveis)"}</td>
-          <td>${escapeHtml((r.difficulty || "normal").toUpperCase())}${isBot ? ` • ${Number(r.botCount || 3)} bots` : ""}</td>
+          <td>${escapeHtml((r.difficulty || "ef1_5").toUpperCase())}${isBot ? ` • ${Number(r.botCount || 3)} bots` : ""} <div style="font-size:0.74rem; color:#7dd3fc;">${escapeHtml(timerInfo)}</div></td>
           <td>${r.locked ? "Bloqueada/Fechada" : "Aberta"}</td>
           <td>
             <div class="mod-btn-row">
               <button type="button" class="btn-primary btn-xs" onclick="inspectRoomInConsole('${safePin}', true)">👁️ Abrir</button>
-              <button type="button" class="btn-ghost btn-xs" onclick="openEditRoomRulesModal('${safePin}')">✏️ Editar</button>
-              ${canLockOrTesterAccessRoom() ? `<button type="button" class="btn-gold btn-xs" onclick="adminToggleLockRoom('${safePin}')">${r.locked ? "🔓 Liberar" : "🔐 Bloquear"}</button>` : ""}
+              <button type="button" class="btn-gold btn-xs" onclick="openEditRoomRulesModal('${safePin}')">⚙️ Regras &amp; Cronômetro</button>
+              <button type="button" class="btn-success btn-xs" onclick="startOfflineLevelPreview('${safePin}', 1)">▶️ Testar</button>
+              ${canLockOrTesterAccessRoom() ? `<button type="button" class="btn-purple btn-xs" onclick="adminToggleLockRoom('${safePin}')">${r.locked ? "🔓 Liberar" : "🔐 Bloquear"}</button>` : ""}
               ${isMaster ? `
                 <button type="button" class="btn-danger btn-xs" onclick="adminSoftDeleteRoomMaster('${safePin}')">🗑️ Lixeira</button>
                 <button type="button" class="btn-danger btn-xs" onclick="adminPermanentDeleteRoom('${safePin}')">✕ Definitiva</button>
@@ -8201,10 +8292,10 @@ function randomizeCreatorRoomName() {
 
 function randomizeCreatorRoomPin() {
   const type = document.getElementById("creatorRoomTypeSelect")?.value || "online";
-  const pfx = type === "online" ? "ON" : (type === "offline_bot" ? "BT" : "OF");
+  const pfx = type === "online" ? "ON" : (type === "offline_bot" ? "BOT" : "SOLO");
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
   let code = pfx;
-  for (let i = 0; i < 4; i++) code += chars[Math.floor(Math.random() * chars.length)];
+  for (let i = 0; i < 3; i++) code += chars[Math.floor(Math.random() * chars.length)];
   const el = document.getElementById("creatorRoomPinInput");
   if (el) el.value = code;
 }
@@ -8802,21 +8893,13 @@ function closeViewStoryModal() {
   document.getElementById("viewStoryModal")?.classList.add("hidden");
 }
 
-async function loadPublishedStoriesFromDb() {
-  let dbRows = [];
-  try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/contos?select=id,title,genre,saga_name,chapter_number,episode_order,quiz_mode,builtin_key,body_text,html,words,allowed_levels,author_name,published,created_at&order=chapter_number.asc,episode_order.asc,created_at.desc&limit=80`, {
-      cache: "no-store",
-      headers: getHeaders(false)
-    });
-    if (res.ok) {
-      const rows = await res.json().catch(() => []);
-      if (Array.isArray(rows)) dbRows = rows;
-    }
-  } catch (e) {}
+const PUBLISHED_STORIES_CACHE_KEY = "csi_published_stories_cache_v1";
+let lastPublishedStoriesLoadAtMs = 0;
 
+function mergeDbStoryRowsIntoStoriesArray(dbRows) {
+  if (!Array.isArray(dbRows)) return;
   dbRows.forEach(r => {
-    if (!r.published || !r.title || !Array.isArray(r.words) || r.words.length !== 16) return;
+    if (!r || !r.published || !r.title || !Array.isArray(r.words) || r.words.length !== 16) return;
     const obj = {
       id: r.id,
       isDbStory: true,
@@ -8835,14 +8918,55 @@ async function loadPublishedStoriesFromDb() {
       words: r.words
     };
     const matchIdx = STORIES.findIndex(s =>
+      (r.id && String(s.id || "") === String(r.id)) ||
       (r.builtin_key && (s.builtinKey === r.builtin_key || `builtin_${STORIES.indexOf(s)}` === r.builtin_key)) ||
       s.title === r.title
     );
     if (matchIdx >= 0) STORIES[matchIdx] = obj;
     else STORIES.push(obj);
   });
-
   STORIES.sort((a, b) => (Number(a.chapterNumber || 1) - Number(b.chapterNumber || 1)) || (Number(a.episodeOrder || 1) - Number(b.episodeOrder || 1)));
+}
+
+async function ensurePublishedStoriesLoaded(force = false) {
+  if (!force && lastPublishedStoriesLoadAtMs > 0 && (Date.now() - lastPublishedStoriesLoadAtMs) < 60000) {
+    return;
+  }
+  if (navigator.onLine === false) {
+    try {
+      const cached = JSON.parse(localStorage.getItem(PUBLISHED_STORIES_CACHE_KEY) || "[]");
+      if (Array.isArray(cached) && cached.length) mergeDbStoryRowsIntoStoriesArray(cached);
+    } catch (e) {}
+    return;
+  }
+  await loadPublishedStoriesFromDb();
+}
+
+async function loadPublishedStoriesFromDb() {
+  let dbRows = [];
+  try {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/contos?select=id,title,genre,saga_name,chapter_number,episode_order,quiz_mode,builtin_key,body_text,html,words,allowed_levels,author_name,published,created_at&order=chapter_number.asc,episode_order.asc,created_at.desc&limit=80`, {
+      cache: "no-store",
+      headers: getHeaders(false)
+    });
+    if (res.ok) {
+      const rows = await res.json().catch(() => []);
+      if (Array.isArray(rows)) {
+        dbRows = rows;
+        lastPublishedStoriesLoadAtMs = Date.now();
+        try { localStorage.setItem(PUBLISHED_STORIES_CACHE_KEY, JSON.stringify(rows)); } catch (e) {}
+      }
+    }
+  } catch (e) {}
+
+  if (!dbRows.length) {
+    try {
+      const cached = JSON.parse(localStorage.getItem(PUBLISHED_STORIES_CACHE_KEY) || "[]");
+      if (Array.isArray(cached) && cached.length) dbRows = cached;
+    } catch (e) {}
+  }
+
+  mergeDbStoryRowsIntoStoriesArray(dbRows);
 
   const hiddenBuiltins = getHiddenBuiltinStoryTitles();
   const dbMapByTitle = new Map(dbRows.map(r => [r.title, r]));
@@ -8887,6 +9011,290 @@ async function loadPublishedStoriesFromDb() {
       `).join("")
       : `<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Nenhum texto cadastrado.</td></tr>`;
   }
+  renderOfflineLevelsSequenceTable();
+}
+
+let activeOfflineStudioRulesDraft = {};
+
+async function initAdminOfflineLevelsStudio() {
+  if (!canAccessControlPanel()) return;
+  await ensurePublishedStoriesLoaded(false).catch(() => {});
+  const sel = document.getElementById("offlineStudioTargetPinSelect");
+  if (!sel) return;
+
+  const offlineRooms = (cachedRoomsForAdmin || []).filter(
+    r => r.roomCategory === "offline_solo" || r.roomCategory === "offline_bot"
+  );
+  const currentVal = String(sel.value || "SOLO01").trim().toUpperCase();
+  const seen = new Set();
+  const opts = [];
+
+  const pushOpt = (pin, label, cat) => {
+    const clean = String(pin || "").trim().toUpperCase();
+    if (!clean || seen.has(clean)) return;
+    seen.add(clean);
+    const tag = cat === "offline_bot" ? "🤖 Bots" : "🎯 Níveis";
+    opts.push(`<option value="${escapeHtml(clean)}">${escapeHtml(clean)} — ${escapeHtml(label)} (${tag})</option>`);
+  };
+
+  const soloMain = offlineRooms.find(r => r.pin === "SOLO01");
+  pushOpt("SOLO01", soloMain?.rawLabel || "Jornada Oficial Solo por Níveis", "offline_solo");
+  offlineRooms.forEach(r => pushOpt(r.pin, r.rawLabel || r.label, r.roomCategory));
+
+  sel.innerHTML = opts.join("");
+  sel.value = seen.has(currentVal) ? currentVal : "SOLO01";
+  await loadOfflineStudioRoomConfig(sel.value);
+}
+
+async function loadOfflineStudioRoomConfig(pin = "SOLO01") {
+  const cleanPin = String(pin || "SOLO01").trim().toUpperCase();
+  const cached = (cachedRoomsForAdmin || []).find(r => r.pin === cleanPin);
+  const snap = await fetchLatestRoomSnapshot(cleanPin).catch(() => null);
+  const st = snap?.state || cached?.rawState || {};
+  const rules = st.rules || cached?.rules || {};
+  activeOfflineStudioRulesDraft = { ...rules };
+
+  const diff = snap?.difficulty || st.difficulty || cached?.difficulty || "ef1_5";
+  const label = st.roomLabel || cached?.rawLabel || (cleanPin === "SOLO01" ? "Jornada Oficial Solo por Níveis" : `Sala ${cleanPin}`);
+
+  const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.value = String(val); };
+  const setChk = (id, val) => { const el = document.getElementById(id); if (el) el.checked = !!val; };
+
+  setVal("offCfgLabelInput", label);
+  setVal("offCfgDifficultySelect", diff === "normal" ? "ef1_5" : diff);
+  setVal("offCfgMathIntervalInput", Number(rules.mathIntervalSec || 120));
+  setVal("offCfgMathFinishCountInput", Number(rules.mathFinishCount || 3));
+  setVal("offCfgShuffleSecInput", Number(rules.boardShuffleSec || rules.mathIntervalSec || 120));
+  setVal("offCfgShuffleMinStageInput", Number(rules.boardShuffleMinStage || 4));
+  setVal("offCfgMaxMathErrorsInput", Number(rules.maxMathErrors || 3));
+  setVal("offCfgMaxGrammarErrorsInput", Number(rules.maxGrammarErrors || 2));
+  setVal("offCfgRecompWaitInput", Number(rules.recompWaitSec || 120));
+  setVal("offCfgRecompMathCountInput", Number(rules.recompMathCount || 3));
+
+  setChk("offCfgEnableMathChk", rules.enableMath !== false);
+  setChk("offCfgEnableShuffleChk", rules.enableBoardShuffle !== false);
+  setChk("offCfgEnableRecompChk", rules.enableRecomp !== false);
+  setChk("offCfgEnableOrientationChk", rules.enableOrientation !== false);
+
+  const ops = new Set(Array.isArray(rules.mathOps) && rules.mathOps.length ? rules.mathOps : ["add", "sub", "mul", "div"]);
+  setChk("offCfgOpAdd", ops.has("add"));
+  setChk("offCfgOpSub", ops.has("sub"));
+  setChk("offCfgOpMul", ops.has("mul"));
+  setChk("offCfgOpDiv", ops.has("div"));
+  setChk("offCfgOpFracPct", ops.has("frac_pct"));
+  setChk("offCfgOpAlgFunc", ops.has("alg_func"));
+
+  renderOfflineLevelsSequenceTable();
+}
+
+async function saveOfflineStudioRoomConfig(silentToast = false) {
+  if (!canAccessControlPanel()) return toast("Acesso negado.");
+  const targetPin = String(document.getElementById("offlineStudioTargetPinSelect")?.value || "SOLO01").trim().toUpperCase();
+  const label = String(document.getElementById("offCfgLabelInput")?.value || "").trim() || "Jornada Oficial Solo por Níveis";
+  const difficulty = document.getElementById("offCfgDifficultySelect")?.value || "ef1_5";
+
+  const mathOps = [];
+  if (document.getElementById("offCfgOpAdd")?.checked) mathOps.push("add");
+  if (document.getElementById("offCfgOpSub")?.checked) mathOps.push("sub");
+  if (document.getElementById("offCfgOpMul")?.checked) mathOps.push("mul");
+  if (document.getElementById("offCfgOpDiv")?.checked) mathOps.push("div");
+  if (document.getElementById("offCfgOpFracPct")?.checked) mathOps.push("frac_pct");
+  if (document.getElementById("offCfgOpAlgFunc")?.checked) mathOps.push("alg_func");
+  if (!mathOps.length) mathOps.push("add");
+
+  const orderedIndices = getActiveOrderedStoryIndices(activeOfflineStudioRulesDraft);
+  const stageStoryOrder = orderedIndices.map(idx => String(STORIES[idx]?.id || STORIES[idx]?.title || "")).filter(Boolean);
+
+  const rules = {
+    ...activeOfflineStudioRulesDraft,
+    mathIntervalSec: Math.max(15, Number(document.getElementById("offCfgMathIntervalInput")?.value || 120)),
+    mathFinishCount: Math.max(1, Number(document.getElementById("offCfgMathFinishCountInput")?.value || 3)),
+    boardShuffleSec: Math.max(10, Number(document.getElementById("offCfgShuffleSecInput")?.value || 120)),
+    boardShuffleMinStage: Math.max(1, Number(document.getElementById("offCfgShuffleMinStageInput")?.value || 4)),
+    maxMathErrors: Math.max(1, Number(document.getElementById("offCfgMaxMathErrorsInput")?.value || 3)),
+    maxGrammarErrors: Math.max(1, Number(document.getElementById("offCfgMaxGrammarErrorsInput")?.value || 2)),
+    recompWaitSec: Math.max(10, Number(document.getElementById("offCfgRecompWaitInput")?.value || 120)),
+    recompMathCount: Math.max(1, Number(document.getElementById("offCfgRecompMathCountInput")?.value || 3)),
+    enableMath: !!document.getElementById("offCfgEnableMathChk")?.checked,
+    enableBoardShuffle: !!document.getElementById("offCfgEnableShuffleChk")?.checked,
+    enableRecomp: !!document.getElementById("offCfgEnableRecompChk")?.checked,
+    enableOrientation: !!document.getElementById("offCfgEnableOrientationChk")?.checked,
+    mathOps,
+    difficulty,
+    stageStoryOrder
+  };
+  activeOfflineStudioRulesDraft = rules;
+
+  const cached = (cachedRoomsForAdmin || []).find(r => r.pin === targetPin);
+  const snap = await fetchLatestRoomSnapshot(targetPin).catch(() => null);
+  const roomCategory = snap?.room_category || snap?.state?.roomCategory || cached?.roomCategory || (targetPin === "OFFLINE" ? "offline_bot" : "offline_solo");
+  const botCount = roomCategory === "offline_bot" ? Number(snap?.bot_count ?? snap?.state?.botCount ?? cached?.botCount ?? 3) : 0;
+  const firstStoryIdx = orderedIndices[0] ?? 0;
+  const firstStory = STORIES[firstStoryIdx] || STORIES[0];
+  const baseState = snap?.state && Array.isArray(snap.state.grid)
+    ? { ...snap.state }
+    : (() => {
+        const built = buildWordSearchMatrix(`solo_${targetPin}_${Date.now()}`, firstStory.words);
+        return { stage: 1, storyIdx: firstStoryIdx, grid: built.grid, wordPlacements: built.placements, claimedWords: {}, players: {}, removedPlayers: {}, mathCycleStartMs: Date.now() };
+      })();
+
+  const updatedState = {
+    ...baseState,
+    pin: targetPin,
+    accessCode: targetPin,
+    roomLabel: label,
+    roomCategory,
+    difficulty,
+    botCount,
+    maxStudents: 200,
+    isServerRoom: true,
+    isTeacherRoom: false,
+    createdByRole: "admin",
+    rules
+  };
+
+  const fullPayload = {
+    pin: targetPin,
+    owner_id: snap?.owner_id || authSession?.user?.id || null,
+    school_cie: "",
+    room_category: roomCategory,
+    access_code: targetPin,
+    difficulty,
+    bot_count: botCount,
+    max_players: 200,
+    closed: !!(snap?.closed),
+    admin_locked: !!(snap?.admin_locked),
+    admin_deleted: false,
+    state: updatedState,
+    updated_at: new Date().toISOString()
+  };
+
+  let res = await fetch(`${SUPABASE_URL}/rest/v1/salas`, {
+    method: "POST",
+    headers: { ...getHeaders(true), "Prefer": "resolution=merge-duplicates" },
+    body: JSON.stringify(fullPayload)
+  });
+  if (res.status === 400) {
+    res = await fetch(`${SUPABASE_URL}/rest/v1/salas`, {
+      method: "POST",
+      headers: { ...getHeaders(true), "Prefer": "resolution=merge-duplicates" },
+      body: JSON.stringify({
+        pin: targetPin,
+        owner_id: fullPayload.owner_id,
+        school_cie: "",
+        closed: fullPayload.closed,
+        admin_locked: fullPayload.admin_locked,
+        admin_deleted: false,
+        state: updatedState,
+        updated_at: new Date().toISOString()
+      })
+    });
+  }
+  if (!res || !res.ok) {
+    toast("⚠️ Não foi possível salvar as configurações da sala offline no servidor.");
+    return false;
+  }
+
+  if (activeRoomPin === targetPin && activeRoomState) {
+    activeRoomState.rules = rules;
+    activeRoomState.difficulty = difficulty;
+    activeRoomState.roomLabel = label;
+  }
+
+  recordAdminAuditAction(`Configurou cronômetros/níveis da sala offline ${targetPin}`, `Mat: ${rules.mathIntervalSec}s | Giro: ${rules.boardShuffleSec}s (Fase ${rules.boardShuffleMinStage}+)`, targetPin, "CONFIG_OFFLINE_LEVELS");
+  await refreshControlPanel(true);
+  if (!silentToast) {
+    toast(`✅ Cronômetros, regras e níveis de ${targetPin} salvos e ativos!`);
+  }
+  return true;
+}
+
+function renderOfflineLevelsSequenceTable() {
+  const tbody = document.getElementById("offlineLevelsSequenceBody");
+  const badge = document.getElementById("offlineLevelsTotalBadge");
+  if (!tbody) return;
+
+  const orderedIndices = getActiveOrderedStoryIndices(activeOfflineStudioRulesDraft);
+  if (badge) badge.textContent = `${orderedIndices.length} fase(s) ativa(s)`;
+
+  const targetPin = escapeJsSingle(String(document.getElementById("offlineStudioTargetPinSelect")?.value || "SOLO01").trim().toUpperCase());
+  const quizModeLabels = {
+    class: "Classes Gramaticais",
+    indicativo: "Tempos Verbais (Indicativo)",
+    misto: "Misto (Fase 1 Classes / Fase 2+ Verbos)"
+  };
+
+  tbody.innerHTML = orderedIndices.map((storyIdx, pos) => {
+    const s = STORIES[storyIdx];
+    if (!s) return "";
+    const levelNum = pos + 1;
+    const qLabel = quizModeLabels[String(s.quizMode || "misto").toLowerCase()] || "Misto";
+    const dbId = escapeJsSingle(String(s.id || ""));
+    const isBuiltIn = !s.isDbStory && !s.id;
+    return `
+      <tr>
+        <td><strong style="color:var(--gold); font-size:0.95rem;">🎯 Nível ${levelNum} (Fase ${levelNum})</strong></td>
+        <td>
+          <strong>${escapeHtml(s.title || `Capítulo ${levelNum}`)}</strong>
+          <div style="font-size:0.74rem; color:#94a3b8;">16 palavras • ${s.isDbStory ? "Salvo no Banco" : "Padrão do Sistema"}</div>
+        </td>
+        <td>
+          <span style="color:#7dd3fc; font-weight:800;">📖 ${escapeHtml(s.genre || "Conto")}</span>
+          <div style="font-size:0.74rem; color:#cbd5e1;">${escapeHtml(qLabel)}</div>
+        </td>
+        <td>
+          <div class="mod-btn-row">
+            <button type="button" class="btn-ghost btn-xs" ${pos === 0 ? "disabled" : ""} onclick="moveOfflineLevelStoryOrder(${pos}, -1)" title="Mover para nível anterior">⬆️</button>
+            <button type="button" class="btn-ghost btn-xs" ${pos === orderedIndices.length - 1 ? "disabled" : ""} onclick="moveOfflineLevelStoryOrder(${pos}, 1)" title="Mover para próximo nível">⬇️</button>
+            <button type="button" class="btn-success btn-xs" onclick="startOfflineLevelPreview('${targetPin}', ${levelNum})">▶️ Testar Nível ${levelNum}</button>
+            <button type="button" class="btn-gold btn-xs" onclick="editOfflineLevelStoryFromMap(${storyIdx}, '${dbId}', ${isBuiltIn ? "true" : "false"})">✏️ Editar Fase</button>
+          </div>
+        </td>
+      </tr>
+    `;
+  }).join("") || `<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Nenhuma fase cadastrada. Clique em "Criar Próximo Nível / Fase".</td></tr>`;
+}
+
+async function moveOfflineLevelStoryOrder(pos, delta) {
+  if (!canAccessControlPanel()) return;
+  const orderedIndices = getActiveOrderedStoryIndices(activeOfflineStudioRulesDraft);
+  const nextPos = pos + delta;
+  if (pos < 0 || pos >= orderedIndices.length || nextPos < 0 || nextPos >= orderedIndices.length) return;
+  const swapped = [...orderedIndices];
+  const tmp = swapped[pos];
+  swapped[pos] = swapped[nextPos];
+  swapped[nextPos] = tmp;
+  activeOfflineStudioRulesDraft = {
+    ...activeOfflineStudioRulesDraft,
+    stageStoryOrder: swapped.map(idx => String(STORIES[idx]?.id || STORIES[idx]?.title || "")).filter(Boolean)
+  };
+  renderOfflineLevelsSequenceTable();
+  const ok = await saveOfflineStudioRoomConfig(true);
+  if (ok) toast(`✅ Ordem atualizada: Nível ${nextPos + 1} agora é "${STORIES[tmp]?.title || "Fase"}".`);
+}
+
+async function editOfflineLevelStoryFromMap(storyIdx, dbId, isBuiltIn) {
+  await navigateAdminSubRoute("/painel-de-controle/contos");
+  openEditStoryInStudio(storyIdx, dbId, isBuiltIn);
+}
+
+async function createNextOfflineLevelStory() {
+  if (!canAccessControlPanel()) return;
+  await ensurePublishedStoriesLoaded(false).catch(() => {});
+  const ordered = getActiveOrderedStoryIndices(activeOfflineStudioRulesDraft);
+  const nextLevelNum = ordered.length + 1;
+  await navigateAdminSubRoute("/painel-de-controle/contos");
+  if (typeof resetStoryEditorForm === "function") resetStoryEditorForm();
+  const epInput = document.getElementById("storyEditorEpisodeInput");
+  const chInput = document.getElementById("storyEditorChapterInput");
+  const titleInput = document.getElementById("storyEditorTitleInput");
+  if (chInput) chInput.value = String(Math.ceil(nextLevelNum / 2));
+  if (epInput) epInput.value = String(nextLevelNum);
+  if (titleInput) {
+    titleInput.placeholder = `Ex: Nível ${nextLevelNum} — O Mistério da Biblioteca`;
+    titleInput.focus();
+  }
+  toast(`📚 Pronto para criar o Nível / Fase ${nextLevelNum}! Digite o texto com 16 palavras e publique.`);
 }
 
 async function deletePublishedStoryFromDb(storyId, title = "", isBuiltIn = false) {
@@ -10486,9 +10894,11 @@ function renderTeacherConsole() {
 async function inspectRoomInConsole(pin, updateUrl = true) {
   const rawPin = String(pin || "").trim();
   if (!rawPin) return;
+  await ensurePublishedStoriesLoaded(false).catch(() => {});
   const is24hAlias = rawPin.toLowerCase() === "24h-online" || rawPin.toUpperCase() === "A24H01";
   const isOfflineAlias = rawPin.toLowerCase() === "offline" || rawPin.toUpperCase() === "OFFLINE";
-  const cleanPin = is24hAlias ? "A24H01" : (isOfflineAlias ? "OFFLINE" : rawPin.toUpperCase());
+  const isSoloAlias = rawPin.toLowerCase() === "solo-niveis" || rawPin.toLowerCase() === "offline-niveis" || rawPin.toUpperCase() === "SOLO01";
+  const cleanPin = is24hAlias ? "A24H01" : (isOfflineAlias ? "OFFLINE" : (isSoloAlias ? "SOLO01" : rawPin.toUpperCase()));
 
   activeRoomPin = cleanPin;
   lastProcessedEventId = 0;
@@ -10497,7 +10907,9 @@ async function inspectRoomInConsole(pin, updateUrl = true) {
     ? "/painel-de-controle/salas/24h-online"
     : (isOfflineAlias
       ? "/painel-de-controle/salas/offline"
-      : `/painel-de-controle/salas/${cleanPin.toLowerCase()}`);
+      : (isSoloAlias
+        ? "/painel-de-controle/salas/solo-niveis"
+        : `/painel-de-controle/salas/${cleanPin.toLowerCase()}`));
 
   if (updateUrl && window.location.pathname !== targetRoute) {
     try { window.history.pushState({ route: targetRoute, sentinel: true }, "", targetRoute); } catch (e) {}
@@ -10513,8 +10925,13 @@ async function inspectRoomInConsole(pin, updateUrl = true) {
     const built = buildWordSearchMatrix(`insp_${cleanPin}`, STORIES[0].words);
     activeRoomState = {
       pin: cleanPin,
-      roomLabel: is24hAlias ? "Salas 24h Online" : (isOfflineAlias ? "Salas Offline (Bots)" : `Sala ${cleanPin}`),
-      isServerRoom: is24hAlias || isOfflineAlias || cleanPin === "SOLO01",
+      roomLabel: is24hAlias
+        ? "Salas 24h Online"
+        : (isOfflineAlias
+          ? "Salas Offline (Bots)"
+          : (isSoloAlias ? "Jornada Oficial Solo por Níveis" : `Sala ${cleanPin}`)),
+      roomCategory: is24hAlias ? "online" : (isOfflineAlias ? "offline_bot" : (isSoloAlias ? "offline_solo" : "school")),
+      isServerRoom: is24hAlias || isOfflineAlias || isSoloAlias,
       started: false,
       ended: false,
       closed: false,
@@ -10549,13 +10966,125 @@ function renderAdminRoomInspector() {
   document.getElementById("btnAdminSoftDeleteRoom")?.classList.toggle("hidden", !isAdminUser());
   document.getElementById("btnAdminPermanentDeleteRoom")?.classList.toggle("hidden", !isAdminUser());
 
+  const cat = activeRoomMeta?.room_category || activeRoomState?.roomCategory || (activeRoomPin === "SOLO01" ? "offline_solo" : (activeRoomPin === "OFFLINE" ? "offline_bot" : "school"));
+  const isOfflineCat = cat === "offline_solo" || cat === "offline_bot";
+  document.getElementById("btnInspPlayOfflineNow")?.classList.toggle("hidden", !isOfflineCat);
+
+  const jumpSel = document.getElementById("inspJumpStageSelect");
+  if (jumpSel) {
+    const curStage = Math.max(1, Number(activeRoomState.stage || 1));
+    const ordered = getActiveOrderedStoryIndices(activeRoomState.rules);
+    const totalChoices = Math.max(ordered.length, curStage, 10);
+    const opts = [];
+    for (let stNum = 1; stNum <= totalChoices; stNum++) {
+      const sIdx = resolveStoryIndexForStage(stNum, activeRoomState.rules);
+      const stTitle = STORIES[sIdx]?.title || `Texto ${stNum}`;
+      opts.push(`<option value="${stNum}" ${stNum === curStage ? "selected" : ""}>Nível / Fase ${stNum} — ${escapeHtml(stTitle)}</option>`);
+    }
+    jumpSel.innerHTML = opts.join("");
+  }
+
+  const rules = getRoomGameplayRules(activeRoomState);
+  const mathSec = Math.round(rules.mathIntervalMs / 1000);
+  const shufSec = Math.round(rules.boardShuffleMs / 1000);
+  const curStory = STORIES[(activeRoomState.storyIdx || 0) % STORIES.length] || STORIES[0];
+
   document.getElementById("inspRoomPin").textContent = activeRoomState.pin || activeRoomPin;
   renderRoomQrCodeInto("inspRoomQrBox", activeRoomState.pin || activeRoomPin);
   document.getElementById("inspRoomTitle").textContent = activeRoomState.roomLabel || `Sala ${activeRoomPin}`;
   const entries = getRankSortedPlayersForStage();
-  document.getElementById("inspRoomMeta").textContent = `${entries.length} participante(s) • ${activeRoomState.started ? "Em partida" : "Aguardando início"} • ${activeRoomState.entriesLocked ? "Entradas fechadas" : "Entradas abertas"}${activeRoomState.closed ? " • FECHADA" : ""}${(activeRoomMeta?.admin_locked || activeRoomState?.adminLocked) ? " • BLOQUEADA" : ""}`;
+  document.getElementById("inspRoomMeta").textContent = `Fase ${Number(activeRoomState.stage || 1)} ("${curStory?.title || ""}") • ⏱️ Mat: ${rules.enableMath ? `${mathSec}s` : "Off"} • 🌀 Giro: ${rules.enableBoardShuffle ? `${shufSec}s (Fase ${rules.boardShuffleMinStage}+)` : "Off"} • ${entries.length} participante(s)${activeRoomState.closed ? " • FECHADA" : ""}${(activeRoomMeta?.admin_locked || activeRoomState?.adminLocked) ? " • BLOQUEADA" : ""}`;
   document.getElementById("inspPodiumGrid").innerHTML = buildPodiumCardsHtml(entries);
-  document.getElementById("inspPlayersBody").innerHTML = entries.length ? buildModerationRowsHtml(entries) : `<tr><td colspan="8" style="text-align:center;">Sem jogadores.</td></tr>`;
+  document.getElementById("inspPlayersBody").innerHTML = entries.length ? buildModerationRowsHtml(entries) : `<tr><td colspan="8" style="text-align:center;">${isOfflineCat ? "Sala Offline pronta! Use os botões acima para ajustar cronômetros, escolher a fase ou clicar em ▶️ TESTAR NÍVEL AGORA." : "Sem jogadores."}</td></tr>`;
+}
+
+async function applyInspectorStageJump() {
+  if (!canAccessControlPanel() || !activeRoomPin || !activeRoomState) return;
+  const targetStage = Math.max(1, Math.floor(Number(document.getElementById("inspJumpStageSelect")?.value || 1) || 1));
+  const nextStoryIdx = resolveStoryIndexForStage(targetStage, activeRoomState.rules);
+  const story = STORIES[nextStoryIdx] || STORIES[0];
+  const built = buildWordSearchMatrix(`jump_${activeRoomPin}_st_${targetStage}_${Date.now()}`, story.words);
+
+  const nextState = {
+    ...activeRoomState,
+    pin: activeRoomPin,
+    stage: targetStage,
+    storyIdx: nextStoryIdx,
+    grid: built.grid,
+    wordPlacements: built.placements,
+    claimedWords: {},
+    mathCycleStartMs: Date.now(),
+    boardShuffleStartMs: Date.now()
+  };
+  activeRoomState = nextState;
+
+  const fullPayload = {
+    pin: activeRoomPin,
+    owner_id: activeRoomMeta?.owner_id || authSession?.user?.id || null,
+    school_cie: activeRoomMeta?.school_cie || nextState.schoolCie || "",
+    room_category: activeRoomMeta?.room_category || nextState.roomCategory || (activeRoomPin === "SOLO01" ? "offline_solo" : "school"),
+    access_code: activeRoomPin,
+    difficulty: activeRoomMeta?.difficulty || nextState.difficulty || "ef1_5",
+    bot_count: Number(activeRoomMeta?.bot_count ?? nextState.botCount ?? 0),
+    max_players: Number(activeRoomMeta?.max_players ?? nextState.maxStudents ?? 40),
+    closed: !!(activeRoomMeta?.closed || nextState.closed),
+    admin_locked: !!(activeRoomMeta?.admin_locked || nextState.adminLocked),
+    admin_deleted: false,
+    state: nextState,
+    updated_at: new Date().toISOString()
+  };
+
+  let res = await fetch(`${SUPABASE_URL}/rest/v1/salas`, {
+    method: "POST",
+    headers: { ...getHeaders(true), "Prefer": "resolution=merge-duplicates" },
+    body: JSON.stringify(fullPayload)
+  });
+  if (res.status === 400) {
+    res = await fetch(`${SUPABASE_URL}/rest/v1/salas`, {
+      method: "POST",
+      headers: { ...getHeaders(true), "Prefer": "resolution=merge-duplicates" },
+      body: JSON.stringify({
+        pin: activeRoomPin,
+        owner_id: fullPayload.owner_id,
+        school_cie: fullPayload.school_cie,
+        closed: fullPayload.closed,
+        admin_locked: fullPayload.admin_locked,
+        admin_deleted: false,
+        state: nextState,
+        updated_at: new Date().toISOString()
+      })
+    });
+  }
+  if (!res.ok) return toast("Não foi possível atualizar a fase da sala no servidor.");
+  if (!isOfflineBotMode) {
+    await publishRoomEvent({
+      room_pin: activeRoomPin,
+      stage: targetStage,
+      event_type: "ADMIN_ADVANCE_STAGE",
+      player_key: "admin_system",
+      player_name: getActionActorLabel()
+    }).catch(() => {});
+  }
+  renderAdminRoomInspector();
+  renderTeacherConsole();
+  toast(`✅ Sala ${activeRoomPin} definida para Fase / Nível ${targetStage} ("${story.title}")!`);
+}
+
+async function testInspectedOfflineRoom() {
+  const pin = activeRoomPin || "SOLO01";
+  const stageNum = Math.max(1, Number(document.getElementById("inspJumpStageSelect")?.value || activeRoomState?.stage || 1));
+  await startOfflineLevelPreview(pin, stageNum);
+}
+
+function returnFromAdminRoomInspector() {
+  const cat = activeRoomMeta?.room_category || activeRoomState?.roomCategory || "";
+  if (cat === "offline_solo" || cat === "offline_bot" || activeRoomPin === "SOLO01" || activeRoomPin === "OFFLINE") {
+    return navigateAdminSubRoute("/painel-de-controle/salas/salas-offiline");
+  }
+  if (cat === "online" || activeRoomPin === "A24H01") {
+    return navigateAdminSubRoute("/painel-de-controle/salas/salas-online");
+  }
+  return navigateAdminSubRoute("/painel-de-controle/salas-e-atribuicoes");
 }
 
 let activeQrScannerStream = null;
@@ -11278,10 +11807,10 @@ async function refreshControlPanel(force = true) {
   }
 
   try {
-    let rRes = await fetch(`${SUPABASE_URL}/rest/v1/salas?select=pin,owner_id,school_cie,state,closed,deleted_at,admin_locked,admin_deleted&order=updated_at.desc&limit=300`, { cache: "no-store", headers: getHeaders(false) });
+    let rRes = await fetch(`${SUPABASE_URL}/rest/v1/salas?select=pin,owner_id,school_cie,room_category,difficulty,bot_count,max_players,state,closed,deleted_at,admin_locked,admin_deleted&order=updated_at.desc&limit=300`, { cache: "no-store", headers: getHeaders(false) });
     if (rRes.status === 401 && authSession?.refresh_token) {
       await ensureFreshAuthSession(true).catch(() => null);
-      rRes = await fetch(`${SUPABASE_URL}/rest/v1/salas?select=pin,owner_id,school_cie,state,closed,deleted_at,admin_locked,admin_deleted&order=updated_at.desc&limit=300`, { cache: "no-store", headers: getHeaders(false) });
+      rRes = await fetch(`${SUPABASE_URL}/rest/v1/salas?select=pin,owner_id,school_cie,room_category,difficulty,bot_count,max_players,state,closed,deleted_at,admin_locked,admin_deleted&order=updated_at.desc&limit=300`, { cache: "no-store", headers: getHeaders(false) });
     }
     if (rRes.status === 400) {
       rRes = await fetch(`${SUPABASE_URL}/rest/v1/salas?select=pin,owner_id,state,closed,deleted_at,admin_locked,admin_deleted&limit=300`, { cache: "no-store", headers: getHeaders(false) });
@@ -11336,11 +11865,12 @@ async function refreshControlPanel(force = true) {
           const pCount = getActivePlayersCountInRoomState(r.state);
           const isLocked = !!(r.admin_locked || r.closed || r.state?.adminLocked || r.state?.entriesLocked || r.state?.closed || isRoomTimedOutByTeacherInactivity(r));
 
-  const inferredCat = r.room_category || r.state?.roomCategory || (
-    (/^BOT/i.test(cleanPin) || cleanPin === "OFFLINE") ? "offline_bot"
-      : ((/^SOLO/i.test(cleanPin)) ? "offline_solo"
+  const explicitCat = r.room_category || r.state?.roomCategory || "";
+  const inferredCat = explicitCat || (
+    (/^BOT|^BT/i.test(cleanPin) || cleanPin === "OFFLINE") ? "offline_bot"
+      : ((/^SOLO|^OF/i.test(cleanPin) || cleanPin === "SOLO01") ? "offline_solo"
         : ((isServer || /^A24H|^ON/i.test(cleanPin) || r.state?.is24hOnline) ? "online"
-          : ((isTeacherOwned || !!(r.school_cie || r.state?.schoolCie)) ? "school" : "online")))
+          : ((r.state?.isTeacherRoom || !!(r.school_cie || r.state?.schoolCie) || (isTeacherOwned && r.state?.createdByRole !== "admin")) ? "school" : "online")))
   );
   const roomCategory = inferredCat;
           const maxStudents = Number(r.max_players || r.state?.maxStudents || (roomCategory === "online" ? 10 : 40));
@@ -11400,6 +11930,34 @@ async function refreshControlPanel(force = true) {
           createdByRole: "admin"
         });
       }
+      if (!roomMap.has("SOLO01") && !deletedPins.has("SOLO01")) {
+        roomMap.set("SOLO01", {
+          pin: "SOLO01",
+          rawLabel: "Jornada Oficial Solo por Níveis",
+          label: "Jornada Oficial Solo por Níveis • Servidor (Níveis)",
+          ownerName: "Servidor (Níveis)",
+          ownerId: null,
+          assignedOwnerEmail: "",
+          schoolCie: "",
+          players: {},
+          mode: "Offline Solo",
+          roomCategory: "offline_solo",
+          difficulty: "ef1_5",
+          botCount: 0,
+          rules: {},
+          rawState: {},
+          autoCycle24h: false,
+          isServerRoom: true,
+          isTeacherRoom: false,
+          playersCount: 0,
+          maxStudents: 200,
+          closed: false,
+          locked: false,
+          deleted: false,
+          trashed: false,
+          createdByRole: "admin"
+        });
+      }
       if (!roomMap.has("OFFLINE") && !deletedPins.has("OFFLINE")) {
         roomMap.set("OFFLINE", {
           pin: "OFFLINE",
@@ -11430,6 +11988,9 @@ async function refreshControlPanel(force = true) {
       cachedRoomsForAdmin = Array.from(roomMap.values());
       document.getElementById("ctrlKpiRooms").textContent = String(cachedRoomsForAdmin.length);
       renderFilteredAdminRoomsTables(isMaster);
+      if (!document.getElementById("adminPageSalasOffline")?.classList.contains("hidden")) {
+        initAdminOfflineLevelsStudio().catch(() => {});
+      }
       const schoolAndGeneralRooms = cachedRoomsForAdmin.filter(r => r.roomCategory === "school");
       document.getElementById("ctrlRoomsBody").innerHTML = schoolAndGeneralRooms.map(r => {
         const safePin = escapeJsSingle(r.pin);

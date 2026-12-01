@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png?v=112">
   <link rel="icon" type="image/png" sizes="512x512" href="/icons/icon-512.png?v=112">
   <link rel="apple-touch-icon" href="/icons/icon-192.png?v=112">
-  <link rel="stylesheet" href="/style.css?v=132">
+  <link rel="stylesheet" href="/style.css?v=133">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
   <style>
     :root {
@@ -2774,16 +2774,17 @@
     </div>
 
     <div id="adminPageSalasOffline" class="admin-subpage hidden">
-      <div class="card card-student">
+      <div class="card card-student" style="margin-bottom:16px;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
           <div>
-            <h2 style="margin:0;">🤖 Salas Offline (Solo &amp; Com Bots)</h2>
-            <p style="margin:4px 0 0 0; font-size:0.82rem; color:#cbd5e1;">Salas individuais por níveis (ranking offline) e salas contra bots configuradas pelo painel.</p>
+            <h2 style="margin:0;">🤖 Salas Offline (Solo por Níveis &amp; Com Bots)</h2>
+            <p style="margin:4px 0 0 0; font-size:0.82rem; color:#cbd5e1;">Gerencie a sala oficial <strong>SOLO01 (Jornada por Níveis)</strong>, salas extras, cronômetros, regras e a sequência de níveis/fases.</p>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="btn-success btn-xs" onclick="openRoomCreatorPreset('offline_solo')">➕ GERAR SALA OFFLINE</button>
+            <button type="button" class="btn-success btn-xs" onclick="openRoomCreatorPreset('offline_solo')">➕ GERAR SALA OFFLINE (NÍVEIS)</button>
             <button type="button" class="btn-purple btn-xs" onclick="openRoomCreatorPreset('offline_bot')">🤖 GERAR SALA OFFLINE COM BOT</button>
-            <button type="button" class="btn-ghost btn-xs" onclick="refreshControlPanel()">🔄 Atualizar</button>
+            <button type="button" class="btn-gold btn-xs" onclick="createNextOfflineLevelStory()">📚 CRIAR PRÓXIMO NÍVEL / FASE</button>
+            <button type="button" class="btn-ghost btn-xs" onclick="refreshControlPanel(true)">🔄 Atualizar</button>
           </div>
         </div>
         <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
@@ -2798,7 +2799,7 @@
                 <th>CÓDIGO</th>
                 <th>SALA</th>
                 <th>MODALIDADE</th>
-                <th>DIFICULDADE / BOTS</th>
+                <th>DIFICULDADE / CRONÔMETRO</th>
                 <th>ESTADO</th>
                 <th>AÇÕES</th>
               </tr>
@@ -2807,6 +2808,132 @@
               <tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Carregando salas offline...</td></tr>
             </tbody>
           </table>
+        </div>
+      </div>
+
+      <div class="card card-teacher" id="adminOfflineLevelsStudioCard" style="margin-bottom:16px; border:1.5px solid rgba(16,185,129,0.5);">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <div>
+            <span style="background:rgba(16,185,129,0.2); color:#6ee7b7; border:1px solid rgba(16,185,129,0.45); font-size:0.73rem; font-weight:900; padding:3px 10px; border-radius:999px;">🎯 CENTRAL DAS SALAS OFFLINE POR NÍVEIS</span>
+            <h2 style="margin:6px 0 2px 0; color:var(--gold);">Configurador de Cronômetros, Regras, Níveis e Fases</h2>
+            <p style="margin:0; font-size:0.82rem; color:#cbd5e1;">Ajuste os tempos, contas matemáticas, giro do tabuleiro e a ordem exata das fases/capítulos da Jornada Offline.</p>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; align-items:center;">
+            <select id="offlineStudioTargetPinSelect" onchange="loadOfflineStudioRoomConfig(this.value)" style="padding:7px 12px; border-radius:8px; background:#091938; color:#fde047; border:1px solid rgba(250,204,21,0.45); font-weight:900;">
+              <option value="SOLO01">SOLO01 — Jornada Oficial Solo por Níveis</option>
+            </select>
+            <button type="button" class="btn-primary btn-xs" onclick="inspectRoomInConsole(document.getElementById('offlineStudioTargetPinSelect')?.value || 'SOLO01', true)">👁️ Abrir Console da Sala</button>
+            <button type="button" class="btn-success btn-xs" onclick="startOfflineLevelPreview(document.getElementById('offlineStudioTargetPinSelect')?.value || 'SOLO01', 1)">▶️ Testar Sala</button>
+          </div>
+        </div>
+
+        <form onsubmit="event.preventDefault(); saveOfflineStudioRoomConfig();">
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr)); gap:10px; padding:12px; border-radius:12px; background:rgba(5,14,34,0.78); border:1px solid rgba(56,189,248,0.25);">
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="offCfgLabelInput">Nome da Sala de Níveis</label>
+              <input type="text" id="offCfgLabelInput" value="Jornada Oficial Solo por Níveis" placeholder="Nome da sala">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="offCfgDifficultySelect">Série / Dificuldade Base</label>
+              <select id="offCfgDifficultySelect">
+                <option value="ef1_1">1º Ano EF I — Até 10</option>
+                <option value="ef1_2">2º Ano EF I — Até 30</option>
+                <option value="ef1_3">3º Ano EF I — Até 100</option>
+                <option value="ef1_4">4º Ano EF I — Mult. e Divisão</option>
+                <option value="ef1_5" selected>5º Ano EF I — Operações gerais</option>
+                <option value="ef2_6">6º Ano EF II — Múltiplos e %</option>
+                <option value="ef2_7">7º Ano EF II — Equações 1º grau</option>
+                <option value="ef2_8">8º Ano EF II — Expressões</option>
+                <option value="ef2_9">9º Ano EF II — Potências e funções</option>
+                <option value="em_1">1º Ano EM — Funções</option>
+                <option value="em_2">2º Ano EM — PA / PG</option>
+                <option value="em_3">3º Ano EM — Combinatória</option>
+              </select>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="offCfgMathIntervalInput">⏱️ Cronômetro Matemático (seg)</label>
+              <input type="number" id="offCfgMathIntervalInput" min="15" max="900" value="120">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="offCfgMathFinishCountInput">🧮 Contas ao fechar 16 palavras</label>
+              <input type="number" id="offCfgMathFinishCountInput" min="1" max="10" value="3">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="offCfgShuffleSecInput">🌀 Cronômetro Giro Tabuleiro (seg)</label>
+              <input type="number" id="offCfgShuffleSecInput" min="10" max="900" value="120">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="offCfgShuffleMinStageInput">🌀 Girar a partir da Fase/Nível</label>
+              <input type="number" id="offCfgShuffleMinStageInput" min="1" max="50" value="4">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="offCfgMaxMathErrorsInput">⚠️ Erros Mat. até Recomposição</label>
+              <input type="number" id="offCfgMaxMathErrorsInput" min="1" max="10" value="3">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="offCfgMaxGrammarErrorsInput">⚠️ Erros Gram. até Orientação</label>
+              <input type="number" id="offCfgMaxGrammarErrorsInput" min="1" max="10" value="2">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="offCfgRecompWaitInput">⏳ Espera Recomposição (seg)</label>
+              <input type="number" id="offCfgRecompWaitInput" min="10" max="600" value="120">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label for="offCfgRecompMathCountInput">🛠️ Contas na Recomposição</label>
+              <input type="number" id="offCfgRecompMathCountInput" min="1" max="10" value="3">
+            </div>
+          </div>
+
+          <div style="margin-top:10px; padding:10px 12px; border-radius:10px; background:rgba(15,36,76,0.55); border:1px solid rgba(148,163,184,0.2); display:flex; flex-direction:column; gap:10px;">
+            <div style="display:flex; gap:14px; flex-wrap:wrap; font-size:0.83rem; font-weight:700;">
+              <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="offCfgEnableMathChk" checked> ⏱️ Ativar Cronômetro e Contas Matemáticas</label>
+              <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="offCfgEnableShuffleChk" checked> 🌀 Ativar Giro do Tabuleiro</label>
+              <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="offCfgEnableRecompChk" checked> 🛠️ Recomposição Anti-Chute</label>
+              <label style="display:inline-flex; align-items:center; gap:6px; cursor:pointer;"><input type="checkbox" id="offCfgEnableOrientationChk" checked> 📘 Orientação Gramatical</label>
+            </div>
+            <div style="display:flex; gap:12px; flex-wrap:wrap; font-size:0.82rem; font-weight:700; padding-top:8px; border-top:1px solid rgba(148,163,184,0.18);">
+              <span style="color:#fde047; font-weight:900;">Operações Matemáticas:</span>
+              <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" id="offCfgOpAdd" checked> Adição (+)</label>
+              <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" id="offCfgOpSub" checked> Subtração (-)</label>
+              <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" id="offCfgOpMul" checked> Multiplicação (×)</label>
+              <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" id="offCfgOpDiv" checked> Divisão (÷)</label>
+              <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" id="offCfgOpFracPct"> Frações / %</label>
+              <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" id="offCfgOpAlgFunc"> Álgebra / Funções</label>
+            </div>
+          </div>
+
+          <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:12px;">
+            <button type="submit" class="btn-gold">💾 Salvar Cronômetros e Regras nas Salas Offline</button>
+            <button type="button" class="btn-ghost btn-sm" onclick="openEditRoomRulesModal(document.getElementById('offlineStudioTargetPinSelect')?.value || 'SOLO01')">🛠️ Abrir Modal Avançado</button>
+          </div>
+        </form>
+
+        <div style="margin-top:18px; padding-top:14px; border-top:1px solid rgba(56,189,248,0.28);">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+            <div>
+              <h3 style="margin:0; font-size:1.05rem; color:#7dd3fc;">🗺️ Mapa e Ordem dos Níveis / Fases (<span id="offlineLevelsTotalBadge">0 fases</span>)</h3>
+              <p style="margin:2px 0 0 0; font-size:0.8rem; color:#cbd5e1;">Cada texto abaixo representa um Nível/Fase da Jornada Offline. Reordene com ⬆️/⬇️, teste qualquer nível na hora ou crie novas fases.</p>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn-success btn-sm" onclick="createNextOfflineLevelStory()">➕ Criar Próximo Nível / Fase</button>
+              <button type="button" class="btn-ghost btn-xs" onclick="navigateAdminSubRoute('/painel-de-controle/contos')">📚 Abrir Estúdio de Contos</button>
+            </div>
+          </div>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>NÍVEL / FASE</th>
+                  <th>TÍTULO DO CAPÍTULO / TEXTO</th>
+                  <th>GÊNERO &amp; MODO</th>
+                  <th>ORDEM &amp; TESTE RÁPIDO</th>
+                </tr>
+              </thead>
+              <tbody id="offlineLevelsSequenceBody">
+                <tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Carregando níveis e fases...</td></tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </div>
@@ -3581,13 +3708,21 @@
           <button type="button" class="btn-purple btn-sm" onclick="consoleTriggerRecompModal('math')">🧮 DESAFIO MATEMÁTICO</button>
           <button type="button" class="btn-gold btn-sm" onclick="consoleTriggerRecompModal('orientation')">📘 ORIENTAÇÃO E REVISÃO</button>
           <button type="button" class="btn-danger btn-sm" onclick="consoleTriggerRecompModal('recomp')">🛠️ RECOMPOSIÇÃO</button>
+          <button type="button" class="btn-gold btn-sm" onclick="openEditRoomRulesModal(activeRoomPin)">⚙️ REGRAS &amp; CRONÔMETRO</button>
+          <button type="button" class="btn-success btn-sm" id="btnInspPlayOfflineNow" onclick="testInspectedOfflineRoom()">▶️ TESTAR NÍVEL AGORA</button>
+          <button type="button" class="btn-gold btn-sm" onclick="createNextOfflineLevelStory()">📚 CRIAR PRÓXIMA FASE</button>
           <button type="button" class="btn-ghost btn-sm" onclick="exportRoomCsv()">📥 EXPORTAR CSV</button>
           <button type="button" class="btn-purple btn-sm" id="btnAdminLockRoomBtn" onclick="adminToggleLockRoom(activeRoomPin)">🔐 BLOQUEAR/LIBERAR</button>
           <button type="button" class="btn-gold btn-sm" onclick="openQuickMessageForCurrentInspectedRoom()">💬 AVISO</button>
           <button type="button" class="btn-danger btn-sm" id="btnAdminSoftDeleteRoom" onclick="adminSoftDeleteRoomMaster(activeRoomPin)">🗑️ EXCLUIR SALA</button>
           <button type="button" class="btn-danger btn-sm" id="btnAdminPermanentDeleteRoom" onclick="adminPermanentDeleteRoom(activeRoomPin)">⛔ EXCLUIR SALA DEFINITIVAMENTE</button>
-          <button type="button" class="btn-ghost btn-sm" onclick="navigateAdminSubRoute('/painel-de-controle/salas-e-atribuicoes')">⬅️ VOLTAR</button>
+          <button type="button" class="btn-ghost btn-sm" onclick="returnFromAdminRoomInspector()">⬅️ VOLTAR</button>
         </div>
+      </div>
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:14px; padding:10px 12px; border-radius:10px; background:rgba(5,14,34,0.75); border:1px solid rgba(56,189,248,0.28);">
+        <span style="font-size:0.82rem; font-weight:900; color:var(--gold);">🎯 Definir Fase / Nível Atual da Sala:</span>
+        <select id="inspJumpStageSelect" style="padding:6px 10px; border-radius:8px; background:#091938; color:#f8fafc; border:1px solid rgba(56,189,248,0.4); font-weight:800;"></select>
+        <button type="button" class="btn-primary btn-xs" onclick="applyInspectorStageJump()">✅ Ir para Fase/Nível</button>
       </div>
 
       <div class="podium-grid-3" id="inspPodiumGrid"></div>
@@ -4190,6 +4325,6 @@
 
 <script src="/qrcode.min.js"></script>
 <script src="/jsQR.min.js"></script>
-<script src="/app.js?v=132"></script>
+<script src="/app.js?v=133"></script>
 </body>
 </html>
