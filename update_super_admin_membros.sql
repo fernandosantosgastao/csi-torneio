@@ -580,3 +580,46 @@ BEGIN
   RETURN jsonb_build_object('ok', true, 'restored', true);
 END;
 $$;
+
+
+-- =============================================================================
+-- ZERAR MOEDAS EM MASSA (CONTAS SELECIONADAS OU TODAS AS CONTAS) (v154)
+-- =============================================================================
+CREATE OR REPLACE FUNCTION public.admin_reset_members_coins(
+  p_target_ids uuid[] DEFAULT NULL,
+  p_reset_all boolean DEFAULT false
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_caller_master boolean := false;
+  v_count integer := 0;
+BEGIN
+  IF NOT public.csi_is_caller_admin() THEN
+    RAISE EXCEPTION 'Apenas administradores podem zerar moedas.';
+  END IF;
+
+  SELECT (is_super_master = true OR lower(coalesce(email, '')) = 'fernandosantosgastao@gmail.com')
+  INTO v_caller_master
+  FROM public.profiles
+  WHERE id = auth.uid();
+
+  IF coalesce(p_reset_all, false) THEN
+    UPDATE public.profiles
+    SET coins = 0, infinite_coins = false
+    WHERE (v_caller_master = true OR (is_super_master = false AND lower(coalesce(email, '')) <> 'fernandosantosgastao@gmail.com'));
+    GET DIAGNOSTICS v_count = ROW_COUNT;
+  ELSIF p_target_ids IS NOT NULL AND array_length(p_target_ids, 1) > 0 THEN
+    UPDATE public.profiles
+    SET coins = 0, infinite_coins = false
+    WHERE id = ANY(p_target_ids)
+      AND (v_caller_master = true OR (is_super_master = false AND lower(coalesce(email, '')) <> 'fernandosantosgastao@gmail.com'));
+    GET DIAGNOSTICS v_count = ROW_COUNT;
+  END IF;
+
+  RETURN jsonb_build_object('ok', true, 'updated_count', v_count);
+END;
+$$;

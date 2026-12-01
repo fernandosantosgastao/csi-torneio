@@ -3839,6 +3839,8 @@
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <button type="button" class="btn-gold btn-sm" onclick="openCreateAccountAdminModal()">➕ Criar Nova Conta</button>
+              <button type="button" class="btn-danger btn-sm" onclick="adminResetSelectedMembersCoins()" title="Zera as moedas das contas marcadas na tabela">🪙 Zerar Selecionadas</button>
+              <button type="button" class="btn-danger btn-sm" onclick="adminResetAllMembersCoins()" title="Zera as moedas de absolutamente todas as contas">🧹 Zerar Todas as Moedas</button>
               <button type="button" class="btn-ghost btn-sm" onclick="refreshControlPanel()">🔄 Atualizar Lista</button>
             </div>
           </div>
@@ -3871,6 +3873,7 @@
             <table style="width:100%; border-collapse:collapse;">
               <thead>
                 <tr>
+                  <th style="width:36px; text-align:center;"><input type="checkbox" id="ctrlSelectAllMembersChk" onchange="toggleSelectAllAdminMembers(this.checked)" title="Selecionar todas as contas visíveis"></th>
                   <th style="text-align:left;">Membro / E-mail</th>
                   <th style="text-align:left;">Cargo / Escola</th>
                   <th style="text-align:left;">Moedas &amp; Status</th>
@@ -4915,6 +4918,6 @@
   </div>
 </div>
 
-<script src="/app.js?v=151"></script>
+<script src="/app.js?v=154"></script>
 </body>
 </html>

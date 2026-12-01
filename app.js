@@ -6082,21 +6082,29 @@ function markHintEventAsShown(ev) {
 }
 
 function resolveWordInitialCoord(wordUpper) {
-  const cleanWord = String(wordUpper || "").trim().toUpperCase();
-  if (!cleanWord) return null;
-  let matched = (activeRoomState?.wordPlacements || []).find(p => String(p.word || "").toUpperCase() === cleanWord);
-  if (matched && Array.isArray(matched.coords) && matched.coords[0]) {
-    const [r, c] = String(matched.coords[0]).split(",").map(Number);
-    const cellLetter = String(activeRoomState?.grid?.[r]?.[c] || "").toUpperCase();
-    if (cellLetter === cleanWord[0]) return String(matched.coords[0]);
-  }
+  const cleanWord = String(wordUpper || "").trim().normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+  if (!cleanWord || !Array.isArray(activeRoomState?.grid)) return null;
+  const verifyPlacement = (pl) => {
+    if (!pl || !Array.isArray(pl.coords) || pl.coords.length !== cleanWord.length) return null;
+    const spelled = pl.coords.map(coord => {
+      const [rr, cc] = String(coord).split(",").map(Number);
+      return String(activeRoomState.grid?.[rr]?.[cc] || "").toUpperCase();
+    }).join("");
+    if (spelled === cleanWord) return String(pl.coords[0]);
+    const spelledRev = spelled.split("").reverse().join("");
+    if (spelledRev === cleanWord) return String(pl.coords[pl.coords.length - 1]);
+    return null;
+  };
+
+  let matched = (activeRoomState?.wordPlacements || []).find(p => String(p.word || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase() === cleanWord);
+  const valid1 = verifyPlacement(matched);
+  if (valid1) return valid1;
+
   ensureWordPlacementExists(cleanWord, true);
-  matched = (activeRoomState?.wordPlacements || []).find(p => String(p.word || "").toUpperCase() === cleanWord);
-  if (matched && Array.isArray(matched.coords) && matched.coords[0]) {
-    const [r, c] = String(matched.coords[0]).split(",").map(Number);
-    const cellLetter = String(activeRoomState?.grid?.[r]?.[c] || "").toUpperCase();
-    if (cellLetter === cleanWord[0]) return String(matched.coords[0]);
-  }
+  matched = (activeRoomState?.wordPlacements || []).find(p => String(p.word || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase() === cleanWord);
+  const valid2 = verifyPlacement(matched);
+  if (valid2) return valid2;
+
   return null;
 }
 
@@ -11556,6 +11564,9 @@ function renderAdminMembersTable() {
 
     return `
       <tr style="${isBlocked ? "opacity:0.78; background:rgba(244,63,94,0.06);" : ""}">
+        <td style="text-align:center;">
+          ${canModifyTarget ? `<input type="checkbox" class="ctrl-member-row-chk" value="${escapeHtml(u.id)}">` : ""}
+        </td>
         <td>
           <strong>${escapeHtml(u.full_name || "Usuário")}${isVerified ? VERIFIED_BADGE_SVG : ""}</strong>
           <div style="font-size:0.76rem; color:var(--text-muted);">${escapeHtml(u.email || "")}</div>
@@ -13739,33 +13750,54 @@ window.checkDeletedAccountRecoveryOnSession = checkDeletedAccountRecoveryOnSessi
 // PUXAR TODOS OS ALUNOS PARA SALA ONLINE EM TEMPO REAL (BROADCAST) (v151)
 // =============================================================================
 let globalPullRoomChannel = null;
+let globalPullChannelReady = false;
+let lastHandledGlobalPullTs = 0;
+
+async function handleIncomingPullCommand(targetPin, issuedAt) {
+  const cleanPin = String(targetPin || "").trim().toUpperCase();
+  const ts = Number(issuedAt || Date.now());
+  if (!cleanPin || ts <= lastHandledGlobalPullTs) return;
+  if (!authSession || isAdminUser() || isTeacherOnlyUser()) return;
+  if (String(activeRoomPin || "").toUpperCase() === cleanPin && !isOfflineBotMode) return;
+  lastHandledGlobalPullTs = ts;
+
+  toast(`📢 O administrador puxou todos para a sala ${cleanPin}! Entrando agora...`);
+  try {
+    if (typeof leaveCurrentRoom === "function" && (activeRoomPin || isOfflineBotMode)) {
+      leaveCurrentRoom(true);
+    }
+  } catch (e) {}
+  isOfflineBotMode = false;
+  const targetRoute = `/salas/online-24h/${cleanPin.toLowerCase()}`;
+  await navigateToRoute(targetRoute);
+}
 
 function subscribeGlobalPullRoomChannel() {
-  if (globalPullRoomChannel) return;
+  if (globalPullRoomChannel) return Promise.resolve(globalPullRoomChannel);
   const client = typeof getSupabaseClient === "function" ? getSupabaseClient() : null;
-  if (!client) return;
-  try {
-    globalPullRoomChannel = client
-      .channel("csi-global-commands", { config: { broadcast: { self: false } } })
-      .on("broadcast", { event: "PULL_ALL_TO_ROOM" }, async (msg) => {
-        const payload = msg?.payload || {};
-        const targetPin = String(payload.pin || "").trim().toUpperCase();
-        if (!targetPin) return;
-        if (!authSession || isAdminUser() || isTeacherOnlyUser()) return;
-        if (String(activeRoomPin || "").toUpperCase() === targetPin && !isOfflineBotMode) return;
-
-        toast(`📢 O administrador puxou todos para a sala ${targetPin}! Entrando agora...`);
-        try {
-          if (typeof leaveCurrentRoom === "function" && (activeRoomPin || isOfflineBotMode)) {
-            leaveCurrentRoom(true);
-          }
-        } catch (e) {}
-        isOfflineBotMode = false;
-        const targetRoute = `/salas/online-24h/${targetPin.toLowerCase()}`;
-        await navigateToRoute(targetRoute);
-      })
-      .subscribe();
-  } catch (e) {}
+  if (!client) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    try {
+      const ch = client
+        .channel("csi-global-commands", { config: { broadcast: { self: false, ack: true } } })
+        .on("broadcast", { event: "PULL_ALL_TO_ROOM" }, async (msg) => {
+          const payload = msg?.payload || {};
+          await handleIncomingPullCommand(payload.pin, payload.issuedAt);
+        });
+      globalPullRoomChannel = ch;
+      let settled = false;
+      const done = () => { if (!settled) { settled = true; resolve(ch); } };
+      ch.subscribe((status) => {
+        if (status === "SUBSCRIBED") {
+          globalPullChannelReady = true;
+          done();
+        }
+      });
+      setTimeout(done, 2500);
+    } catch (e) {
+      resolve(null);
+    }
+  });
 }
 
 async function adminPullAllPlayersToOnlineRoom() {
@@ -13779,14 +13811,14 @@ async function adminPullAllPlayersToOnlineRoom() {
   if (!client) return toast("Realtime não inicializado neste navegador.");
 
   try {
-    subscribeGlobalPullRoomChannel();
-    const ch = globalPullRoomChannel || client.channel("csi-global-commands");
-    await ch.send({
-      type: "broadcast",
-      event: "PULL_ALL_TO_ROOM",
-      payload: { pin: cleanPin, issuedAt: Date.now() }
-    });
-    toast(`📢 Comando enviado em tempo real! Todos os alunos online estão sendo puxados para a sala ${cleanPin}.`);
+    const ch = await subscribeGlobalPullRoomChannel();
+    if (!ch) return toast("Não foi possível conectar ao canal Realtime.");
+    const payload = { pin: cleanPin, issuedAt: Date.now() };
+    await ch.send({ type: "broadcast", event: "PULL_ALL_TO_ROOM", payload });
+    setTimeout(() => {
+      ch.send({ type: "broadcast", event: "PULL_ALL_TO_ROOM", payload }).catch(() => {});
+    }, 600);
+    toast(`📢 Comando enviado em tempo real! Todos os alunos na v152+ estão sendo puxados para a sala ${cleanPin}.`);
   } catch (err) {
     toast(err?.message || "Erro ao enviar comando em tempo real.");
   }
@@ -13794,3 +13826,45 @@ async function adminPullAllPlayersToOnlineRoom() {
 
 window.subscribeGlobalPullRoomChannel = subscribeGlobalPullRoomChannel;
 window.adminPullAllPlayersToOnlineRoom = adminPullAllPlayersToOnlineRoom;
+
+
+// =============================================================================
+// ZERAR MOEDAS EM MASSA (SELECIONADAS OU TODAS AS CONTAS) (v154)
+// =============================================================================
+function toggleSelectAllAdminMembers(checked) {
+  document.querySelectorAll(".ctrl-member-row-chk").forEach(chk => {
+    chk.checked = !!checked;
+  });
+}
+
+async function adminResetSelectedMembersCoins() {
+  if (!isAdminUser()) return toast("Apenas administradores podem zerar moedas.");
+  const ids = Array.from(document.querySelectorAll(".ctrl-member-row-chk:checked")).map(c => c.value).filter(Boolean);
+  if (!ids.length) return toast("Selecione pelo menos uma conta na tabela primeiro.");
+  if (!confirm(`Zerar as moedas de ${ids.length} conta(s) selecionada(s)?`)) return;
+  try {
+    const res = await shopRpcCall("admin_reset_members_coins", { p_target_ids: ids, p_reset_all: false });
+    toast(`🪙 Moedas zeradas em ${res?.updated_count ?? ids.length} conta(s)!`);
+    const selAll = document.getElementById("ctrlSelectAllMembersChk");
+    if (selAll) selAll.checked = false;
+    if (typeof refreshControlPanel === "function") await refreshControlPanel(false);
+  } catch (err) {
+    toast(err?.message || "Erro ao zerar moedas (rode update_super_admin_membros.sql no Supabase).");
+  }
+}
+
+async function adminResetAllMembersCoins() {
+  if (!isAdminUser()) return toast("Apenas administradores podem zerar todas as moedas.");
+  if (!confirm("⚠️ ATENÇÃO: Deseja zerar as moedas de TODAS as contas cadastradas?")) return;
+  try {
+    const res = await shopRpcCall("admin_reset_members_coins", { p_target_ids: null, p_reset_all: true });
+    toast(`🧹 Todas as moedas foram zeradas (${res?.updated_count ?? 0} contas atualizadas)!`);
+    if (typeof refreshControlPanel === "function") await refreshControlPanel(false);
+  } catch (err) {
+    toast(err?.message || "Erro ao zerar todas as moedas (rode update_super_admin_membros.sql no Supabase).");
+  }
+}
+
+window.toggleSelectAllAdminMembers = toggleSelectAllAdminMembers;
+window.adminResetSelectedMembersCoins = adminResetSelectedMembersCoins;
+window.adminResetAllMembersCoins = adminResetAllMembersCoins;
