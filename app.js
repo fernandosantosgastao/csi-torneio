@@ -12673,19 +12673,61 @@ function applyEquippedShopCosmetics() {
   if (cls) document.body.classList.add(cls);
 
   const eqAvatar = getEquippedShopItemByCategory("avatar");
+  const eqFrame = getEquippedShopItemByCategory("frame");
+  const eqTitle = getEquippedShopItemByCategory("title");
+  const avatarEmoji = eqAvatar?.payload?.emoji || "";
+  const frameBorder = eqFrame?.payload?.border || "";
+  const frameGlow = eqFrame?.payload?.glow || frameBorder;
+  const titleLabel = eqTitle?.payload?.label || "";
+  const titleColor = eqTitle?.payload?.color || "#38bdf8";
+
+  // 1. Mobile drawer avatar
   const drawerAvatar = document.getElementById("mobileDrawerAvatar");
-  if (drawerAvatar && eqAvatar?.payload?.emoji) {
-    drawerAvatar.textContent = eqAvatar.payload.emoji;
+  if (drawerAvatar) {
+    if (avatarEmoji) drawerAvatar.textContent = avatarEmoji;
+    drawerAvatar.style.border = frameBorder ? `2px solid ${frameBorder}` : "";
+    drawerAvatar.style.boxShadow = frameBorder ? `0 0 10px ${frameGlow}` : "";
   }
 
-  const eqFrame = getEquippedShopItemByCategory("frame");
-  if (drawerAvatar) {
-    if (eqFrame?.payload?.border) {
-      drawerAvatar.style.border = `2px solid ${eqFrame.payload.border}`;
-      drawerAvatar.style.boxShadow = `0 0 10px ${eqFrame.payload.glow || eqFrame.payload.border}`;
+  // 2. Top nav MEMBRO button (desktop & mobile)
+  const navMemberBtn = document.getElementById("navMemberBtn");
+  if (navMemberBtn) {
+    navMemberBtn.textContent = avatarEmoji ? `${avatarEmoji} Membro` : "👤 Membro";
+    navMemberBtn.style.borderColor = frameBorder || "";
+    navMemberBtn.style.boxShadow = frameBorder ? `0 0 10px ${frameGlow}` : "";
+  }
+
+  // 3. Public / Member profile avatar badge
+  const pubAvatar = document.getElementById("publicMemberAvatar");
+  if (pubAvatar && avatarEmoji) {
+    pubAvatar.textContent = avatarEmoji;
+    if (frameBorder) {
+      pubAvatar.style.border = `3px solid ${frameBorder}`;
+      pubAvatar.style.boxShadow = `0 0 14px ${frameGlow}`;
+    }
+  }
+
+  // 4. Member Area header + equipped title pill
+  let memberCosmeticBadge = document.getElementById("memberEquippedCosmeticBar");
+  const memberKpiCoins = document.getElementById("memberKpiCoins");
+  if (memberKpiCoins && !memberCosmeticBadge) {
+    const kpiStrip = memberKpiCoins.closest(".kpi-strip");
+    if (kpiStrip && kpiStrip.parentElement) {
+      memberCosmeticBadge = document.createElement("div");
+      memberCosmeticBadge.id = "memberEquippedCosmeticBar";
+      memberCosmeticBadge.style.cssText = "display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;";
+      kpiStrip.parentElement.insertBefore(memberCosmeticBadge, kpiStrip);
+    }
+  }
+  if (memberCosmeticBadge) {
+    if (avatarEmoji || titleLabel || frameBorder) {
+      const avStyle = `width:44px; height:44px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:1.5rem; background:rgba(15,23,42,0.9); border:${frameBorder ? `2.5px solid ${frameBorder}` : "1.5px solid rgba(148,163,184,0.35)"}; box-shadow:${frameBorder ? `0 0 12px ${frameGlow}` : "none"};`;
+      memberCosmeticBadge.innerHTML = `
+        <span style="${avStyle}">${escapeHtml(avatarEmoji || "👤")}</span>
+        ${titleLabel ? `<span style="padding:4px 12px; border-radius:999px; font-size:0.78rem; font-weight:900; background:rgba(15,23,42,0.9); border:1.5px solid ${escapeHtml(titleColor)}; color:${escapeHtml(titleColor)};">🏷️ ${escapeHtml(titleLabel)}</span>` : ""}
+      `;
     } else {
-      drawerAvatar.style.border = "";
-      drawerAvatar.style.boxShadow = "";
+      memberCosmeticBadge.innerHTML = "";
     }
   }
 }
