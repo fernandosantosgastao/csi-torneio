@@ -1264,6 +1264,14 @@ function syncMenuRoleVisibility() {
   if (homeAdminCard) homeAdminCard.classList.toggle("hidden", !canCtrl);
   if (extBar) extBar.classList.toggle("hidden", role !== "admin");
 
+  const isMasterAdmin = role === "admin";
+  document.getElementById("subTabFocusVisual")?.classList.toggle("hidden", !isMasterAdmin);
+  document.querySelectorAll("#subAdmin .mobile-submenu-btn").forEach(btn => {
+    if (String(btn.getAttribute("onclick") || "").includes("/painel-de-controle/modo-foco")) {
+      btn.classList.toggle("hidden", !isMasterAdmin);
+    }
+  });
+
   const entrarBtnEscolar = document.getElementById("entrarBtnEscolar");
   if (entrarBtnEscolar) entrarBtnEscolar.classList.toggle("hidden", isLogged);
 
@@ -1466,67 +1474,69 @@ function formatSubRouteFriendlyName(subKey) {
 }
 
 function setControlSubpageVisibility(subKey) {
+  const effectiveSubKey = (subKey === "focus_visual" && !isAdminUser()) ? "overview" : subKey;
   document.querySelectorAll("#routeControlPanel .admin-subpage").forEach(el => el.classList.add("hidden"));
   document.getElementById("adminRoomInspector")?.classList.add("hidden");
 
-  document.getElementById("subTabOverview")?.classList.toggle("active", subKey === "overview");
-  document.getElementById("subTabSalasOnline")?.classList.toggle("active", subKey === "salas_online");
-  document.getElementById("subTabSalasOffline")?.classList.toggle("active", subKey === "salas_offline");
-  document.getElementById("subTabRoomCreator")?.classList.toggle("active", subKey === "room_creator");
-  document.getElementById("subTabStories")?.classList.toggle("active", subKey === "stories");
-  document.getElementById("subTabFocusVisual")?.classList.toggle("active", subKey === "focus_visual");
-  document.getElementById("subTabBlogPosts")?.classList.toggle("active", subKey === "blog_posts");
-  document.getElementById("subTabRoomsAssign")?.classList.toggle("active", subKey === "rooms_assign" || subKey === "room_detail");
-  document.getElementById("subTabSchools")?.classList.toggle("active", subKey.startsWith("school"));
-  document.getElementById("subTabRoles")?.classList.toggle("active", subKey === "roles_invites");
-  document.getElementById("subTabServers")?.classList.toggle("active", subKey === "servers_tests");
-  document.getElementById("subTabMessages")?.classList.toggle("active", subKey === "messages");
-  document.getElementById("subTabHistory")?.classList.toggle("active", subKey === "history");
-  document.getElementById("subTabTrash")?.classList.toggle("active", subKey === "trash");
+  document.getElementById("subTabFocusVisual")?.classList.toggle("hidden", !isAdminUser());
+  document.getElementById("subTabOverview")?.classList.toggle("active", effectiveSubKey === "overview");
+  document.getElementById("subTabSalasOnline")?.classList.toggle("active", effectiveSubKey === "salas_online");
+  document.getElementById("subTabSalasOffline")?.classList.toggle("active", effectiveSubKey === "salas_offline");
+  document.getElementById("subTabRoomCreator")?.classList.toggle("active", effectiveSubKey === "room_creator");
+  document.getElementById("subTabStories")?.classList.toggle("active", effectiveSubKey === "stories");
+  document.getElementById("subTabFocusVisual")?.classList.toggle("active", effectiveSubKey === "focus_visual");
+  document.getElementById("subTabBlogPosts")?.classList.toggle("active", effectiveSubKey === "blog_posts");
+  document.getElementById("subTabRoomsAssign")?.classList.toggle("active", effectiveSubKey === "rooms_assign" || effectiveSubKey === "room_detail");
+  document.getElementById("subTabSchools")?.classList.toggle("active", effectiveSubKey.startsWith("school"));
+  document.getElementById("subTabRoles")?.classList.toggle("active", effectiveSubKey === "roles_invites");
+  document.getElementById("subTabServers")?.classList.toggle("active", effectiveSubKey === "servers_tests");
+  document.getElementById("subTabMessages")?.classList.toggle("active", effectiveSubKey === "messages");
+  document.getElementById("subTabHistory")?.classList.toggle("active", effectiveSubKey === "history");
+  document.getElementById("subTabTrash")?.classList.toggle("active", effectiveSubKey === "trash");
 
-  if (subKey === "overview") document.getElementById("adminPageOverview")?.classList.remove("hidden");
-  else if (subKey === "salas_online") document.getElementById("adminPageSalasOnline")?.classList.remove("hidden");
-  else if (subKey === "salas_offline") document.getElementById("adminPageSalasOffline")?.classList.remove("hidden");
-  else if (subKey === "room_creator") {
+  if (effectiveSubKey === "overview") document.getElementById("adminPageOverview")?.classList.remove("hidden");
+  else if (effectiveSubKey === "salas_online") document.getElementById("adminPageSalasOnline")?.classList.remove("hidden");
+  else if (effectiveSubKey === "salas_offline") document.getElementById("adminPageSalasOffline")?.classList.remove("hidden");
+  else if (effectiveSubKey === "room_creator") {
     document.getElementById("adminPageRoomCreator")?.classList.remove("hidden");
     syncRoomCreatorFormMode();
   }
-  else if (subKey === "stories") {
+  else if (effectiveSubKey === "stories") {
     document.getElementById("adminPageStories")?.classList.remove("hidden");
     loadPublishedStoriesFromDb().catch(() => {});
   }
-  else if (subKey === "focus_visual") {
+  else if (effectiveSubKey === "focus_visual") {
     document.getElementById("adminPageFocusVisual")?.classList.remove("hidden");
     openFocusVisualStudio();
   }
-  else if (subKey === "blog_posts") {
+  else if (effectiveSubKey === "blog_posts") {
     document.getElementById("adminPageBlogPosts")?.classList.remove("hidden");
     openAdminBlogStudio();
   }
-  else if (subKey === "rooms_assign") document.getElementById("adminPageRoomsAssign")?.classList.remove("hidden");
-  else if (subKey === "room_detail") document.getElementById("adminRoomInspector")?.classList.remove("hidden");
+  else if (effectiveSubKey === "rooms_assign") document.getElementById("adminPageRoomsAssign")?.classList.remove("hidden");
+  else if (effectiveSubKey === "room_detail") document.getElementById("adminRoomInspector")?.classList.remove("hidden");
   else if (
-    subKey === "schools" ||
-    subKey === "school_detail" ||
-    subKey === "school_teachers" ||
-    subKey === "school_teacher_rooms" ||
-    subKey === "school_user"
+    effectiveSubKey === "schools" ||
+    effectiveSubKey === "school_detail" ||
+    effectiveSubKey === "school_teachers" ||
+    effectiveSubKey === "school_teacher_rooms" ||
+    effectiveSubKey === "school_user"
   ) {
     document.getElementById("adminPageSchools")?.classList.remove("hidden");
-    document.getElementById("adminSchoolCreateCard")?.classList.toggle("hidden", subKey !== "schools");
-    document.getElementById("adminSchoolRequestsCard")?.classList.toggle("hidden", subKey !== "schools");
-    document.getElementById("adminSchoolsSearchResultsCard")?.classList.toggle("hidden", subKey !== "schools");
-    document.getElementById("adminSchoolDetailCard")?.classList.toggle("hidden", subKey !== "school_detail");
-    document.getElementById("adminSchoolTeachersCard")?.classList.toggle("hidden", subKey !== "school_teachers");
-    document.getElementById("adminSchoolTeacherRoomsCard")?.classList.toggle("hidden", subKey !== "school_teacher_rooms");
-    document.getElementById("adminSchoolUserDetailCard")?.classList.toggle("hidden", subKey !== "school_user");
-  } else if (subKey === "roles_invites") document.getElementById("adminPageRolesInvites")?.classList.remove("hidden");
-  else if (subKey === "servers_tests") document.getElementById("adminPageServersTests")?.classList.remove("hidden");
-  else if (subKey === "messages") document.getElementById("adminPageMessages")?.classList.remove("hidden");
-  else if (subKey === "history") {
+    document.getElementById("adminSchoolCreateCard")?.classList.toggle("hidden", effectiveSubKey !== "schools");
+    document.getElementById("adminSchoolRequestsCard")?.classList.toggle("hidden", effectiveSubKey !== "schools");
+    document.getElementById("adminSchoolsSearchResultsCard")?.classList.toggle("hidden", effectiveSubKey !== "schools");
+    document.getElementById("adminSchoolDetailCard")?.classList.toggle("hidden", effectiveSubKey !== "school_detail");
+    document.getElementById("adminSchoolTeachersCard")?.classList.toggle("hidden", effectiveSubKey !== "school_teachers");
+    document.getElementById("adminSchoolTeacherRoomsCard")?.classList.toggle("hidden", effectiveSubKey !== "school_teacher_rooms");
+    document.getElementById("adminSchoolUserDetailCard")?.classList.toggle("hidden", effectiveSubKey !== "school_user");
+  } else if (effectiveSubKey === "roles_invites") document.getElementById("adminPageRolesInvites")?.classList.remove("hidden");
+  else if (effectiveSubKey === "servers_tests") document.getElementById("adminPageServersTests")?.classList.remove("hidden");
+  else if (effectiveSubKey === "messages") document.getElementById("adminPageMessages")?.classList.remove("hidden");
+  else if (effectiveSubKey === "history") {
     document.getElementById("adminPageHistory")?.classList.remove("hidden");
     renderAdminHistoryView();
-  } else if (subKey === "trash") document.getElementById("adminPageTrash")?.classList.remove("hidden");
+  } else if (effectiveSubKey === "trash") document.getElementById("adminPageTrash")?.classList.remove("hidden");
 }
 
 function showRouteSection(route) {
@@ -1634,6 +1644,9 @@ async function navigateToRoute(targetPath, replaceState = false, persistRoute = 
     } else if (ctrlSub && !canAccessControlPanel()) {
       toast("Acesso restrito ao Painel de Controle.");
       route = "/";
+    } else if (ctrlSub?.subKey === "focus_visual" && !isAdminUser()) {
+      toast("Apenas o administrador pode configurar o Modo Foco.");
+      route = "/painel-de-controle";
     } else if (route === "/portal-do-professor" && !canAccessTeacherGenerator()) {
       toast("Portal do Professor disponível apenas para contas de professor.");
       route = "/";
@@ -1706,6 +1719,10 @@ async function navigateToRoute(targetPath, replaceState = false, persistRoute = 
 async function navigateAdminSubRoute(targetSubPath) {
   if (!canAccessControlPanel()) return toast("Acesso restrito.");
   const parsed = parseControlRoutePtBr(targetSubPath);
+  if (parsed?.subKey === "focus_visual" && !isAdminUser()) {
+    toast("Apenas o administrador pode configurar o Modo Foco.");
+    return navigateAdminSubRoute("/painel-de-controle");
+  }
   const routeToUse = parsed ? parsed.route : "/painel-de-controle";
   if (parsed?.subKey !== "room_detail") {
     removeRealtimeChannels();
