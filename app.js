@@ -1278,6 +1278,7 @@ function syncMenuRoleVisibility() {
   const homeTeacherCard = document.getElementById("homeTeacherCard");
   const homeGuestCodeTile = document.getElementById("homeGuestCodeTile");
   const homeOnlineTile = document.getElementById("homeOnlineTile");
+  const homeOfflineTile = document.getElementById("homeOfflineTile");
   const extBar = document.getElementById("adminExternalShortcutsBar");
 
   if (homeRoleBadge) homeRoleBadge.textContent = ROLE_TITLES[role] || role;
@@ -1288,6 +1289,7 @@ function syncMenuRoleVisibility() {
   if (homeBtnRequestSchool) homeBtnRequestSchool.classList.toggle("hidden", !isLogged);
 
   if (homeOnlineTile) homeOnlineTile.classList.toggle("hidden", !isLogged || isTeacherOnly);
+  if (homeOfflineTile) homeOfflineTile.classList.toggle("hidden", isTeacherOnly);
   if (homeGuestCodeTile) homeGuestCodeTile.classList.toggle("hidden", !allowGuestCode || isTeacherOnly);
   if (homeTeacherCard) homeTeacherCard.classList.toggle("hidden", !canTeacher);
   if (homeAdminCard) homeAdminCard.classList.toggle("hidden", !canCtrl);
