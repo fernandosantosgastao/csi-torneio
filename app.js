@@ -8209,10 +8209,10 @@ function setAdminOfflineFilter(mode = "all") {
   document.getElementById("btnFilterAdminOfflineAll")?.classList.toggle("active", mode === "all");
   document.getElementById("btnFilterAdminOfflineSolo")?.classList.toggle("active", mode === "offline_solo");
   document.getElementById("btnFilterAdminOfflineBot")?.classList.toggle("active", mode === "offline_bot");
-  renderFilteredAdminRoomsTables(isMasterAdminUser());
+  renderFilteredAdminRoomsTables(isAdminUser());
 }
 
-function renderFilteredAdminRoomsTables(isMaster = isMasterAdminUser()) {
+function renderFilteredAdminRoomsTables(isMaster = isAdminUser()) {
   const onlineBody = document.getElementById("ctrlRoomsOnlineBody");
   if (onlineBody) {
     const onlineRooms = cachedRoomsForAdmin.filter(r => r.roomCategory === "online");
