@@ -4707,6 +4707,24 @@ async function loadSessionAndProfile() {
         const rows = await res.json().catch(() => []);
         if (Array.isArray(rows) && rows[0]) {
           currentProfile = { ...currentProfile, ...rows[0] };
+          if (typeof loadShopCatalogAndInventory === "function") {
+            loadShopCatalogAndInventory(false).catch(() => {});
+          }
+          if (typeof checkDeletedAccountRecoveryOnSession === "function" && currentProfile.deleted_at) {
+            setTimeout(() => checkDeletedAccountRecoveryOnSession(), 250);
+          }
+          const forcePin = String(currentProfile?.custom_privileges?.force_room_pin || "").trim().toUpperCase();
+          if (forcePin && !isAdminUser()) {
+            const targetRoute = `/salas/online-24h/${forcePin.toLowerCase()}`;
+            setTimeout(() => {
+              if (String(activeRoomPin || "").toUpperCase() !== forcePin) {
+                if (typeof leaveCurrentRoom === "function" && activeRoomPin) {
+                  try { leaveCurrentRoom(true); } catch (e) {}
+                }
+                navigateToRoute(targetRoute);
+              }
+            }, 450);
+          }
           if (domainCheck.status === "verified_teacher" && currentProfile.role === "user") {
             currentProfile.role = "teacher";
             currentProfile.verified_teacher = true;
@@ -5264,7 +5282,7 @@ async function syncSalas24hView() {
   if (nickInput && !nickInput.value) nickInput.value = (currentProfile?.full_name || (currentProfile?.email || "").split("@")[0] || "Jogador").slice(0, 22);
 
   try {
-    const res = await fetch(`${SUPABASE_URL}/rest/v1/salas?select=pin,owner_id,room_category,max_players,difficulty,bot_count,state,closed,deleted_at,admin_locked,admin_deleted&limit=100`, {
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/salas?select=pin,owner_id,room_category,max_players,difficulty,bot_count,state,closed,deleted_at,admin_locked,admin_deleted&deleted_at=is.null&admin_deleted=is.false&order=updated_at.desc&limit=24`, {
       cache: "no-store",
       headers: getHeaders(false)
     });
@@ -13053,6 +13071,8 @@ function syncInGamePowerupButtons() {
   }
   const quickArenaBtn = document.getElementById("btnArenaQuickShop");
   if (quickArenaBtn) quickArenaBtn.classList.toggle("hidden", hideShop);
+  const quickThemesBtn = document.getElementById("btnArenaQuickThemes");
+  if (quickThemesBtn) quickThemesBtn.classList.toggle("hidden", hideShop);
 
   const elimQtyEl = document.getElementById("quizElim6PowerupQty");
   if (elimQtyEl) elimQtyEl.textContent = String(elimQty);
@@ -13072,11 +13092,23 @@ function syncInGamePowerupButtons() {
   renderQuickShopModal();
 }
 
-async function openQuickShopModal() {
+let quickShopActiveTab = "powerups";
+
+function setQuickShopTab(tab) {
+  quickShopActiveTab = tab === "themes" ? "themes" : "powerups";
+  document.getElementById("qsTabPowerups")?.classList.toggle("active", quickShopActiveTab === "powerups");
+  document.getElementById("qsTabThemes")?.classList.toggle("active", quickShopActiveTab === "themes");
+  renderQuickShopModal();
+}
+
+async function openQuickShopModal(tab = "powerups") {
   if (typeof isInstitutionalTeacherAccount === "function" && isInstitutionalTeacherAccount()) {
     toast("A loja não está disponível para contas institucionais de professor.");
     return;
   }
+  quickShopActiveTab = tab === "themes" ? "themes" : "powerups";
+  document.getElementById("qsTabPowerups")?.classList.toggle("active", quickShopActiveTab === "powerups");
+  document.getElementById("qsTabThemes")?.classList.toggle("active", quickShopActiveTab === "themes");
   document.getElementById("quickShopModal")?.classList.remove("hidden");
   await loadShopCatalogAndInventory(true);
   renderQuickShopModal();
@@ -13096,21 +13128,32 @@ function renderQuickShopModal() {
   const coinsNow = Number(currentProfile?.coins || 0);
   if (balEl) balEl.textContent = isInf ? "🪙 ∞" : `🪙 ${coinsNow}`;
 
-  const powerups = cachedShopItems.filter(it => it.is_active !== false && it.category === "powerup");
-  if (!powerups.length) {
-    grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; color:#94a3b8; padding:16px;">Nenhum power-up disponível no momento.</div>`;
+  const targetCat = quickShopActiveTab === "themes" ? "theme" : "powerup";
+  const items = cachedShopItems.filter(it => it.is_active !== false && it.category === targetCat);
+  if (!items.length) {
+    grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; color:#94a3b8; padding:16px;">Nenhum item disponível nesta aba.</div>`;
     return;
   }
 
-  grid.innerHTML = powerups.map(it => {
-    const qty = Number(getInventoryEntry(it.id)?.quantity || 0);
-    const canAfford = coinsNow >= Number(it.price || 0);
-    const btnHtml = !authSession?.user?.id
-      ? `<button type="button" class="btn-ghost btn-xs" style="width:100%;" onclick="closeQuickShopModal(); navigateToRoute('/entrar');">🔐 Entrar</button>`
-      : `<button type="button" class="${canAfford ? "btn-gold" : "btn-ghost"} btn-xs" style="width:100%;" onclick="buyShopItem('${escapeHtml(it.id)}')">🪙 Comprar (${Number(it.price || 0)})</button>`;
+  grid.innerHTML = items.map(it => {
+    const inv = getInventoryEntry(it.id);
+    const qty = Number(inv?.quantity || 0);
+    const isEquipped = !!inv?.equipped && qty > 0;
+    const canAfford = isInf || !!currentProfile?.unlimited_shop || coinsNow >= Number(it.price || 0);
+
+    let btnHtml = "";
+    if (!authSession?.user?.id) {
+      btnHtml = `<button type="button" class="btn-ghost btn-xs" style="width:100%;" onclick="closeQuickShopModal(); navigateToRoute('/entrar');">🔐 Entrar</button>`;
+    } else if (targetCat === "theme" && qty > 0) {
+      btnHtml = isEquipped
+        ? `<button type="button" class="btn-ghost btn-xs" style="width:100%; border-color:rgba(250,204,21,0.7); color:#fde047;" onclick="equipShopItem('${escapeHtml(it.id)}', false)">✅ Equipado (Remover)</button>`
+        : `<button type="button" class="btn-primary btn-xs" style="width:100%;" onclick="equipShopItem('${escapeHtml(it.id)}', true)">✨ Equipar Tema</button>`;
+    } else {
+      btnHtml = `<button type="button" class="${canAfford ? "btn-gold" : "btn-ghost"} btn-xs" style="width:100%;" onclick="buyShopItem('${escapeHtml(it.id)}')">🪙 Comprar (${Number(it.price || 0)})</button>`;
+    }
 
     return `
-      <div class="shop-card" style="padding:12px;">
+      <div class="shop-card ${qty > 0 ? "owned" : ""} ${isEquipped ? "equipped" : ""}" style="padding:12px;">
         <div>
           <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">
             <span style="font-size:1.5rem;">${escapeHtml(it.icon || "⚡")}</span>
@@ -13119,13 +13162,15 @@ function renderQuickShopModal() {
           <p style="margin:0 0 8px 0; font-size:0.78rem; color:#cbd5e1; line-height:1.3;">${escapeHtml(it.description || "")}</p>
         </div>
         <div>
-          <div style="font-size:0.75rem; color:#4ade80; font-weight:800; margin-bottom:5px;">🎒 No inventário: ${qty}x</div>
+          ${targetCat === "powerup" ? `<div style="font-size:0.75rem; color:#4ade80; font-weight:800; margin-bottom:5px;">🎒 No inventário: ${qty}x</div>` : ""}
           ${btnHtml}
         </div>
       </div>
     `;
   }).join("");
 }
+
+window.setQuickShopTab = setQuickShopTab;
 
 async function useArenaWordHintPowerup() {
   if (!activeRoomState) {
