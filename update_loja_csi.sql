@@ -306,7 +306,8 @@ INSERT INTO public.shop_items (id, name, description, category, price, icon, pay
   ('theme_ouro', 'Tema Tabuleiro Ouro Real', 'Grade sofisticada com destaque dourado.', 'theme', 120, '✨', '{"className":"shop-theme-gold"}', NULL, true, 42),
   ('theme_matrix', 'Tema Tabuleiro Matrix', 'Estilo terminal verde hacker clássico.', 'theme', 110, '🟩', '{"className":"shop-theme-matrix"}', NULL, true, 44),
 
-  ('pwr_dica', 'Power-up: Dica Extra', 'Pisca a localização de uma palavra no tabuleiro.', 'powerup', 25, '💡', '{"effect":"hint"}', NULL, true, 50),
+  ('pwr_dica', 'Power-up: Dica de Palavra', 'Pisca a dica de uma palavra no tabuleiro somente para você.', 'powerup', 25, '💡', '{"effect":"hint"}', NULL, true, 50),
+  ('pwr_5050_classes', 'Power-up: Eliminar 6 Classes', 'Na classificação de palavras, elimina 6 das 12 classes gramaticais deixando apenas 6.', 'powerup', 40, '✂️', '{"effect":"eliminate_6_classes"}', NULL, true, 51),
   ('pwr_tempo', 'Power-up: +15 Segundos', 'Adiciona 15 segundos extras ao cronômetro da fase.', 'powerup', 35, '⏱️', '{"effect":"add_time","seconds":15}', NULL, true, 52),
   ('pwr_escudo', 'Power-up: Escudo de Erro', 'Protege você do próximo erro na recomposição.', 'powerup', 50, '🛡️', '{"effect":"shield"}', NULL, true, 54),
 

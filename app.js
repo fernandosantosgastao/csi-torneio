@@ -7876,6 +7876,7 @@ function renderGrammarChoiceButtons() {
     btn.innerHTML = `<span class="color-dot" style="background:${dotCol};"></span> ${escapeHtml(cls)}`;
     btn.onclick = () => checkGrammarChoice(cls); box.appendChild(btn);
   });
+  syncInGamePowerupButtons();
 }
 
 function getSafeGrammarQuizHint(item, expectedAnswer, mode) {
@@ -12555,7 +12556,8 @@ const DEFAULT_SHOP_CATALOG = [
   { id: "theme_neon", name: "Tema Tabuleiro Neon Cyber", description: "Grade do caça-palavras com brilho ciano e roxo.", category: "theme", price: 100, icon: "🌌", payload: { className: "shop-theme-neon" }, stock: null, is_active: true, sort_order: 40 },
   { id: "theme_ouro", name: "Tema Tabuleiro Ouro Real", description: "Grade sofisticada com destaque dourado.", category: "theme", price: 120, icon: "✨", payload: { className: "shop-theme-gold" }, stock: null, is_active: true, sort_order: 42 },
   { id: "theme_matrix", name: "Tema Tabuleiro Matrix", description: "Estilo terminal verde hacker clássico.", category: "theme", price: 110, icon: "🟩", payload: { className: "shop-theme-matrix" }, stock: null, is_active: true, sort_order: 44 },
-  { id: "pwr_dica", name: "Power-up: Dica Extra", description: "Pisca a localização de uma palavra no tabuleiro.", category: "powerup", price: 25, icon: "💡", payload: { effect: "hint" }, stock: null, is_active: true, sort_order: 50 },
+  { id: "pwr_dica", name: "Power-up: Dica de Palavra", description: "Pisca a dica de uma palavra no tabuleiro somente para você.", category: "powerup", price: 25, icon: "💡", payload: { effect: "hint" }, stock: null, is_active: true, sort_order: 50 },
+  { id: "pwr_5050_classes", name: "Power-up: Eliminar 6 Classes", description: "Na classificação de palavras, elimina 6 das 12 classes gramaticais deixando apenas 6.", category: "powerup", price: 40, icon: "✂️", payload: { effect: "eliminate_6_classes" }, stock: null, is_active: true, sort_order: 51 },
   { id: "pwr_tempo", name: "Power-up: +15 Segundos", description: "Adiciona 15 segundos extras ao cronômetro da fase.", category: "powerup", price: 35, icon: "⏱️", payload: { effect: "add_time", seconds: 15 }, stock: null, is_active: true, sort_order: 52 },
   { id: "pwr_escudo", name: "Power-up: Escudo de Erro", description: "Protege você do próximo erro na recomposição.", category: "powerup", price: 50, icon: "🛡️", payload: { effect: "shield" }, stock: null, is_active: true, sort_order: 54 },
   { id: "reward_brinde_escolar", name: "Vale-Brinde Escolar", description: "Troque com a coordenação/professor por um brinde especial.", category: "reward", price: 300, icon: "🎁", payload: { redeemable: true }, stock: 20, is_active: true, sort_order: 60 }
@@ -12678,6 +12680,7 @@ async function loadShopCatalogAndInventory(forceRefresh = false) {
   }
 
   applyEquippedShopCosmetics();
+  syncInGamePowerupButtons();
   renderShopView();
   renderAdminShopTable();
 }
@@ -12953,3 +12956,95 @@ window.resetAdminShopForm = resetAdminShopForm;
 window.editAdminShopItem = editAdminShopItem;
 window.saveAdminShopItem = saveAdminShopItem;
 window.deleteAdminShopItem = deleteAdminShopItem;
+
+function syncInGamePowerupButtons() {
+  const hintQty = Number(getInventoryEntry("pwr_dica")?.quantity || 0);
+  const elimQty = Number(getInventoryEntry("pwr_5050_classes")?.quantity || 0);
+
+  const hintQtyEl = document.getElementById("arenaHintPowerupQty");
+  if (hintQtyEl) hintQtyEl.textContent = String(hintQty);
+  const hintBtn = document.getElementById("btnArenaUseHintPowerup");
+  if (hintBtn) hintBtn.style.opacity = hintQty > 0 ? "1" : "0.65";
+
+  const elimQtyEl = document.getElementById("quizElim6PowerupQty");
+  if (elimQtyEl) elimQtyEl.textContent = String(elimQty);
+  const elimRow = document.getElementById("quizPowerupRow");
+  const elimBtn = document.getElementById("btnQuizUseElim6Powerup");
+  if (elimRow) {
+    const isGrammarMode = typeof activeQuizQuestionMode === "undefined" || activeQuizQuestionMode !== "indicativo";
+    elimRow.classList.toggle("hidden", !isGrammarMode);
+  }
+  if (elimBtn) {
+    const remaining = Array.isArray(GRAMMAR_CLASSES)
+      ? GRAMMAR_CLASSES.filter(c => !quizWrongSet?.has(c)).length
+      : 12;
+    elimBtn.disabled = remaining <= 6;
+    elimBtn.style.opacity = elimQty > 0 && remaining > 6 ? "1" : "0.6";
+  }
+}
+
+async function useArenaWordHintPowerup() {
+  if (!activeRoomState || !Array.isArray(activeRoomState.words)) {
+    showToast("Entre em uma partida ativa para usar a Dica de Palavra.", "warning");
+    return;
+  }
+  const hintQty = Number(getInventoryEntry("pwr_dica")?.quantity || 0);
+  if (hintQty <= 0) {
+    showToast("Você não tem Dicas de Palavra. Compre na 🛒 Loja!", "warning");
+    return;
+  }
+  const foundSet = new Set(
+    (activeRoomState.foundWords || []).map(w => String(typeof w === "string" ? w : w?.word || "").trim().toUpperCase())
+  );
+  const remaining = activeRoomState.words.filter(w => {
+    const clean = String(w?.word || "").trim().toUpperCase();
+    return clean && !foundSet.has(clean);
+  });
+  if (!remaining.length) {
+    showToast("Todas as palavras desta fase já foram encontradas!", "info");
+    return;
+  }
+  const ok = await useShopPowerup("pwr_dica");
+  if (!ok) return;
+  const pick = remaining[Math.floor(Math.random() * remaining.length)];
+  const wordUpper = String(pick.word || "").trim().toUpperCase();
+  if (typeof blinkWordInitialOnBoard === "function") {
+    blinkWordInitialOnBoard(wordUpper, pick.display || pick.word || wordUpper);
+  }
+  syncInGamePowerupButtons();
+}
+
+async function useQuizEliminate6ClassesPowerup() {
+  if (!activeQuizItem) return;
+  if (activeQuizQuestionMode === "indicativo") {
+    showToast("Este power-up é exclusivo para as 12 classes gramaticais.", "warning");
+    return;
+  }
+  const elimQty = Number(getInventoryEntry("pwr_5050_classes")?.quantity || 0);
+  if (elimQty <= 0) {
+    showToast("Você não tem 'Eliminar 6 Classes'. Compre na 🛒 Loja!", "warning");
+    return;
+  }
+  const expected = activeQuizExpectedAnswer || activeQuizItem.cls;
+  const availableWrong = GRAMMAR_CLASSES.filter(c => c !== expected && !quizWrongSet.has(c));
+  const currentActiveCount = GRAMMAR_CLASSES.filter(c => !quizWrongSet.has(c)).length;
+  if (currentActiveCount <= 6 || availableWrong.length === 0) {
+    showToast("Já existem 6 ou menos opções disponíveis.", "info");
+    return;
+  }
+  const ok = await useShopPowerup("pwr_5050_classes");
+  if (!ok) return;
+
+  const toRemoveCount = Math.min(6, currentActiveCount - 6, availableWrong.length);
+  const shuffledWrong = typeof shuffleArray === "function"
+    ? shuffleArray([...availableWrong])
+    : [...availableWrong].sort(() => Math.random() - 0.5);
+  shuffledWrong.slice(0, toRemoveCount).forEach(cls => quizWrongSet.add(cls));
+
+  renderGrammarChoiceButtons();
+  showToast(`✂️ ${toRemoveCount} classes erradas eliminadas! Restaram 6 opções.`, "success");
+}
+
+window.syncInGamePowerupButtons = syncInGamePowerupButtons;
+window.useArenaWordHintPowerup = useArenaWordHintPowerup;
+window.useQuizEliminate6ClassesPowerup = useQuizEliminate6ClassesPowerup;

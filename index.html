@@ -2485,7 +2485,10 @@
 
     <div class="math-timer-banner" id="arenaMathBanner">
       <span>🧮 Matemática a cada <strong>2 minutos</strong> e <strong>3 questões</strong> ao concluir as <strong>16 palavras</strong>.</span>
-      <span>Próxima questão em: <strong class="math-timer-clock" id="arenaMathClock">02:00</strong><span id="arenaShuffleClockWrap" class="hidden"> • 🌀 Tabuleiro gira em: <strong class="math-timer-clock" id="arenaShuffleClock" style="color:#7dd3fc;">02:00</strong></span></span>
+      <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <button type="button" class="btn-gold btn-xs" id="btnArenaUseHintPowerup" onclick="useArenaWordHintPowerup()" title="Pisca a dica de uma palavra somente para você">💡 Dica (<span id="arenaHintPowerupQty">0</span>)</button>
+        <span>Próxima questão em: <strong class="math-timer-clock" id="arenaMathClock">02:00</strong><span id="arenaShuffleClockWrap" class="hidden"> • 🌀 Tabuleiro gira em: <strong class="math-timer-clock" id="arenaShuffleClock" style="color:#7dd3fc;">02:00</strong></span></span>
+      </div>
     </div>
 
     <div id="arenaPlayableContent" class="game-layout">
@@ -4233,6 +4236,9 @@
     <div id="quizContextBox" style="background:rgba(5,14,34,0.92); padding:14px; border-radius:12px; font-size:0.94rem; line-height:1.55; margin-bottom:12px; border-left:4px solid var(--gold); color:#e2e8f0;"></div>
     <div id="quizQuestionPrompt" style="font-size:0.88rem; color:#cbd5e1; margin-bottom:10px;">Selecione a <strong>classe gramatical</strong> dessa palavra no contexto acima:</div>
     <div id="quizFeedbackBox" class="hidden" style="margin-bottom:10px; padding:10px; border-radius:8px; font-size:0.85rem; background:rgba(244,63,94,0.16); color:#fda4af;"></div>
+    <div id="quizPowerupRow" style="display:flex; justify-content:flex-end; margin-bottom:8px;">
+      <button type="button" class="btn-gold btn-xs" id="btnQuizUseElim6Powerup" onclick="useQuizEliminate6ClassesPowerup()" title="Elimina 6 classes erradas deixando apenas 6 opções">✂️ Eliminar 6 Classes (<span id="quizElim6PowerupQty">0</span>)</button>
+    </div>
     <div class="class-options" id="quizClassOptions"></div>
     <button type="button" class="btn-ghost btn-sm" style="margin-top:14px; width:100%; background:rgba(15,36,76,0.85); border:1px solid rgba(148,163,184,0.28);" onclick="closeGrammarQuizModal()">Cancelar</button>
   </div>
@@ -4615,6 +4621,6 @@
 
 <script src="/qrcode.min.js"></script>
 <script src="/jsQR.min.js"></script>
-<script src="/app.js?v=138"></script>
+<script src="/app.js?v=139"></script>
 </body>
 </html>
