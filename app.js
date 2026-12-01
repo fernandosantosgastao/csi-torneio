@@ -1070,7 +1070,7 @@ function isTeacherOnlyUser() {
 function isInstitutionalTeacherAccount() {
   if (!authSession || isAdminUser()) return false;
   if (isTeacherOnlyUser()) return true;
-  const email = String(authSession?.user?.email || authProfile?.email || "").trim().toLowerCase();
+  const email = String(authSession?.user?.email || currentProfile?.email || "").trim().toLowerCase();
   if (!email) return false;
   const cls = typeof classifyRegistrationEmail === "function" ? classifyRegistrationEmail(email) : null;
   return cls?.status === "verified_teacher";
@@ -12653,7 +12653,7 @@ async function shopRpcCall(fnName, params = {}) {
 async function loadShopCatalogAndInventory(forceRefresh = false) {
   const statusEl = document.getElementById("shopStatusBanner");
   const balEl = document.getElementById("shopCoinsBalance");
-  const coinsNow = Number(authProfile?.coins || 0);
+  const coinsNow = Number(currentProfile?.coins || 0);
   if (balEl) balEl.textContent = `🪙 ${coinsNow}`;
 
   try {
@@ -12695,11 +12695,12 @@ async function loadShopCatalogAndInventory(forceRefresh = false) {
       if (profRes.ok) {
         const profArr = await profRes.json().catch(() => []);
         const prof = Array.isArray(profArr) ? profArr[0] : null;
-        if (prof && authProfile) {
-          authProfile.coins = Number(prof.coins || 0);
-          if (balEl) balEl.textContent = `🪙 ${authProfile.coins}`;
+        if (prof) {
+          const freshCoins = Number(prof.coins || 0);
+          if (currentProfile) currentProfile.coins = freshCoins;
+          if (balEl) balEl.textContent = `🪙 ${freshCoins}`;
           const kpiCoins = document.getElementById("memberKpiCoins");
-          if (kpiCoins) kpiCoins.textContent = `🪙 ${authProfile.coins}`;
+          if (kpiCoins) kpiCoins.textContent = `🪙 ${freshCoins}`;
         }
       }
     } catch (e) {}
@@ -12751,7 +12752,7 @@ function renderShopView() {
     return;
   }
 
-  const coinsNow = Number(authProfile?.coins || 0);
+  const coinsNow = Number(currentProfile?.coins || 0);
   grid.innerHTML = filtered.map(it => {
     const inv = getInventoryEntry(it.id);
     const qty = Number(inv?.quantity || 0);
@@ -12816,8 +12817,8 @@ async function buyShopItem(itemId) {
   }
   try {
     const data = await shopRpcCall("shop_purchase_item", { p_item_id: itemId });
-    if (authProfile && data && typeof data.coins === "number") {
-      authProfile.coins = data.coins;
+    if (currentProfile && data && typeof data.coins === "number") {
+      currentProfile.coins = data.coins;
     }
     toast("Compra realizada com sucesso! 🎉");
     await loadShopCatalogAndInventory(true);
