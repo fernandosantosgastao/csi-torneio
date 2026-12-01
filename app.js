@@ -4710,6 +4710,9 @@ async function loadSessionAndProfile() {
           if (typeof loadShopCatalogAndInventory === "function") {
             loadShopCatalogAndInventory(false).catch(() => {});
           }
+          if (typeof subscribeGlobalPullRoomChannel === "function") {
+            subscribeGlobalPullRoomChannel();
+          }
           if (typeof checkDeletedAccountRecoveryOnSession === "function" && currentProfile.deleted_at) {
             setTimeout(() => checkDeletedAccountRecoveryOnSession(), 250);
           }
@@ -13730,3 +13733,64 @@ window.adminRestoreMember = adminRestoreMember;
 window.adminHardDeleteMember = adminHardDeleteMember;
 window.requestSelfAccountDeletion = requestSelfAccountDeletion;
 window.checkDeletedAccountRecoveryOnSession = checkDeletedAccountRecoveryOnSession;
+
+
+// =============================================================================
+// PUXAR TODOS OS ALUNOS PARA SALA ONLINE EM TEMPO REAL (BROADCAST) (v151)
+// =============================================================================
+let globalPullRoomChannel = null;
+
+function subscribeGlobalPullRoomChannel() {
+  if (globalPullRoomChannel) return;
+  const client = typeof getSupabaseClient === "function" ? getSupabaseClient() : null;
+  if (!client) return;
+  try {
+    globalPullRoomChannel = client
+      .channel("csi-global-commands", { config: { broadcast: { self: false } } })
+      .on("broadcast", { event: "PULL_ALL_TO_ROOM" }, async (msg) => {
+        const payload = msg?.payload || {};
+        const targetPin = String(payload.pin || "").trim().toUpperCase();
+        if (!targetPin) return;
+        if (!authSession || isAdminUser() || isTeacherOnlyUser()) return;
+        if (String(activeRoomPin || "").toUpperCase() === targetPin && !isOfflineBotMode) return;
+
+        toast(`📢 O administrador puxou todos para a sala ${targetPin}! Entrando agora...`);
+        try {
+          if (typeof leaveCurrentRoom === "function" && (activeRoomPin || isOfflineBotMode)) {
+            leaveCurrentRoom(true);
+          }
+        } catch (e) {}
+        isOfflineBotMode = false;
+        const targetRoute = `/salas/online-24h/${targetPin.toLowerCase()}`;
+        await navigateToRoute(targetRoute);
+      })
+      .subscribe();
+  } catch (e) {}
+}
+
+async function adminPullAllPlayersToOnlineRoom() {
+  if (!isAdminUser()) return toast("Apenas administradores podem puxar todos os jogadores.");
+  const rawPin = prompt("Digite o código (PIN) da Sala Online para onde deseja puxar TODOS os alunos conectados em tempo real:", "A24H01");
+  if (!rawPin) return;
+  const cleanPin = String(rawPin).trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (cleanPin.length < 4) return toast("Código de sala inválido.");
+
+  const client = typeof getSupabaseClient === "function" ? getSupabaseClient() : null;
+  if (!client) return toast("Realtime não inicializado neste navegador.");
+
+  try {
+    subscribeGlobalPullRoomChannel();
+    const ch = globalPullRoomChannel || client.channel("csi-global-commands");
+    await ch.send({
+      type: "broadcast",
+      event: "PULL_ALL_TO_ROOM",
+      payload: { pin: cleanPin, issuedAt: Date.now() }
+    });
+    toast(`📢 Comando enviado em tempo real! Todos os alunos online estão sendo puxados para a sala ${cleanPin}.`);
+  } catch (err) {
+    toast(err?.message || "Erro ao enviar comando em tempo real.");
+  }
+}
+
+window.subscribeGlobalPullRoomChannel = subscribeGlobalPullRoomChannel;
+window.adminPullAllPlayersToOnlineRoom = adminPullAllPlayersToOnlineRoom;

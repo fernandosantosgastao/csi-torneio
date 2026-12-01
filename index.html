@@ -2260,6 +2260,7 @@
             <p style="margin:4px 0 0 0; font-size:0.82rem; color:#cbd5e1;">Feche novas entradas preservando aulas em andamento ou encerre todas as salas com recompensa em moedas.</p>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-primary btn-sm" onclick="adminPullAllPlayersToOnlineRoom()" title="Puxa todos os alunos conectados (inclusive do offline) para uma sala online em tempo real">📢 Puxar Todos para Sala</button>
             <button type="button" class="btn-gold btn-sm" onclick="adminCloseAllNonTeacherActiveRooms()" title="Fecha todas as salas (exceto aulas em andamento com professor ativo)">🔒 Fechar Salas</button>
             <button type="button" class="btn-danger btn-sm" onclick="openEmergencyEndAllRoomsModal()" title="Expulsa todos os jogadores de todas as salas para manutenção e permite recompensar com moedas">🚨 Encerrar Salas (Manutenção)</button>
           </div>
@@ -2770,6 +2771,7 @@
             <p style="margin:4px 0 0 0; font-size:0.82rem; color:#cbd5e1;">Feche novas entradas preservando aulas em andamento ou encerre todas as salas com recompensa em moedas.</p>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-primary btn-sm" onclick="adminPullAllPlayersToOnlineRoom()" title="Puxa todos os alunos conectados (inclusive do offline) para uma sala online em tempo real">📢 Puxar Todos para Sala</button>
             <button type="button" class="btn-gold btn-sm" onclick="adminCloseAllNonTeacherActiveRooms()" title="Fecha todas as salas (exceto aulas em andamento com professor ativo)">🔒 Fechar Salas</button>
             <button type="button" class="btn-danger btn-sm" onclick="openEmergencyEndAllRoomsModal()" title="Expulsa todos os jogadores de todas as salas para manutenção e permite recompensar com moedas">🚨 Encerrar Salas (Manutenção)</button>
           </div>
@@ -4913,6 +4915,6 @@
   </div>
 </div>
 
-<script src="/app.js?v=150"></script>
+<script src="/app.js?v=151"></script>
 </body>
 </html>
