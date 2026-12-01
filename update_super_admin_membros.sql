@@ -6,6 +6,8 @@
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
 ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS verified_account boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS can_publish_posts boolean NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS is_blocked boolean NOT NULL DEFAULT false,
   ADD COLUMN IF NOT EXISTS blocked_reason text NOT NULL DEFAULT '',
   ADD COLUMN IF NOT EXISTS infinite_coins boolean NOT NULL DEFAULT false,
@@ -203,8 +205,8 @@ BEGIN
     email = coalesce(nullif(v_clean_email, ''), email),
     role = coalesce(nullif(trim(p_role), ''), role),
     coins = greatest(0, coalesce(p_coins, 0)),
-    is_verified = coalesce(p_is_verified, false),
-    can_publish_blog = coalesce(p_can_publish_blog, false),
+    verified_account = coalesce(p_is_verified, false),
+    can_publish_posts = coalesce(p_can_publish_blog, false),
     is_blocked = coalesce(p_is_blocked, false),
     blocked_reason = coalesce(p_blocked_reason, ''),
     infinite_coins = coalesce(p_infinite_coins, false),
@@ -396,7 +398,7 @@ BEGIN
   ) ON CONFLICT DO NOTHING;
 
   INSERT INTO public.profiles (
-    id, email, full_name, role, coins, is_verified,
+    id, email, full_name, role, coins, verified_account,
     infinite_coins, unlimited_shop, allowed_pages, custom_privileges, is_blocked
   ) VALUES (
     v_uid,
@@ -416,7 +418,7 @@ BEGIN
     full_name = EXCLUDED.full_name,
     role = EXCLUDED.role,
     coins = EXCLUDED.coins,
-    is_verified = EXCLUDED.is_verified,
+    verified_account = EXCLUDED.verified_account,
     infinite_coins = EXCLUDED.infinite_coins,
     unlimited_shop = EXCLUDED.unlimited_shop,
     allowed_pages = EXCLUDED.allowed_pages,
@@ -424,5 +426,157 @@ BEGIN
     is_blocked = false;
 
   RETURN jsonb_build_object('ok', true, 'id', v_uid, 'email', v_email);
+END;
+$$;
+
+
+-- =============================================================================
+-- LIXEIRA DE CONTAS: EXCLUSÃO PELO ADMIN E AUTO-EXCLUSÃO (30 DIAS) (v147)
+-- =============================================================================
+ALTER TABLE public.profiles
+  ADD COLUMN IF NOT EXISTS deleted_at timestamptz NULL,
+  ADD COLUMN IF NOT EXISTS deleted_by text NOT NULL DEFAULT '',
+  ADD COLUMN IF NOT EXISTS deletion_scheduled_for timestamptz NULL;
+
+-- Admin: mover conta para a lixeira (usuário NÃO pode recuperar, só o Admin)
+CREATE OR REPLACE FUNCTION public.admin_soft_delete_member(p_target_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+BEGIN
+  PERFORM public.csi_assert_can_modify_target(p_target_id);
+
+  UPDATE public.profiles
+  SET
+    deleted_at = now(),
+    deleted_by = 'admin',
+    deletion_scheduled_for = now() + interval '30 days',
+    is_blocked = true,
+    blocked_reason = 'Conta movida para a lixeira pela administração'
+  WHERE id = p_target_id;
+
+  UPDATE auth.users
+  SET banned_until = '2099-12-31 23:59:59+00'::timestamptz, updated_at = now()
+  WHERE id = p_target_id;
+
+  RETURN jsonb_build_object('ok', true, 'id', p_target_id);
+END;
+$$;
+
+-- Admin: restaurar conta da lixeira
+CREATE OR REPLACE FUNCTION public.admin_restore_member(p_target_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+BEGIN
+  PERFORM public.csi_assert_can_modify_target(p_target_id);
+
+  UPDATE public.profiles
+  SET
+    deleted_at = NULL,
+    deleted_by = '',
+    deletion_scheduled_for = NULL,
+    is_blocked = false,
+    blocked_reason = ''
+  WHERE id = p_target_id;
+
+  UPDATE auth.users
+  SET banned_until = NULL, updated_at = now()
+  WHERE id = p_target_id;
+
+  RETURN jsonb_build_object('ok', true, 'id', p_target_id);
+END;
+$$;
+
+-- Admin: excluir conta permanentemente do banco e do auth.users
+CREATE OR REPLACE FUNCTION public.admin_hard_delete_member(p_target_id uuid)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+BEGIN
+  PERFORM public.csi_assert_can_modify_target(p_target_id);
+
+  DELETE FROM public.user_inventory WHERE user_id = p_target_id;
+  DELETE FROM public.profiles WHERE id = p_target_id;
+  DELETE FROM auth.users WHERE id = p_target_id;
+
+  RETURN jsonb_build_object('ok', true, 'id', p_target_id);
+END;
+$$;
+
+-- Usuário: solicitar exclusão da própria conta (30 dias para cancelar ao logar)
+CREATE OR REPLACE FUNCTION public.user_request_account_deletion()
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_is_master boolean := false;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Faça login para solicitar a exclusão da conta.';
+  END IF;
+
+  SELECT (is_super_master = true OR lower(coalesce(email, '')) = 'fernandosantosgastao@gmail.com')
+  INTO v_is_master FROM public.profiles WHERE id = v_uid;
+
+  IF coalesce(v_is_master, false) THEN
+    RAISE EXCEPTION 'A conta Super Admin Master não pode ser excluída.';
+  END IF;
+
+  UPDATE public.profiles
+  SET
+    deleted_at = now(),
+    deleted_by = 'self',
+    deletion_scheduled_for = now() + interval '30 days'
+  WHERE id = v_uid;
+
+  RETURN jsonb_build_object('ok', true, 'deletion_scheduled_for', now() + interval '30 days');
+END;
+$$;
+
+-- Usuário: cancelar auto-exclusão dentro do prazo de 30 dias e reativar conta
+CREATE OR REPLACE FUNCTION public.user_cancel_account_deletion()
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_uid uuid := auth.uid();
+  v_prof record;
+BEGIN
+  IF v_uid IS NULL THEN
+    RAISE EXCEPTION 'Faça login para cancelar a exclusão.';
+  END IF;
+
+  SELECT deleted_at, deleted_by, deletion_scheduled_for INTO v_prof
+  FROM public.profiles WHERE id = v_uid;
+
+  IF v_prof.deleted_at IS NULL THEN
+    RETURN jsonb_build_object('ok', true, 'message', 'Conta já está ativa.');
+  END IF;
+
+  IF v_prof.deleted_by = 'admin' THEN
+    RAISE EXCEPTION 'Esta conta foi removida pela administração e só pode ser restaurada por um administrador.';
+  END IF;
+
+  IF v_prof.deletion_scheduled_for IS NOT NULL AND now() > v_prof.deletion_scheduled_for THEN
+    RAISE EXCEPTION 'O prazo de 30 dias para recuperação expirou.';
+  END IF;
+
+  UPDATE public.profiles
+  SET deleted_at = NULL, deleted_by = '', deletion_scheduled_for = NULL
+  WHERE id = v_uid;
+
+  RETURN jsonb_build_object('ok', true, 'restored', true);
 END;
 $$;

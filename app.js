@@ -11495,6 +11495,7 @@ function renderAdminMembersTable() {
   const roleFilter = String(document.getElementById("ctrlMemberRoleFilter")?.value || "all");
   const statusFilter = String(document.getElementById("ctrlMemberStatusFilter")?.value || "all");
   const filtered = (Array.isArray(cachedUsersForAdmin) ? cachedUsersForAdmin : []).filter(u => {
+    if (u.deleted_at) return false;
     if (roleFilter !== "all" && String(u.role || "user") !== roleFilter) return false;
     if (statusFilter === "blocked" && !u.is_blocked) return false;
     if (statusFilter === "active" && u.is_blocked) return false;
@@ -11555,6 +11556,7 @@ function renderAdminMembersTable() {
       </tr>
     `;
   }).join("");
+  if (typeof renderAdminTrashUsersTable === "function") renderAdminTrashUsersTable();
 }
 
 async function toggleAdminCanPublishPosts(userId, nextAllowed = true) {
@@ -13311,8 +13313,10 @@ async function openSuperMemberModal(userId) {
 
   const roleSel = document.getElementById("smRoleSelect");
   const blkChk = document.getElementById("smBlockedChk");
+  const delBtn = document.getElementById("smDeleteAccountBtn");
   if (roleSel) roleSel.disabled = isTargetMaster;
   if (blkChk) blkChk.disabled = isTargetMaster;
+  if (delBtn) delBtn.classList.toggle("hidden", isTargetMaster);
 
   const allowedPages = Array.isArray(u.allowed_pages) ? u.allowed_pages : ["*"];
   const isAllPages = allowedPages.includes("*");
@@ -13539,3 +13543,145 @@ window.quickToggleMemberBlock = quickToggleMemberBlock;
 window.openCreateAccountAdminModal = openCreateAccountAdminModal;
 window.closeCreateAccountAdminModal = closeCreateAccountAdminModal;
 window.submitCreateAccountAdmin = submitCreateAccountAdmin;
+
+
+// =============================================================================
+// LIXEIRA DE CONTAS, EXCLUSÃO ADMIN & AUTO-EXCLUSÃO COM PRAZO DE 30 DIAS (v147)
+// =============================================================================
+function renderAdminTrashUsersTable() {
+  const tbody = document.getElementById("ctrlTrashUsersBody");
+  if (!tbody) return;
+  const deletedList = (Array.isArray(cachedUsersForAdmin) ? cachedUsersForAdmin : []).filter(u => !!u.deleted_at);
+  if (!deletedList.length) {
+    tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Nenhuma conta na lixeira.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = deletedList.map(u => {
+    const safeIdJs = escapeJsSingle(u.id || "");
+    const originLabel = u.deleted_by === "self"
+      ? `<span style="color:#fde047; font-weight:800;">👤 Próprio usuário (30d para cancelar)</span>`
+      : `<span style="color:#fda4af; font-weight:800;">🛡️ Administrador (só Admin restaura)</span>`;
+    const expStr = u.deletion_scheduled_for
+      ? new Date(u.deletion_scheduled_for).toLocaleDateString("pt-BR")
+      : "---";
+    return `
+      <tr>
+        <td><strong>${escapeHtml(u.full_name || "Usuário")}</strong><div style="font-size:0.75rem; color:#94a3b8;">${escapeHtml(u.email || "")}</div></td>
+        <td>${originLabel}</td>
+        <td style="font-weight:800; color:#cbd5e1;">${escapeHtml(expStr)}</td>
+        <td style="text-align:right; white-space:nowrap;">
+          <button type="button" class="btn-success btn-xs" onclick="adminRestoreMember('${safeIdJs}')">♻️ Restaurar</button>
+          <button type="button" class="btn-danger btn-xs" onclick="adminHardDeleteMember('${safeIdJs}')">💀 Excluir Permanente</button>
+        </td>
+      </tr>
+    `;
+  }).join("");
+}
+
+async function adminSoftDeleteMember(userId) {
+  if (!isAdminUser()) return toast("Apenas administradores podem deletar contas.");
+  if (!confirm("Mover esta conta para a Lixeira? O usuário perderá o acesso e só um Administrador poderá restaurá-la.")) return;
+  try {
+    await shopRpcCall("admin_soft_delete_member", { p_target_id: userId });
+    toast("🗑️ Conta movida para a Lixeira!");
+    closeSuperMemberModal();
+    if (typeof refreshControlPanel === "function") await refreshControlPanel(false);
+  } catch (err) {
+    toast(err?.message || "Erro ao mover conta para a lixeira.");
+  }
+}
+
+async function adminSoftDeleteMemberFromModal() {
+  const targetId = document.getElementById("superMemberTargetId")?.value;
+  if (!targetId) return;
+  await adminSoftDeleteMember(targetId);
+}
+
+async function adminRestoreMember(userId) {
+  if (!isAdminUser()) return toast("Apenas administradores podem restaurar contas.");
+  try {
+    await shopRpcCall("admin_restore_member", { p_target_id: userId });
+    toast("♻️ Conta restaurada e ativa novamente!");
+    if (typeof refreshControlPanel === "function") await refreshControlPanel(false);
+  } catch (err) {
+    toast(err?.message || "Erro ao restaurar conta.");
+  }
+}
+
+async function adminHardDeleteMember(userId) {
+  if (!isAdminUser()) return toast("Apenas administradores podem excluir contas permanentemente.");
+  if (!confirm("⚠️ ATENÇÃO: Esta ação apaga a conta e TODOS os dados permanentemente do banco e não pode ser desfeita. Confirmar?")) return;
+  try {
+    await shopRpcCall("admin_hard_delete_member", { p_target_id: userId });
+    toast("💀 Conta excluída permanentemente.");
+    if (typeof refreshControlPanel === "function") await refreshControlPanel(false);
+  } catch (err) {
+    toast(err?.message || "Erro ao excluir conta permanentemente.");
+  }
+}
+
+async function requestSelfAccountDeletion() {
+  if (!authSession?.user?.id) return toast("Faça login primeiro.");
+  if (isSuperAdminMasterUser()) return toast("A conta Super Admin Master não pode ser excluída.");
+  const ok = confirm(
+    "⚠️ Tem certeza que deseja solicitar a exclusão da sua conta?\n\n" +
+    "Sua conta irá para a lixeira e você será deslogado agora.\n" +
+    "Você terá até 30 dias para entrar novamente e cancelar a exclusão. Após 30 dias, todos os seus dados serão excluídos permanentemente."
+  );
+  if (!ok) return;
+  try {
+    await shopRpcCall("user_request_account_deletion", {});
+    alert(
+      "🗑️ Solicitação de exclusão registrada!\n\n" +
+      "Entre novamente em até 30 dias para cancelar a exclusão e reativar sua conta. Após esse período, todos os dados serão excluídos permanentemente."
+    );
+    if (typeof logoutCurrentUser === "function") {
+      await logoutCurrentUser();
+    } else {
+      localStorage.removeItem(AUTH_STORAGE_KEY);
+      window.location.href = "/entrar";
+    }
+  } catch (err) {
+    toast(err?.message || "Erro ao solicitar exclusão da conta.");
+  }
+}
+
+async function checkDeletedAccountRecoveryOnSession() {
+  if (!authSession?.user?.id || !currentProfile?.deleted_at) return;
+  if (currentProfile.deleted_by === "admin") {
+    alert("🚫 Esta conta foi removida pela administração e não pode ser acessada.");
+    if (typeof logoutCurrentUser === "function") await logoutCurrentUser();
+    return;
+  }
+  if (currentProfile.deleted_by === "self") {
+    const expDate = currentProfile.deletion_scheduled_for
+      ? new Date(currentProfile.deletion_scheduled_for).toLocaleDateString("pt-BR")
+      : "30 dias";
+    const wantRestore = confirm(
+      `⚠️ Sua conta está agendada para exclusão permanente em ${expDate}.\n\n` +
+      `Deseja CANCELAR a exclusão e recuperar (ativar) sua conta novamente agora?`
+    );
+    if (wantRestore) {
+      try {
+        await shopRpcCall("user_cancel_account_deletion", {});
+        currentProfile.deleted_at = null;
+        currentProfile.deleted_by = "";
+        currentProfile.deletion_scheduled_for = null;
+        toast("✅ Exclusão cancelada! Sua conta foi reativada com sucesso.");
+      } catch (err) {
+        alert(err?.message || "Não foi possível recuperar a conta.");
+        if (typeof logoutCurrentUser === "function") await logoutCurrentUser();
+      }
+    } else {
+      if (typeof logoutCurrentUser === "function") await logoutCurrentUser();
+    }
+  }
+}
+
+window.renderAdminTrashUsersTable = renderAdminTrashUsersTable;
+window.adminSoftDeleteMember = adminSoftDeleteMember;
+window.adminSoftDeleteMemberFromModal = adminSoftDeleteMemberFromModal;
+window.adminRestoreMember = adminRestoreMember;
+window.adminHardDeleteMember = adminHardDeleteMember;
+window.requestSelfAccountDeletion = requestSelfAccountDeletion;
+window.checkDeletedAccountRecoveryOnSession = checkDeletedAccountRecoveryOnSession;
