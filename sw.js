@@ -3,7 +3,7 @@
 // Salve este arquivo na raiz pública (mesma pasta de index.html e app.js).
 // =============================================================================
 
-const CACHE_VERSION = "csi-torneio-offline-v130";
+const CACHE_VERSION = "csi-torneio-offline-v131";
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -13,9 +13,9 @@ const CORE_ASSETS = [
   "/conta.html",
   "/qrcode.min.js",
   "/jsQR.min.js",
-  "/app.js?v=130",
+  "/app.js?v=131",
   "/app.js",
-  "/style.css?v=130",
+  "/style.css?v=131",
   "/style.css",
   "/manifest.json",
   "/icons/icon-192.png?v=112",

@@ -373,28 +373,36 @@ function stopTeacherPortalHeartbeat() {
   }
 }
 
+let lastRoomSnapshotUpdatedAt = "";
+let lastTeacherPortalBeatAtMs = 0;
+let lastTeacherRoomBeatAtMs = 0;
+let activeTeacherPortalPins = [];
+
 function startTeacherPortalHeartbeat(roomPins) {
   stopTeacherPortalHeartbeat();
   const pins = Array.from(new Set((Array.isArray(roomPins) ? roomPins : []).map(p => String(p || "").trim().toUpperCase()).filter(Boolean)));
+  activeTeacherPortalPins = pins;
   if (!authSession || !pins.length) return;
-  const pingAll = () => {
+  const pingAll = (force = false) => {
     if (!authSession) {
       stopTeacherPortalHeartbeat();
       return;
     }
+    if (!force && (document.hidden || navigator.onLine === false)) return;
+    lastTeacherPortalBeatAtMs = Date.now();
     pins.forEach(cleanPin => {
       callSupabaseRpc("set_room_access_state", { p_pin: cleanPin, p_action: "heartbeat" }).catch(() => {});
     });
   };
-  pingAll();
-  teacherPortalHeartbeatInterval = setInterval(pingAll, 90000);
+  pingAll(true);
+  teacherPortalHeartbeatInterval = setInterval(() => pingAll(false), 180000);
 }
 
 function startTeacherHeartbeat(pin) {
   stopTeacherHeartbeat();
   const cleanPin = String(pin || "").trim().toUpperCase();
   if (!cleanPin || !authSession) return;
-  const sendBeat = () => {
+  const sendBeat = (force = false) => {
     if (!authSession || activeRoomPin !== cleanPin) {
       stopTeacherHeartbeat();
       return;
@@ -406,10 +414,30 @@ function startTeacherHeartbeat(pin) {
       stopTeacherHeartbeat();
       return;
     }
+    if (!force && (document.hidden || navigator.onLine === false)) return;
+    lastTeacherRoomBeatAtMs = Date.now();
     callSupabaseRpc("set_room_access_state", { p_pin: cleanPin, p_action: "heartbeat" }).catch(() => {});
   };
-  sendBeat();
-  teacherHeartbeatInterval = setInterval(sendBeat, 60000);
+  sendBeat(true);
+  teacherHeartbeatInterval = setInterval(() => sendBeat(false), 150000);
+}
+
+if (typeof document !== "undefined" && !window.__csiTeacherBeatVisBound) {
+  window.__csiTeacherBeatVisBound = true;
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden || navigator.onLine === false || !authSession) return;
+    const now = Date.now();
+    if (teacherHeartbeatInterval && activeRoomPin && (now - lastTeacherRoomBeatAtMs) >= 120000) {
+      lastTeacherRoomBeatAtMs = now;
+      callSupabaseRpc("set_room_access_state", { p_pin: activeRoomPin, p_action: "heartbeat" }).catch(() => {});
+    }
+    if (teacherPortalHeartbeatInterval && activeTeacherPortalPins.length && (now - lastTeacherPortalBeatAtMs) >= 120000) {
+      lastTeacherPortalBeatAtMs = now;
+      activeTeacherPortalPins.forEach(cleanPin => {
+        callSupabaseRpc("set_room_access_state", { p_pin: cleanPin, p_action: "heartbeat" }).catch(() => {});
+      });
+    }
+  });
 }
 
 function teardownActiveRoomSession(options = {}) {
@@ -432,6 +460,7 @@ function teardownActiveRoomSession(options = {}) {
   autoStageAdvanceInFlight = false;
   lastProcessedEventId = 0;
   lastHandledBroadcastCmdId = 0;
+  lastRoomSnapshotUpdatedAt = "";
   seenEventIds.clear();
   lastTriggeredRoomMathCycle = 0;
   activeRoomPin = "";
@@ -1687,10 +1716,9 @@ async function navigateToRoute(targetPath, replaceState = false, persistRoute = 
     await openRoomBySlugRoute(finalSalas.pin, route, finalSalas.kind);
   } else if (finalSalas?.kind === "online_24h") {
     await syncSalas24hView();
-  } else if (route === "/") {
-    await loadGlobalRankingTable();
   } else if (route === "/noticias") {
-    await loadSiteBlogPosts();
+    await loadSiteBlogPosts(false);
+    subscribeSitePostsRealtime();
   } else if (route === "/ranking-online") {
     await loadGlobalRankingTable();
   } else if (route === "/ranking-offline") {
@@ -1699,7 +1727,7 @@ async function navigateToRoute(targetPath, replaceState = false, persistRoute = 
     syncTeacherGeneratorView();
     if (authSession && canAccessTeacherGenerator()) await loadTeacherOwnRooms();
   } else if (finalCtrl && canAccessControlPanel()) {
-    await refreshControlPanel();
+    await refreshControlPanel(false);
     setControlSubpageVisibility(finalCtrl.subKey);
     if (finalCtrl.subKey === "room_detail") {
       await inspectRoomInConsole(finalCtrl.roomPin, false);
@@ -1733,7 +1761,7 @@ async function navigateAdminSubRoute(targetSubPath) {
   }
   try { localStorage.setItem(LAST_ROUTE_KEY, routeToUse); } catch (e) {}
   showRouteSection(routeToUse);
-  await refreshControlPanel();
+  await refreshControlPanel(false);
   setControlSubpageVisibility(parsed?.subKey || "overview");
   if (parsed?.subKey === "room_detail") {
     await inspectRoomInConsole(parsed.roomPin, false);
@@ -3445,10 +3473,10 @@ async function runFullSiteAuditBot() {
     if (authSession?.access_token) {
       await ensureFreshAuthSession(false).catch(() => null);
     }
-    let roomsRes = await fetch(`${SUPABASE_URL}/rest/v1/salas?select=pin,owner_id,state,closed,deleted_at,admin_locked,admin_deleted&limit=50`, { cache: "no-store", headers: getHeaders(false) });
+    let roomsRes = await fetch(`${SUPABASE_URL}/rest/v1/salas?select=pin,closed,deleted_at,admin_locked,admin_deleted&limit=25`, { cache: "no-store", headers: getHeaders(false) });
     if (roomsRes.status === 401 && authSession?.refresh_token) {
       await ensureFreshAuthSession(true).catch(() => null);
-      roomsRes = await fetch(`${SUPABASE_URL}/rest/v1/salas?select=pin,owner_id,state,closed,deleted_at,admin_locked,admin_deleted&limit=50`, { cache: "no-store", headers: getHeaders(false) });
+      roomsRes = await fetch(`${SUPABASE_URL}/rest/v1/salas?select=pin,closed,deleted_at,admin_locked,admin_deleted&limit=25`, { cache: "no-store", headers: getHeaders(false) });
     }
     if (!roomsRes.ok) {
       const errTxt = await roomsRes.text().catch(() => "");
@@ -3456,11 +3484,16 @@ async function runFullSiteAuditBot() {
     } else {
       addWorkingCheck("Tabela de Salas", "Leitura de salas funcionando.");
       const rRows = await roomsRes.json().catch(() => []);
-      if (Array.isArray(rRows)) {
+      if (Array.isArray(cachedRoomsForAdmin) && cachedRoomsForAdmin.length) {
+        cachedRoomsForAdmin.forEach(r => {
+          if (r.closed || r.locked) {
+            closedRoomsReportList.push(`Sala ${r.pin} (${r.rawLabel || r.label || "Sem nome"})`);
+          }
+        });
+      } else if (Array.isArray(rRows)) {
         rRows.forEach(r => {
-          const st = r.state || {};
-          if (r.closed || st.closed || st.ended || st.entriesLocked || r.admin_locked || st.adminLocked) {
-            closedRoomsReportList.push(`Sala ${r.pin} (${st.roomLabel || "Sem nome"})`);
+          if (!r.deleted_at && !r.admin_deleted && (r.closed || r.admin_locked)) {
+            closedRoomsReportList.push(`Sala ${r.pin}`);
           }
         });
       }
@@ -3599,6 +3632,7 @@ window.addEventListener("offline", () => { isDeviceActuallyOffline = true; updat
 window.addEventListener("online", () => { isDeviceActuallyOffline = false; loadPlatformState().catch(() => {}); });
 
 let liveNetworkWatchdogTimer = null;
+let lastWatchdogPingAtMs = 0;
 function startLiveNetworkWatchdog() {
   if (liveNetworkWatchdogTimer) return;
   liveNetworkWatchdogTimer = setInterval(async () => {
@@ -3610,12 +3644,15 @@ function startLiveNetworkWatchdog() {
       }
       return;
     }
+    const minIntervalMs = isDeviceActuallyOffline ? 20000 : 60000;
+    if ((Date.now() - lastWatchdogPingAtMs) < minIntervalMs) return;
+    lastWatchdogPingAtMs = Date.now();
     try {
       const ac = typeof AbortController !== "undefined" ? new AbortController() : null;
-      const tid = ac ? setTimeout(() => { try { ac.abort(); } catch (e) {} }, 3000) : null;
+      const tid = ac ? setTimeout(() => { try { ac.abort(); } catch (e) {} }, 3500) : null;
       const t0 = performance.now();
       const res = await fetch(`${SUPABASE_URL}/rest/v1/platform_config?id=eq.global&select=id`, {
-        method: "GET",
+        method: "HEAD",
         cache: "no-store",
         headers: { "apikey": SUPABASE_KEY },
         signal: ac ? ac.signal : undefined
@@ -3635,7 +3672,7 @@ function startLiveNetworkWatchdog() {
       isDeviceActuallyOffline = true;
       updateSystemHealthIndicator("error", "Sem conexão com a internet.");
     }
-  }, 8000);
+  }, 20000);
 }
 startLiveNetworkWatchdog();
 
@@ -4672,8 +4709,6 @@ async function loadPlatformState() {
   applyFocusVisualConfigToDom();
   subscribePlatformConfigRealtime();
   loadVerifiedAccountsDirectory().catch(() => {});
-  loadSiteBlogPosts().catch(() => {});
-  subscribeSitePostsRealtime();
 
   await reloadModeratorsEmailsList();
 
@@ -4839,13 +4874,49 @@ async function callSupabaseRpc(fnName, argsObj) {
 async function fetchLatestRoomSnapshot(pin) {
   const cleanPin = String(pin || "").trim().toUpperCase();
   if (!cleanPin) return null;
-  const res = await fetch(
-    `${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}&select=pin,owner_id,state,closed,deleted_at,admin_locked,admin_deleted&limit=1`,
+  let res = await fetch(
+    `${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}&select=pin,owner_id,state,closed,deleted_at,admin_locked,admin_deleted,updated_at&limit=1`,
     { cache: "no-store", headers: { "apikey": SUPABASE_KEY } }
   );
+  if (res.status === 400) {
+    res = await fetch(
+      `${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}&select=pin,owner_id,state,closed,deleted_at,admin_locked,admin_deleted&limit=1`,
+      { cache: "no-store", headers: { "apikey": SUPABASE_KEY } }
+    );
+  }
   if (!res.ok) return null;
   const rows = await res.json().catch(() => []);
-  return Array.isArray(rows) && rows[0] ? rows[0] : null;
+  const row = Array.isArray(rows) && rows[0] ? rows[0] : null;
+  if (row && cleanPin === activeRoomPin && row.updated_at) {
+    lastRoomSnapshotUpdatedAt = String(row.updated_at);
+  }
+  return row;
+}
+
+async function fetchRoomSnapshotIfChanged(pin, forceFull = false) {
+  const cleanPin = String(pin || "").trim().toUpperCase();
+  if (!cleanPin) return null;
+  if (forceFull || !lastRoomSnapshotUpdatedAt || cleanPin !== activeRoomPin) {
+    return fetchLatestRoomSnapshot(cleanPin);
+  }
+  const metaRes = await fetch(
+    `${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}&select=pin,updated_at,closed,deleted_at,admin_locked,admin_deleted&limit=1`,
+    { cache: "no-store", headers: { "apikey": SUPABASE_KEY } }
+  );
+  if (!metaRes.ok) return null;
+  const metaRows = await metaRes.json().catch(() => []);
+  const meta = Array.isArray(metaRows) && metaRows[0] ? metaRows[0] : null;
+  if (!meta) return null;
+  const sameTimestamp = Boolean(meta.updated_at) && String(meta.updated_at) === lastRoomSnapshotUpdatedAt;
+  const sameFlags =
+    Boolean(meta.closed) === Boolean(activeRoomMeta?.closed) &&
+    Boolean(meta.deleted_at) === Boolean(activeRoomMeta?.deleted_at) &&
+    Boolean(meta.admin_locked) === Boolean(activeRoomMeta?.admin_locked) &&
+    Boolean(meta.admin_deleted) === Boolean(activeRoomMeta?.admin_deleted);
+  if (sameTimestamp && sameFlags) {
+    return null;
+  }
+  return fetchLatestRoomSnapshot(cleanPin);
 }
 
 function isServerManagedRoom(roomRow) {
@@ -6630,18 +6701,21 @@ function executeBroadcastModalCommand(cmdType) {
   openRecompositionChoiceModal("all", null, []);
 }
 
-async function pollRoomEventsIncremental(cleanPin) {
+const SALA_EVENTOS_LIGHT_COLS = "id,room_pin,stage,event_type,player_key,player_name,player_class,word,target_player_key,bonus_points,points";
+
+async function pollRoomEventsIncremental(cleanPin, forceFullSnapshot = false) {
   if (isOfflineBotMode || !cleanPin || !activeRoomState) return;
+  if (document.hidden && !forceFullSnapshot && lastProcessedEventId > 0) return;
   try {
-    const snap = await fetchLatestRoomSnapshot(cleanPin).catch(() => null);
+    const snap = await fetchRoomSnapshotIfChanged(cleanPin, forceFullSnapshot).catch(() => null);
     if (snap?.state) {
       const stillInside = reconcileRoomStateFromServer(snap);
       if (!stillInside) return;
     }
 
     const url = lastProcessedEventId > 0
-      ? `${SUPABASE_URL}/rest/v1/sala_eventos?room_pin=ilike.${encodeURIComponent(cleanPin)}&id=gt.${lastProcessedEventId}&order=id.asc&limit=200`
-      : `${SUPABASE_URL}/rest/v1/sala_eventos?room_pin=ilike.${encodeURIComponent(cleanPin)}&order=id.desc&limit=300`;
+      ? `${SUPABASE_URL}/rest/v1/sala_eventos?select=${SALA_EVENTOS_LIGHT_COLS}&room_pin=ilike.${encodeURIComponent(cleanPin)}&id=gt.${lastProcessedEventId}&order=id.asc&limit=120`
+      : `${SUPABASE_URL}/rest/v1/sala_eventos?select=${SALA_EVENTOS_LIGHT_COLS}&room_pin=ilike.${encodeURIComponent(cleanPin)}&order=id.desc&limit=180`;
     const res = await fetch(url, { cache: "no-store", headers: { "apikey": SUPABASE_KEY } });
     if (res.ok) {
       let rows = await res.json().catch(() => []);
@@ -6666,12 +6740,12 @@ function scheduleRealtimeReconnect(cleanPin) {
     if (realtimeChannelsHealthy.events && realtimeChannelsHealthy.room) return;
     realtimeReconnectInFlight = true;
     try {
-      await pollRoomEventsIncremental(cleanPin);
+      await pollRoomEventsIncremental(cleanPin, false);
       subscribeRoomRealtimeChannels(cleanPin);
     } finally {
       realtimeReconnectInFlight = false;
     }
-  }, 2800);
+  }, 3500);
 }
 
 function subscribeRoomRealtimeChannels(cleanPin) {
@@ -6706,6 +6780,7 @@ function subscribeRoomRealtimeChannels(cleanPin) {
       if (activeRoomPin !== cleanPin) return;
       const nextRow = payload?.new;
       if (!nextRow) return;
+      if (nextRow.updated_at) lastRoomSnapshotUpdatedAt = String(nextRow.updated_at);
       if (reconcileRoomStateFromServer(nextRow)) {
         scheduleArenaUiUpdate();
       }
@@ -6725,7 +6800,7 @@ if (!window.__csiStabilityListenersBound) {
   window.__csiStabilityListenersBound = true;
   const triggerRoomRecovery = () => {
     if (!activeRoomPin || isOfflineBotMode || navigator.onLine === false) return;
-    pollRoomEventsIncremental(activeRoomPin).catch(() => {});
+    pollRoomEventsIncremental(activeRoomPin, false).catch(() => {});
     if (!realtimeChannelsHealthy.events || !realtimeChannelsHealthy.room) {
       scheduleRealtimeReconnect(activeRoomPin);
     }
@@ -6741,9 +6816,13 @@ async function fetchRecentEventsAndSubscribe(pin, pKey, nick, cls) {
   const cleanPin = String(pin || "").trim().toUpperCase();
   if (!cleanPin) return;
 
+  if (activeRoomMeta?.updated_at) {
+    lastRoomSnapshotUpdatedAt = String(activeRoomMeta.updated_at);
+  }
+
   try {
     const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/sala_eventos?room_pin=ilike.${encodeURIComponent(cleanPin)}&order=id.desc&limit=500`,
+      `${SUPABASE_URL}/rest/v1/sala_eventos?select=${SALA_EVENTOS_LIGHT_COLS}&room_pin=ilike.${encodeURIComponent(cleanPin)}&order=id.desc&limit=180`,
       { cache: "no-store", headers: { "apikey": SUPABASE_KEY } }
     );
     if (res.ok) {
@@ -6764,13 +6843,13 @@ async function fetchRecentEventsAndSubscribe(pin, pKey, nick, cls) {
   if (liveSyncFallbackInterval) clearInterval(liveSyncFallbackInterval);
   lastFallbackPollAtMs = Date.now();
   liveSyncFallbackInterval = setInterval(() => {
-    if (activeRoomPin !== cleanPin || isOfflineBotMode || navigator.onLine === false) return;
+    if (activeRoomPin !== cleanPin || isOfflineBotMode || navigator.onLine === false || document.hidden) return;
     const bothHealthy = realtimeChannelsHealthy.events && realtimeChannelsHealthy.room;
-    const minIntervalMs = bothHealthy ? 5000 : 1500;
+    const minIntervalMs = bothHealthy ? 45000 : 4000;
     if ((Date.now() - lastFallbackPollAtMs) < minIntervalMs) return;
     lastFallbackPollAtMs = Date.now();
-    pollRoomEventsIncremental(cleanPin);
-  }, 1500);
+    pollRoomEventsIncremental(cleanPin, false);
+  }, 4000);
 }
 
 async function persistPlayerStatusInRoomState(pin, playerKey, patchPlayerObj) {
@@ -9241,7 +9320,8 @@ function openAdminBlogStudio() {
     if (avatarUrl) { prev.src = avatarUrl; prev.classList.remove("hidden"); }
     else { prev.classList.add("hidden"); }
   }
-  loadSiteBlogPosts().catch(() => {});
+  loadSiteBlogPosts(false).catch(() => {});
+  subscribeSitePostsRealtime();
 }
 
 function execBlogFormat(cmd, val = null) {
@@ -9464,14 +9544,21 @@ async function loadBlogPostComments(postId) {
   return getBlogPostEngagement(postId).comments || [];
 }
 
-async function loadSiteBlogPosts() {
+let lastSiteBlogPostsFetchAtMs = 0;
+
+async function loadSiteBlogPosts(force = true) {
+  if (!force && cachedSiteBlogPosts.length && (Date.now() - lastSiteBlogPostsFetchAtMs) < 30000) {
+    renderHomeBlogFeed();
+    renderAdminBlogPostsTable();
+    return;
+  }
   try {
-    let res = await fetch(`${SUPABASE_URL}/rest/v1/site_posts?select=*&published=eq.true&order=pinned.desc,created_at.desc&limit=25`, {
+    let res = await fetch(`${SUPABASE_URL}/rest/v1/site_posts?select=*&published=eq.true&order=pinned.desc,created_at.desc&limit=15`, {
       cache: "no-store",
       headers: getHeaders(false)
     });
     if (res.status === 400) {
-      res = await fetch(`${SUPABASE_URL}/rest/v1/site_posts?select=*&published=eq.true&order=created_at.desc&limit=25`, {
+      res = await fetch(`${SUPABASE_URL}/rest/v1/site_posts?select=*&published=eq.true&order=created_at.desc&limit=15`, {
         cache: "no-store",
         headers: getHeaders(false)
       });
@@ -9480,6 +9567,7 @@ async function loadSiteBlogPosts() {
       const rows = await res.json().catch(() => []);
       if (Array.isArray(rows)) {
         cachedSiteBlogPosts = rows.sort((a, b) => (Number(!!b.pinned) - Number(!!a.pinned)) || (new Date(b.created_at || 0) - new Date(a.created_at || 0)));
+        lastSiteBlogPostsFetchAtMs = Date.now();
       }
     }
   } catch (e) {}
@@ -9598,6 +9686,7 @@ async function openBlogPostDetailRoute(postId) {
 
   renderBlogPostDetailView(post);
   contentEl.classList.remove("hidden");
+  subscribeSitePostsRealtime();
 
   await Promise.all([
     loadSitePostsEngagementSummary([post.id]),
@@ -9841,11 +9930,12 @@ function renderAdminBlogPostsTable() {
 
 function subscribeSitePostsRealtime() {
   try {
-    if (sitePostsRealtimeChannel || !supabaseClient || navigator.onLine === false) return;
-    sitePostsRealtimeChannel = supabaseClient
+    const client = getSupabaseClient();
+    if (sitePostsRealtimeChannel || !client || navigator.onLine === false) return;
+    sitePostsRealtimeChannel = client
       .channel("site_posts_live")
       .on("postgres_changes", { event: "*", schema: "public", table: "site_posts" }, () => {
-        loadSiteBlogPosts().catch(() => {});
+        loadSiteBlogPosts(true).catch(() => {});
       })
       .on("postgres_changes", { event: "*", schema: "public", table: "site_post_likes" }, payload => {
         const pid = payload?.new?.post_id || payload?.old?.post_id;
@@ -11092,11 +11182,28 @@ async function saveEditedMemberProfile() {
   toast("💾 Cadastro do membro atualizado com sucesso.");
 }
 
-async function refreshControlPanel() {
+const ADMIN_PROFILES_LIST_COLS = "id,email,full_name,public_user_id,phone,birth_date,role,verified_teacher,verified_account,can_publish_posts,can_publish_stories,school_cie,school_name,member_status,subscription_status,notes,coins,offline_level,offline_points,updated_at,created_at";
+let lastControlPanelRefreshAtMs = 0;
+let lastAutoHealthCheckAtMs = 0;
+
+async function refreshControlPanel(force = true) {
   if (!canAccessControlPanel()) return;
   await ensureFreshAuthSession(false).catch(() => null);
   if (!canAccessControlPanel()) return;
-  await runSystemHealthCheck(false);
+
+  const nowMs = Date.now();
+  if (!force && (nowMs - lastControlPanelRefreshAtMs) < 15000 && cachedRoomsForAdmin.length) {
+    renderDiagnosticsBox();
+    updateOnlineCounterUi();
+    syncMenuRoleVisibility();
+    return;
+  }
+  lastControlPanelRefreshAtMs = nowMs;
+
+  if ((nowMs - lastAutoHealthCheckAtMs) >= 60000) {
+    lastAutoHealthCheckAtMs = nowMs;
+    await runSystemHealthCheck(false);
+  }
   renderDiagnosticsBox(); updateOnlineCounterUi(); syncMenuRoleVisibility();
 
   const role = getEffectiveRole();
@@ -11144,10 +11251,10 @@ async function refreshControlPanel() {
   document.getElementById("ctrlModsTags").innerHTML = tagsHtml.join("") || `<span style="font-size:0.8rem; color:var(--text-muted);">Nenhum convite ativo.</span>`;
 
   try {
-    let uRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=*&order=updated_at.desc&limit=300`, { cache: "no-store", headers: getHeaders(false) });
+    let uRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=${ADMIN_PROFILES_LIST_COLS}&order=updated_at.desc&limit=300`, { cache: "no-store", headers: getHeaders(false) });
     if (uRes.status === 401 && authSession?.refresh_token) {
       await ensureFreshAuthSession(true).catch(() => null);
-      uRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=*&order=updated_at.desc&limit=300`, { cache: "no-store", headers: getHeaders(false) });
+      uRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=${ADMIN_PROFILES_LIST_COLS}&order=updated_at.desc&limit=300`, { cache: "no-store", headers: getHeaders(false) });
     }
     if (uRes.status === 400) {
       uRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=*&limit=300`, { cache: "no-store", headers: getHeaders(false) });
