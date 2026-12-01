@@ -4707,6 +4707,12 @@ async function loadSessionAndProfile() {
         const rows = await res.json().catch(() => []);
         if (Array.isArray(rows) && rows[0]) {
           currentProfile = { ...currentProfile, ...rows[0] };
+          if (currentProfile.is_blocked && !isSuperAdminMasterUser()) {
+            const reasonTxt = currentProfile.blocked_reason ? `\nMotivo: ${currentProfile.blocked_reason}` : "";
+            alert(`🚫 Sua conta está bloqueada pela administração.${reasonTxt}`);
+            if (typeof logoutCurrentUser === "function") logoutCurrentUser();
+            return;
+          }
           if (typeof loadShopCatalogAndInventory === "function") {
             loadShopCatalogAndInventory(false).catch(() => {});
           }
@@ -12957,10 +12963,7 @@ async function useShopPowerup(itemId) {
     if (inv && data && typeof data.remaining === "number") inv.quantity = data.remaining;
     const item = cachedShopItems.find(s => s.id === itemId);
     const effect = item?.payload?.effect;
-    if (effect === "hint" && typeof triggerLocalWordHintPulse === "function") {
-      triggerLocalWordHintPulse();
-      toast("💡 Dica Extra ativada!");
-    } else if (effect === "add_time") {
+    if (effect === "add_time") {
       const secs = Number(item?.payload?.seconds || 15);
       if (typeof stageTimeRemaining === "number") stageTimeRemaining += secs;
       toast(`⏱️ +${secs} segundos adicionados!`);
