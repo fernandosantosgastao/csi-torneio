@@ -2487,6 +2487,7 @@
       <span>🧮 Matemática a cada <strong>2 minutos</strong> e <strong>3 questões</strong> ao concluir as <strong>16 palavras</strong>.</span>
       <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
         <button type="button" class="btn-gold btn-xs" id="btnArenaUseHintPowerup" onclick="useArenaWordHintPowerup()" title="Pisca a dica de uma palavra somente para você">💡 Dica (<span id="arenaHintPowerupQty">0</span>)</button>
+        <button type="button" class="btn-ghost btn-xs" id="btnArenaQuickShop" onclick="openQuickShopModal()" title="Compre power-ups sem sair da partida">🛒 Loja Rápida</button>
         <span>Próxima questão em: <strong class="math-timer-clock" id="arenaMathClock">02:00</strong><span id="arenaShuffleClockWrap" class="hidden"> • 🌀 Tabuleiro gira em: <strong class="math-timer-clock" id="arenaShuffleClock" style="color:#7dd3fc;">02:00</strong></span></span>
       </div>
     </div>
@@ -4236,8 +4237,9 @@
     <div id="quizContextBox" style="background:rgba(5,14,34,0.92); padding:14px; border-radius:12px; font-size:0.94rem; line-height:1.55; margin-bottom:12px; border-left:4px solid var(--gold); color:#e2e8f0;"></div>
     <div id="quizQuestionPrompt" style="font-size:0.88rem; color:#cbd5e1; margin-bottom:10px;">Selecione a <strong>classe gramatical</strong> dessa palavra no contexto acima:</div>
     <div id="quizFeedbackBox" class="hidden" style="margin-bottom:10px; padding:10px; border-radius:8px; font-size:0.85rem; background:rgba(244,63,94,0.16); color:#fda4af;"></div>
-    <div id="quizPowerupRow" style="display:flex; justify-content:flex-end; margin-bottom:8px;">
+    <div id="quizPowerupRow" style="display:flex; justify-content:flex-end; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
       <button type="button" class="btn-gold btn-xs" id="btnQuizUseElim6Powerup" onclick="useQuizEliminate6ClassesPowerup()" title="Elimina 6 classes erradas deixando apenas 6 opções">✂️ Eliminar 6 Classes (<span id="quizElim6PowerupQty">0</span>)</button>
+      <button type="button" class="btn-ghost btn-xs" id="btnQuizQuickShop" onclick="openQuickShopModal()" title="Comprar moedas/power-ups sem sair da partida">🛒 Comprar</button>
     </div>
     <div class="class-options" id="quizClassOptions"></div>
     <button type="button" class="btn-ghost btn-sm" style="margin-top:14px; width:100%; background:rgba(15,36,76,0.85); border:1px solid rgba(148,163,184,0.28);" onclick="closeGrammarQuizModal()">Cancelar</button>
@@ -4621,6 +4623,23 @@
 
 <script src="/qrcode.min.js"></script>
 <script src="/jsQR.min.js"></script>
-<script src="/app.js?v=141"></script>
+<div id="quickShopModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" style="z-index: 420;">
+  <div class="modal-card" style="max-width:620px; border-color:rgba(250,204,21,0.65); max-height:85vh; overflow-y:auto;">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
+      <div>
+        <span style="background:rgba(250,204,21,0.18); color:#fde047; border:1px solid rgba(250,204,21,0.5); font-size:0.74rem; font-weight:900; padding:3px 10px; border-radius:999px;">🛒 LOJA RÁPIDA NA PARTIDA</span>
+        <h3 style="margin:6px 0 0 0; color:#f8fafc;">Comprar sem sair do jogo</h3>
+      </div>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <span id="quickShopCoinsBalance" style="font-weight:900; color:#fde047; font-size:1rem;">🪙 0</span>
+        <button type="button" class="btn-ghost btn-xs" onclick="closeQuickShopModal()">✖️ Fechar</button>
+      </div>
+    </div>
+    <p style="margin:0 0 10px 0; font-size:0.82rem; color:#cbd5e1;">Compre power-ups e use imediatamente na partida atual.</p>
+    <div id="quickShopItemsGrid" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap:10px;"></div>
+  </div>
+</div>
+
+<script src="/app.js?v=142"></script>
 </body>
 </html>

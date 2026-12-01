@@ -12990,13 +12990,19 @@ window.saveAdminShopItem = saveAdminShopItem;
 window.deleteAdminShopItem = deleteAdminShopItem;
 
 function syncInGamePowerupButtons() {
+  const hideShop = typeof isInstitutionalTeacherAccount === "function" && isInstitutionalTeacherAccount();
   const hintQty = Number(getInventoryEntry("pwr_dica")?.quantity || 0);
   const elimQty = Number(getInventoryEntry("pwr_5050_classes")?.quantity || 0);
 
   const hintQtyEl = document.getElementById("arenaHintPowerupQty");
   if (hintQtyEl) hintQtyEl.textContent = String(hintQty);
   const hintBtn = document.getElementById("btnArenaUseHintPowerup");
-  if (hintBtn) hintBtn.style.opacity = hintQty > 0 ? "1" : "0.65";
+  if (hintBtn) {
+    hintBtn.classList.toggle("hidden", hideShop);
+    hintBtn.style.opacity = hintQty > 0 ? "1" : "0.75";
+  }
+  const quickArenaBtn = document.getElementById("btnArenaQuickShop");
+  if (quickArenaBtn) quickArenaBtn.classList.toggle("hidden", hideShop);
 
   const elimQtyEl = document.getElementById("quizElim6PowerupQty");
   if (elimQtyEl) elimQtyEl.textContent = String(elimQty);
@@ -13004,36 +13010,100 @@ function syncInGamePowerupButtons() {
   const elimBtn = document.getElementById("btnQuizUseElim6Powerup");
   if (elimRow) {
     const isGrammarMode = typeof activeQuizQuestionMode === "undefined" || activeQuizQuestionMode !== "indicativo";
-    elimRow.classList.toggle("hidden", !isGrammarMode);
+    elimRow.classList.toggle("hidden", !isGrammarMode || hideShop);
   }
   if (elimBtn) {
     const remaining = Array.isArray(GRAMMAR_CLASSES)
       ? GRAMMAR_CLASSES.filter(c => !quizWrongSet?.has(c)).length
       : 12;
     elimBtn.disabled = remaining <= 6;
-    elimBtn.style.opacity = elimQty > 0 && remaining > 6 ? "1" : "0.6";
+    elimBtn.style.opacity = elimQty > 0 && remaining > 6 ? "1" : "0.75";
   }
+  renderQuickShopModal();
+}
+
+async function openQuickShopModal() {
+  if (typeof isInstitutionalTeacherAccount === "function" && isInstitutionalTeacherAccount()) {
+    toast("A loja não está disponível para contas institucionais de professor.");
+    return;
+  }
+  document.getElementById("quickShopModal")?.classList.remove("hidden");
+  await loadShopCatalogAndInventory(true);
+  renderQuickShopModal();
+}
+
+function closeQuickShopModal() {
+  document.getElementById("quickShopModal")?.classList.add("hidden");
+}
+
+function renderQuickShopModal() {
+  const modal = document.getElementById("quickShopModal");
+  const grid = document.getElementById("quickShopItemsGrid");
+  const balEl = document.getElementById("quickShopCoinsBalance");
+  if (!grid || !modal || modal.classList.contains("hidden")) return;
+
+  const coinsNow = Number(currentProfile?.coins || 0);
+  if (balEl) balEl.textContent = `🪙 ${coinsNow}`;
+
+  const powerups = cachedShopItems.filter(it => it.is_active !== false && it.category === "powerup");
+  if (!powerups.length) {
+    grid.innerHTML = `<div style="grid-column:1/-1; text-align:center; color:#94a3b8; padding:16px;">Nenhum power-up disponível no momento.</div>`;
+    return;
+  }
+
+  grid.innerHTML = powerups.map(it => {
+    const qty = Number(getInventoryEntry(it.id)?.quantity || 0);
+    const canAfford = coinsNow >= Number(it.price || 0);
+    const btnHtml = !authSession?.user?.id
+      ? `<button type="button" class="btn-ghost btn-xs" style="width:100%;" onclick="closeQuickShopModal(); navigateToRoute('/entrar');">🔐 Entrar</button>`
+      : `<button type="button" class="${canAfford ? "btn-gold" : "btn-ghost"} btn-xs" style="width:100%;" onclick="buyShopItem('${escapeHtml(it.id)}')">🪙 Comprar (${Number(it.price || 0)})</button>`;
+
+    return `
+      <div class="shop-card" style="padding:12px;">
+        <div>
+          <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">
+            <span style="font-size:1.5rem;">${escapeHtml(it.icon || "⚡")}</span>
+            <div style="font-weight:900; font-size:0.9rem; color:#f8fafc; line-height:1.2;">${escapeHtml(it.name)}</div>
+          </div>
+          <p style="margin:0 0 8px 0; font-size:0.78rem; color:#cbd5e1; line-height:1.3;">${escapeHtml(it.description || "")}</p>
+        </div>
+        <div>
+          <div style="font-size:0.75rem; color:#4ade80; font-weight:800; margin-bottom:5px;">🎒 No inventário: ${qty}x</div>
+          ${btnHtml}
+        </div>
+      </div>
+    `;
+  }).join("");
 }
 
 async function useArenaWordHintPowerup() {
-  if (!activeRoomState || !Array.isArray(activeRoomState.words)) {
-    toast("Entre em uma partida ativa para usar a Dica de Palavra.", "warning");
+  if (!activeRoomState) {
+    toast("Entre em uma partida ativa para usar a Dica de Palavra.");
     return;
   }
   const hintQty = Number(getInventoryEntry("pwr_dica")?.quantity || 0);
   if (hintQty <= 0) {
-    toast("Você não tem Dicas de Palavra. Compre na 🛒 Loja!", "warning");
+    toast("Você não tem Dicas de Palavra. Abrindo a Loja Rápida...");
+    openQuickShopModal();
     return;
   }
-  const foundSet = new Set(
-    (activeRoomState.foundWords || []).map(w => String(typeof w === "string" ? w : w?.word || "").trim().toUpperCase())
-  );
-  const remaining = activeRoomState.words.filter(w => {
+  const story = (Array.isArray(STORIES) && STORIES.length)
+    ? STORIES[(Number(activeRoomState.storyIdx || 0)) % STORIES.length]
+    : null;
+  const wordSource = Array.isArray(story?.words) && story.words.length
+    ? story.words
+    : (Array.isArray(activeRoomState.wordPlacements) ? activeRoomState.wordPlacements : []);
+  if (!wordSource.length) {
+    toast("Nenhuma palavra carregada no tabuleiro ainda.");
+    return;
+  }
+  const claimed = activeRoomState.claimedWords || {};
+  const remaining = wordSource.filter(w => {
     const clean = String(w?.word || "").trim().toUpperCase();
-    return clean && !foundSet.has(clean);
+    return clean && !claimed[clean] && !claimed[w?.word];
   });
   if (!remaining.length) {
-    toast("Todas as palavras desta fase já foram encontradas!", "info");
+    toast("Todas as palavras desta fase já foram encontradas!");
     return;
   }
   const ok = await useShopPowerup("pwr_dica");
@@ -13049,12 +13119,13 @@ async function useArenaWordHintPowerup() {
 async function useQuizEliminate6ClassesPowerup() {
   if (!activeQuizItem) return;
   if (activeQuizQuestionMode === "indicativo") {
-    toast("Este power-up é exclusivo para as 12 classes gramaticais.", "warning");
+    toast("Este power-up é exclusivo para as 12 classes gramaticais.");
     return;
   }
   const elimQty = Number(getInventoryEntry("pwr_5050_classes")?.quantity || 0);
   if (elimQty <= 0) {
-    toast("Você não tem 'Eliminar 6 Classes'. Compre na 🛒 Loja!", "warning");
+    toast("Você não tem 'Eliminar 6 Classes'. Abrindo a Loja Rápida...");
+    openQuickShopModal();
     return;
   }
   const expected = activeQuizExpectedAnswer || activeQuizItem.cls;
@@ -13080,3 +13151,5 @@ async function useQuizEliminate6ClassesPowerup() {
 window.syncInGamePowerupButtons = syncInGamePowerupButtons;
 window.useArenaWordHintPowerup = useArenaWordHintPowerup;
 window.useQuizEliminate6ClassesPowerup = useQuizEliminate6ClassesPowerup;
+window.openQuickShopModal = openQuickShopModal;
+window.closeQuickShopModal = closeQuickShopModal;
