@@ -3446,4 +3446,149 @@ BEGIN
   END LOOP;
 END $$;
 
+-- =============================================================================
+-- FASE 5: BLINDAGEM DE TABELAS LEGADAS ÓRFÃS + RETENÇÃO AUTOMÁTICA (7 DIAS)
+-- =============================================================================
+
+CREATE INDEX IF NOT EXISTS idx_sala_eventos_created_at
+  ON public.sala_eventos (created_at);
+
+DO $$
+DECLARE
+  v_tbl text;
+  v_pol record;
+BEGIN
+  -- 1) Se existir algum conto em public.custom_stories ainda não presente em public.contos, preserva antes de trancar
+  IF EXISTS (
+    SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'custom_stories'
+  ) THEN
+    BEGIN
+      INSERT INTO public.contos (title, genre, body_text, html, words, published, created_at, updated_at)
+      SELECT
+        left(coalesce(nullif(trim(cs.title), ''), 'Conto Migrado'), 180),
+        'Conto',
+        coalesce(cs.body_text, cs.html, ''),
+        coalesce(cs.html, cs.body_text, ''),
+        coalesce(cs.words, '[]'::jsonb),
+        true,
+        coalesce(cs.created_at, now()),
+        now()
+      FROM public.custom_stories cs
+      WHERE NOT EXISTS (
+        SELECT 1 FROM public.contos c
+         WHERE lower(trim(c.title)) = lower(trim(coalesce(cs.title, '')))
+      );
+    EXCEPTION WHEN OTHERS THEN
+      NULL;
+    END;
+  END IF;
+
+  -- 2) Remove exposição REST/Realtime, políticas antigas e permissões de anon/authenticated nas 3 tabelas órfãs
+  FOREACH v_tbl IN ARRAY ARRAY['eventos', 'room_history_logs', 'custom_stories']
+  LOOP
+    IF EXISTS (
+      SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = v_tbl
+    ) THEN
+      BEGIN
+        IF EXISTS (
+          SELECT 1 FROM pg_publication_tables
+           WHERE pubname = 'supabase_realtime' AND schemaname = 'public' AND tablename = v_tbl
+        ) THEN
+          EXECUTE format('ALTER PUBLICATION supabase_realtime DROP TABLE public.%I', v_tbl);
+        END IF;
+      EXCEPTION WHEN OTHERS THEN
+        NULL;
+      END;
+
+      FOR v_pol IN
+        SELECT policyname
+          FROM pg_policies
+         WHERE schemaname = 'public' AND tablename = v_tbl
+      LOOP
+        EXECUTE format('DROP POLICY IF EXISTS %I ON public.%I', v_pol.policyname, v_tbl);
+      END LOOP;
+
+      EXECUTE format('ALTER TABLE public.%I ENABLE ROW LEVEL SECURITY', v_tbl);
+      EXECUTE format('ALTER TABLE public.%I FORCE ROW LEVEL SECURITY', v_tbl);
+      EXECUTE format('REVOKE ALL ON TABLE public.%I FROM PUBLIC, anon, authenticated', v_tbl);
+    END IF;
+  END LOOP;
+
+  -- 3) Esvazia eventos transitórios antigos da tabela legada public.eventos (substituída por sala_eventos)
+  IF EXISTS (
+    SELECT 1 FROM pg_tables WHERE schemaname = 'public' AND tablename = 'eventos'
+  ) THEN
+    EXECUTE 'TRUNCATE TABLE public.eventos';
+  END IF;
+END $$;
+
+-- 4) Limpeza segura de registros antigos (> 7 dias) em public.sala_eventos
+CREATE OR REPLACE FUNCTION public.admin_prune_old_room_events(
+  p_days integer DEFAULT 7
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+DECLARE
+  v_days integer := greatest(1, least(90, coalesce(p_days, 7)));
+  v_deleted integer := 0;
+BEGIN
+  IF auth.role() <> 'service_role' AND session_user <> 'postgres' AND NOT public.csi_is_admin() THEN
+    RETURN jsonb_build_object('ok', false, 'reason', 'forbidden', 'message', 'Apenas o administrador pode limpar eventos antigos.');
+  END IF;
+
+  WITH target_rows AS (
+    SELECT ctid
+      FROM public.sala_eventos
+     WHERE created_at < (now() - make_interval(days => v_days))
+     LIMIT 5000
+  ),
+  del AS (
+    DELETE FROM public.sala_eventos se
+     USING target_rows tr
+     WHERE se.ctid = tr.ctid
+    RETURNING 1
+  )
+  SELECT count(*) INTO v_deleted FROM del;
+
+  RETURN jsonb_build_object('ok', true, 'deleted_count', v_deleted, 'retention_days', v_days);
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.admin_prune_old_room_events(integer) TO authenticated;
+
+CREATE OR REPLACE FUNCTION public.csi_auto_prune_sala_eventos_trg()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public
+AS $$
+BEGIN
+  IF random() < 0.01 THEN
+    DELETE FROM public.sala_eventos
+     WHERE ctid IN (
+       SELECT ctid
+         FROM public.sala_eventos
+        WHERE created_at < (now() - interval '7 days')
+        LIMIT 300
+     );
+  END IF;
+  RETURN NULL;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.csi_auto_prune_sala_eventos_trg() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS trg_csi_auto_prune_sala_eventos ON public.sala_eventos;
+CREATE TRIGGER trg_csi_auto_prune_sala_eventos
+  AFTER INSERT ON public.sala_eventos
+  FOR EACH STATEMENT
+  EXECUTE FUNCTION public.csi_auto_prune_sala_eventos_trg();
+
+-- Executa uma limpeza inicial imediata de eventos de sala com mais de 7 dias
+DELETE FROM public.sala_eventos
+ WHERE created_at < (now() - interval '7 days');
+
 NOTIFY pgrst, 'reload schema';

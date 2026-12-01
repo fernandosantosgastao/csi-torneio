@@ -11,6 +11,7 @@ const CORE_ASSETS = [
   "/",
   "/index.html",
   "/conta.html",
+  "/privacidade.html",
   "/qrcode.min.js",
   "/jsQR.min.js",
   "/app.js?v=131",
@@ -174,26 +175,30 @@ async function handleNavigationRequest(request) {
   } catch (e) {}
 
   const isStandaloneContaPage = pathname === "/conta.html" || pathname === "/conta";
+  const isStandalonePrivacyPage = pathname === "/privacidade.html" || pathname === "/privacidade";
+  const standaloneCacheKey = isStandaloneContaPage
+    ? "/conta.html"
+    : (isStandalonePrivacyPage ? "/privacidade.html" : "");
 
   try {
     const networkRes = await fetchWithTimeout(request, 4500);
     if (networkRes && networkRes.ok) {
-      if (isStandaloneContaPage) {
+      if (standaloneCacheKey) {
         const runtimeCache = await caches.open(RUNTIME_CACHE);
-        runtimeCache.put("/conta.html", networkRes.clone()).catch(() => {});
+        runtimeCache.put(standaloneCacheKey, networkRes.clone()).catch(() => {});
       } else {
         const shellCache = await caches.open(SHELL_CACHE);
         shellCache.put("/index.html", networkRes.clone()).catch(() => {});
       }
       return networkRes;
     }
-    const cachedOnBadStatus = isStandaloneContaPage
-      ? await caches.match("/conta.html")
+    const cachedOnBadStatus = standaloneCacheKey
+      ? await caches.match(standaloneCacheKey)
       : ((await caches.match("/index.html")) || (await caches.match("/")));
     return cachedOnBadStatus || networkRes;
   } catch (e) {
-    const cachedHtml = isStandaloneContaPage
-      ? await caches.match("/conta.html")
+    const cachedHtml = standaloneCacheKey
+      ? await caches.match(standaloneCacheKey)
       : ((await caches.match("/index.html")) || (await caches.match("/")));
     if (cachedHtml) return cachedHtml;
     return new Response(OFFLINE_FALLBACK_HTML, {
