@@ -3816,22 +3816,52 @@
     </div>
 
     <div id="adminPageRolesInvites" class="admin-subpage hidden">
-      <div class="game-layout">
-        <div class="card card-teacher">
-          <h2>👥 Membros e Contas</h2>
-          <input type="text" id="ctrlMemberSearchInput" oninput="renderAdminMembersTable()" placeholder="🔎 Pesquisar membro por nome, e-mail, telefone ou CIE..." style="width:100%; margin-bottom:10px; box-sizing:border-box;">
-          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
-            <input type="email" id="ctrlResetEmailInput" placeholder="E-mail para redefinir senha" style="flex:1; min-width:190px;">
-            <button type="button" class="btn-gold btn-sm" onclick="controlSendPasswordReset()">🔑 Redefinir senha</button>
+      <div style="display:flex; flex-direction:column; gap:18px;">
+        <div class="card card-teacher" style="border:1.5px solid rgba(56,189,248,0.42); background:linear-gradient(160deg, rgba(14,28,62,0.94), rgba(6,14,34,0.98));">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+            <div>
+              <span class="brand-pill" style="background:rgba(250,204,21,0.16); color:#fde047; border-color:rgba(250,204,21,0.45);">👑 CENTRAL SUPER ADMIN</span>
+              <h2 style="margin:6px 0 2px 0; font-size:1.45rem;">👥 Membros, Contas &amp; Privilégios</h2>
+              <p style="margin:0; font-size:0.84rem; color:#94a3b8;">Crie contas novas, edite nome/e-mail/senha, moedas (ou ∞), inventário, poderes, verificação, páginas permitidas e bloqueio de login.</p>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn-gold btn-sm" onclick="openCreateAccountAdminModal()">➕ Criar Nova Conta</button>
+              <button type="button" class="btn-ghost btn-sm" onclick="refreshControlPanel()">🔄 Atualizar Lista</button>
+            </div>
           </div>
+
+          <div style="display:grid; grid-template-columns: 2fr 1fr 1fr; gap:10px; margin-bottom:12px;">
+            <input type="text" id="ctrlMemberSearchInput" oninput="renderAdminMembersTable()" placeholder="🔎 Pesquisar membro por nome, e-mail, telefone ou CIE...">
+            <select id="ctrlMemberRoleFilter" onchange="renderAdminMembersTable()">
+              <option value="all">Todos os cargos</option>
+              <option value="user">Usuário comum</option>
+              <option value="teacher">Professor</option>
+              <option value="moderator">Moderador</option>
+              <option value="qa_tester">Conta Teste / QA</option>
+              <option value="admin">Administrador</option>
+            </select>
+            <select id="ctrlMemberStatusFilter" onchange="renderAdminMembersTable()">
+              <option value="all">Todos os status</option>
+              <option value="active">✅ Ativos</option>
+              <option value="blocked">🚫 Bloqueados</option>
+              <option value="verified">☑️ Verificados</option>
+              <option value="infinite">♾️ Moedas Infinitas</option>
+            </select>
+          </div>
+
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
+            <input type="email" id="ctrlResetEmailInput" placeholder="Enviar link de redefinição por e-mail (opcional)" style="flex:1; min-width:220px;">
+            <button type="button" class="btn-ghost btn-sm" onclick="controlSendPasswordReset()">📧 Enviar link de senha</button>
+          </div>
+
           <div style="overflow-x:auto;">
-            <table>
+            <table style="width:100%; border-collapse:collapse;">
               <thead>
                 <tr>
-                  <th>Membro / Contato</th>
-                  <th>Perfil / Escola</th>
-                  <th>Status / Assinatura</th>
-                  <th>Ações</th>
+                  <th style="text-align:left;">Membro / E-mail</th>
+                  <th style="text-align:left;">Cargo / Escola</th>
+                  <th style="text-align:left;">Moedas &amp; Status</th>
+                  <th style="text-align:right;">Gerenciamento</th>
                 </tr>
               </thead>
               <tbody id="ctrlUsersBody">
@@ -4650,6 +4680,201 @@
   </div>
 </div>
 
-<script src="/app.js?v=143"></script>
+<!-- MODAL SUPER ADMIN: GERENCIAR MEMBRO COMPLETO -->
+<div id="superMemberModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" style="z-index: 430;">
+  <div class="modal-card" style="max-width:740px; width:96%; border-color:rgba(250,204,21,0.65); max-height:90vh; overflow-y:auto;">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
+      <div>
+        <span style="background:rgba(250,204,21,0.18); color:#fde047; border:1px solid rgba(250,204,21,0.5); font-size:0.74rem; font-weight:900; padding:3px 10px; border-radius:999px;">⚙️ GERENCIAMENTO COMPLETO DO MEMBRO</span>
+        <h3 id="superMemberModalTitle" style="margin:6px 0 0 0; color:#f8fafc;">Membro</h3>
+        <div id="superMemberModalSub" style="font-size:0.8rem; color:#94a3b8;">---</div>
+      </div>
+      <button type="button" class="btn-ghost btn-xs" onclick="closeSuperMemberModal()">✖️ Fechar</button>
+    </div>
+
+    <input type="hidden" id="superMemberTargetId">
+
+    <div class="sub-nav-tabs" style="margin-bottom:14px;">
+      <button type="button" class="sub-tab-btn active" id="smTabProfileBtn" onclick="switchSuperMemberTab('profile')">👤 Perfil &amp; Segurança</button>
+      <button type="button" class="sub-tab-btn" id="smTabInventoryBtn" onclick="switchSuperMemberTab('inventory')">🪙 Moedas &amp; Inventário</button>
+      <button type="button" class="sub-tab-btn" id="smTabAccessBtn" onclick="switchSuperMemberTab('access')">🔐 Páginas &amp; Privilégios</button>
+    </div>
+
+    <!-- ABA 1: PERFIL & SEGURANÇA -->
+    <div id="smTabProfile" class="sm-tab-pane">
+      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:10px;">
+        <div class="form-group">
+          <label for="smFullNameInput">Nome completo</label>
+          <input type="text" id="smFullNameInput">
+        </div>
+        <div class="form-group">
+          <label for="smEmailInput">E-mail de login</label>
+          <input type="email" id="smEmailInput">
+        </div>
+        <div class="form-group">
+          <label for="smRoleSelect">Cargo / Tipo de Conta</label>
+          <select id="smRoleSelect">
+            <option value="user">Usuário comum (Geral)</option>
+            <option value="teacher">Professor</option>
+            <option value="moderator">Moderador</option>
+            <option value="qa_tester">Conta Teste / QA</option>
+            <option value="operator">Operador</option>
+            <option value="admin">Administrador</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="smNewPasswordInput">Alterar Senha Direto (mín. 6 caracteres)</label>
+          <div style="display:flex; gap:6px;">
+            <input type="text" id="smNewPasswordInput" placeholder="Nova senha (opcional)">
+            <button type="button" class="btn-purple btn-xs" onclick="submitSuperMemberPassword()">🔑 Definir</button>
+          </div>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:16px; flex-wrap:wrap; margin:10px 0;">
+        <label style="display:flex; align-items:center; gap:6px; font-weight:800; color:#38bdf8; cursor:pointer;">
+          <input type="checkbox" id="smVerifiedChk"> ✓ Conta Verificada
+        </label>
+        <label style="display:flex; align-items:center; gap:6px; font-weight:800; color:#c084fc; cursor:pointer;">
+          <input type="checkbox" id="smCanPublishChk"> 📝 Pode publicar no Blog
+        </label>
+        <label style="display:flex; align-items:center; gap:6px; font-weight:800; color:#f87171; cursor:pointer;">
+          <input type="checkbox" id="smBlockedChk"> 🚫 Bloquear Login do Usuário
+        </label>
+      </div>
+
+      <div class="form-group">
+        <label for="smBlockedReasonInput">Motivo do bloqueio (opcional)</label>
+        <input type="text" id="smBlockedReasonInput" placeholder="Ex: Suspensão temporária pela administração">
+      </div>
+    </div>
+
+    <!-- ABA 2: MOEDAS & INVENTÁRIO -->
+    <div id="smTabInventory" class="sm-tab-pane hidden">
+      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap:10px; align-items:end; margin-bottom:12px;">
+        <div class="form-group" style="margin-bottom:0;">
+          <label for="smCoinsInput">Saldo de Moedas (🪙)</label>
+          <input type="number" id="smCoinsInput" min="0" value="0" style="font-weight:900; color:#fde047;">
+        </div>
+        <label style="display:flex; align-items:center; gap:6px; font-weight:800; color:#fde047; cursor:pointer; padding-bottom:10px;">
+          <input type="checkbox" id="smInfiniteCoinsChk"> ♾️ Moedas Infinitas (mostra ∞)
+        </label>
+        <label style="display:flex; align-items:center; gap:6px; font-weight:800; color:#4ade80; cursor:pointer; padding-bottom:10px;">
+          <input type="checkbox" id="smUnlimitedShopChk"> 🛒 Acesso Ilimitado à Loja (tudo grátis)
+        </label>
+      </div>
+
+      <div class="card" style="background:rgba(5,14,34,0.75); padding:12px; margin-bottom:12px;">
+        <div style="font-weight:800; color:#38bdf8; margin-bottom:8px;">🎁 Dar Item / Poder / Prêmio da Loja ao Membro</div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <select id="smGrantItemSelect" style="flex:2; min-width:200px;"></select>
+          <input type="number" id="smGrantItemQtyInput" value="1" min="1" style="width:80px;">
+          <button type="button" class="btn-gold btn-sm" onclick="adminGrantItemToMember()">➕ Adicionar ao Inventário</button>
+        </div>
+      </div>
+
+      <div style="font-weight:800; color:#e2e8f0; margin-bottom:6px;">🎒 Inventário Atual do Membro</div>
+      <div id="smInventoryList" style="display:flex; flex-direction:column; gap:6px; max-height:220px; overflow-y:auto;"></div>
+    </div>
+
+    <!-- ABA 3: PÁGINAS & PRIVILÉGIOS -->
+    <div id="smTabAccess" class="sm-tab-pane hidden">
+      <div style="font-weight:800; color:#38bdf8; margin-bottom:6px;">🌐 Páginas que este usuário pode acessar</div>
+      <label style="display:flex; align-items:center; gap:6px; font-weight:800; color:#fde047; margin-bottom:8px; cursor:pointer;">
+        <input type="checkbox" id="smAllowAllPagesChk" checked onchange="toggleSuperMemberPageCheckboxes(this.checked)"> ⭐ Acesso total a todas as páginas padrão do cargo
+      </label>
+      <div id="smPagesCheckboxes" style="display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap:8px; margin-bottom:14px;">
+        <label><input type="checkbox" class="sm-page-chk" value="/salas" checked> 🎮 Salas</label>
+        <label><input type="checkbox" class="sm-page-chk" value="/salas/salas-online" checked> 🌐 Salas Online</label>
+        <label><input type="checkbox" class="sm-page-chk" value="/loja" checked> 🛒 Loja</label>
+        <label><input type="checkbox" class="sm-page-chk" value="/noticias" checked> 📰 Notícias</label>
+        <label><input type="checkbox" class="sm-page-chk" value="/ranking-online" checked> 🏆 Ranking Online</label>
+        <label><input type="checkbox" class="sm-page-chk" value="/ranking-offline" checked> 🎯 Ranking Offline</label>
+        <label><input type="checkbox" class="sm-page-chk" value="/portal-do-professor"> 🧑‍🏫 Portal do Professor</label>
+        <label><input type="checkbox" class="sm-page-chk" value="/painel-de-controle"> 🛡️ Painel de Controle</label>
+      </div>
+
+      <div style="font-weight:800; color:#c084fc; margin-bottom:6px;">⚡ Privilégios Especiais</div>
+      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap:8px;">
+        <label><input type="checkbox" id="smPrivManageMembers"> 👥 Gerenciar Membros</label>
+        <label><input type="checkbox" id="smPrivManageShop"> 🛒 Gerenciar Loja</label>
+        <label><input type="checkbox" id="smPrivManageRooms"> 🎮 Gerenciar Salas</label>
+        <label><input type="checkbox" id="smPrivManageBlog"> 📝 Gerenciar Blog</label>
+      </div>
+    </div>
+
+    <div style="display:flex; justify-content:flex-end; gap:10px; margin-top:16px; border-top:1px solid rgba(148,163,184,0.2); padding-top:12px;">
+      <button type="button" class="btn-ghost btn-sm" onclick="closeSuperMemberModal()">Cancelar</button>
+      <button type="button" class="btn-gold btn-sm" onclick="saveSuperMemberAllChanges()">💾 Salvar Todas as Alterações</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL SUPER ADMIN: CRIAR NOVA CONTA -->
+<div id="createAccountAdminModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" style="z-index: 435;">
+  <div class="modal-card" style="max-width:640px; width:96%; border-color:rgba(34,197,94,0.65); max-height:90vh; overflow-y:auto;">
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
+      <div>
+        <span style="background:rgba(34,197,94,0.18); color:#4ade80; border:1px solid rgba(34,197,94,0.5); font-size:0.74rem; font-weight:900; padding:3px 10px; border-radius:999px;">➕ CRIAR NOVA CONTA PELO PAINEL</span>
+        <h3 style="margin:6px 0 0 0; color:#f8fafc;">Nova Conta (Real ou Teste)</h3>
+      </div>
+      <button type="button" class="btn-ghost btn-xs" onclick="closeCreateAccountAdminModal()">✖️ Fechar</button>
+    </div>
+
+    <form onsubmit="event.preventDefault(); submitCreateAccountAdmin();">
+      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap:10px;">
+        <div class="form-group">
+          <label for="caFullNameInput">Nome completo</label>
+          <input type="text" id="caFullNameInput" placeholder="Ex: Conta Teste 01" required>
+        </div>
+        <div class="form-group">
+          <label for="caEmailInput">E-mail (pode ser fake para teste)</label>
+          <input type="email" id="caEmailInput" placeholder="teste01@csi.local" required>
+        </div>
+        <div class="form-group">
+          <label for="caPasswordInput">Senha (mín. 6 caracteres)</label>
+          <input type="text" id="caPasswordInput" placeholder="123456" minlength="6" required>
+        </div>
+        <div class="form-group">
+          <label for="caRoleSelect">Tipo de Conta / Cargo</label>
+          <select id="caRoleSelect">
+            <option value="user">Usuário comum (Geral)</option>
+            <option value="qa_tester">Conta Teste / QA</option>
+            <option value="teacher">Professor</option>
+            <option value="moderator">Moderador</option>
+            <option value="operator">Operador</option>
+            <option value="admin">Administrador</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label for="caCoinsInput">Moedas iniciais (🪙)</label>
+          <input type="number" id="caCoinsInput" min="0" value="0">
+        </div>
+      </div>
+
+      <div style="display:flex; flex-direction:column; gap:8px; margin:10px 0 14px 0; padding:10px; border-radius:10px; background:rgba(5,14,34,0.75);">
+        <label style="display:flex; align-items:center; gap:8px; font-weight:800; color:#4ade80; cursor:pointer;">
+          <input type="checkbox" id="caEmailConfirmedChk" checked> ✅ E-mail já verificado (permite logar na hora — ideal para e-mails fake/teste)
+        </label>
+        <label style="display:flex; align-items:center; gap:8px; font-weight:800; color:#fde047; cursor:pointer;">
+          <input type="checkbox" id="caInfiniteCoinsChk"> ♾️ Moedas Infinitas (mostra ∞ e compra tudo na loja)
+        </label>
+        <label style="display:flex; align-items:center; gap:8px; font-weight:800; color:#38bdf8; cursor:pointer;">
+          <input type="checkbox" id="caUnlimitedShopChk"> 🛒 Acesso Ilimitado a todos os itens da Loja sem gastar moedas
+        </label>
+        <label style="display:flex; align-items:center; gap:8px; font-weight:800; color:#c084fc; cursor:pointer;">
+          <input type="checkbox" id="caVerifiedBadgeChk"> ✓ Selo de Conta Verificada
+        </label>
+      </div>
+
+      <div style="display:flex; justify-content:flex-end; gap:10px;">
+        <button type="button" class="btn-ghost btn-sm" onclick="closeCreateAccountAdminModal()">Cancelar</button>
+        <button type="submit" class="btn-gold btn-sm">✨ Criar Conta Agora</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<script src="/app.js?v=146"></script>
 </body>
 </html>

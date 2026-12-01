@@ -1607,7 +1607,8 @@ function showRouteSection(route) {
 
   document.body.classList.toggle("auth-standalone-active", standaloneAuth);
   document.querySelectorAll(".route-view").forEach(sec => sec.classList.add("hidden"));
-  if (!isArenaRoute && !isOfflineBotMode) document.getElementById("activeArenaSection")?.classList.add("hidden");
+  const isOfflineArenaRoute = !!(salasInfo && (salasInfo.kind === "offline_solo" || salasInfo.kind === "offline_bot"));
+  if (!isArenaRoute && !(isOfflineBotMode && isOfflineArenaRoute)) document.getElementById("activeArenaSection")?.classList.add("hidden");
 
   document.getElementById("navLoginBtn")?.classList.toggle("active", route === "/entrar");
   document.getElementById("navSignupBtn")?.classList.toggle("active", route === "/cadastro");
@@ -5799,7 +5800,9 @@ async function renderMemberProfileRoute() {
   const unlocked = new Set(Array.isArray(currentProfile?.achievements) ? currentProfile.achievements : []);
   document.getElementById("memberKpiPoints").textContent = String(Number(currentProfile?.offline_points || 0) + Number(q.pointsDelta || 0));
   document.getElementById("memberKpiLevel").textContent = String(Math.max(Number(currentProfile?.offline_level || 1), Number(q.level || 1)));
-  document.getElementById("memberKpiCoins").textContent = `🪙 ${Number(currentProfile?.coins || 0) + Number(q.coinsDelta || 0)}`;
+  document.getElementById("memberKpiCoins").textContent = currentProfile?.infinite_coins
+    ? "🪙 ∞"
+    : `🪙 ${Number(currentProfile?.coins || 0) + Number(q.coinsDelta || 0)}`;
   document.getElementById("memberKpiAchievements").textContent = String(unlocked.size);
 
   const badgeEl = document.getElementById("memberProfileVerifiedBadge");
@@ -7163,13 +7166,14 @@ function renderArenaBoard(rebuildGrid = false) {
 
   const gridEl = document.getElementById("arenaWsGrid");
   if (!gridEl) return;
-  const gridSig = Array.isArray(activeRoomState.grid) ? activeRoomState.grid.map(row => row.join("")).join("|") : "";
+  if (!Array.isArray(activeRoomState.grid) || activeRoomState.grid.length < GRID_SIZE) return;
+  const gridSig = activeRoomState.grid.map(row => (Array.isArray(row) ? row.join("") : "")).join("|");
   if (rebuildGrid || gridEl.children.length !== GRID_SIZE * GRID_SIZE || gridEl.dataset.gridSig !== gridSig) {
     gridEl.dataset.gridSig = gridSig;
     gridEl.innerHTML = "";
     for (let r = 0; r < GRID_SIZE; r++) for (let c = 0; c < GRID_SIZE; c++) {
       const cell = document.createElement("div");
-      cell.className = "cell"; cell.dataset.r = r; cell.dataset.c = c; cell.textContent = activeRoomState.grid[r][c];
+      cell.className = "cell"; cell.dataset.r = r; cell.dataset.c = c; cell.textContent = activeRoomState.grid?.[r]?.[c] || "";
       gridEl.appendChild(cell);
     }
   }
@@ -11488,7 +11492,14 @@ function renderAdminMembersTable() {
   if (!tbody) return;
   const isMaster = isAdminUser();
   const q = String(document.getElementById("ctrlMemberSearchInput")?.value || "").trim().toLowerCase();
+  const roleFilter = String(document.getElementById("ctrlMemberRoleFilter")?.value || "all");
+  const statusFilter = String(document.getElementById("ctrlMemberStatusFilter")?.value || "all");
   const filtered = (Array.isArray(cachedUsersForAdmin) ? cachedUsersForAdmin : []).filter(u => {
+    if (roleFilter !== "all" && String(u.role || "user") !== roleFilter) return false;
+    if (statusFilter === "blocked" && !u.is_blocked) return false;
+    if (statusFilter === "active" && u.is_blocked) return false;
+    if (statusFilter === "verified" && !(u.is_verified || u.verified_account)) return false;
+    if (statusFilter === "infinite" && !u.infinite_coins) return false;
     if (!q) return true;
     const hay = `${u.full_name || ""} ${u.email || ""} ${u.phone || ""} ${u.school_cie || ""} ${u.school_name || ""} ${u.role || ""}`.toLowerCase();
     return hay.includes(q);
@@ -11499,47 +11510,47 @@ function renderAdminMembersTable() {
     return;
   }
 
-  const memberStatusLabels = { active: "Ativo", inactive: "Inativo", suspended: "Suspenso" };
-  const subStatusLabels = { active: "Ativa", trial: "Teste", expired: "Expirada", exempt: "Isenta" };
+  const callerIsSuperMaster = isSuperAdminMasterUser();
 
   tbody.innerHTML = filtered.map(u => {
-    const safeEmailJs = escapeJsSingle(u.email || "");
     const safeIdJs = escapeJsSingle(u.id || "");
     const curRole = u.role || "user";
-    const mStatus = memberStatusLabels[u.member_status || "active"] || (u.member_status || "Ativo");
-    const sStatus = subStatusLabels[u.subscription_status || "active"] || (u.subscription_status || "Ativa");
+    const isTargetMaster = !!u.is_super_master || String(u.email || "").toLowerCase() === "fernandosantosgastao@gmail.com";
+    const canModifyTarget = isMaster && (!isTargetMaster || callerIsSuperMaster);
+    const isVerified = !!(u.is_verified || u.verified_account);
+    const isBlocked = !!u.is_blocked;
+    const coinsLabel = u.infinite_coins ? "🪙 ∞ (Infinitas)" : `🪙 ${Number(u.coins || 0)}`;
     const isUnregSchool = String(u.notes || "").toLowerCase().includes("escola não cadastrada") || (!!u.school_name && !u.school_cie);
     const schoolLine = (u.school_cie || u.school_name)
       ? (isUnregSchool
-        ? `<div style="font-size:0.74rem; color:#fde047; margin-top:4px;">⚠️ ${escapeHtml(u.school_name || "Sem nome")} — Escola não cadastrada</div>`
+        ? `<div style="font-size:0.74rem; color:#fde047; margin-top:4px;">⚠️ ${escapeHtml(u.school_name || "Sem nome")}</div>`
         : `<div style="font-size:0.74rem; color:#7dd3fc; margin-top:4px;">🏫 ${escapeHtml(u.school_cie || "")}${u.school_name ? ` — ${escapeHtml(u.school_name)}` : ""}</div>`)
       : "";
-    const phoneLine = u.phone ? `<div style="font-size:0.74rem; color:var(--text-muted);">📞 ${escapeHtml(u.phone)}</div>` : "";
+    const badges = [
+      isTargetMaster ? `<span style="background:rgba(250,204,21,0.2); color:#fde047; border:1px solid rgba(250,204,21,0.5); font-size:0.68rem; font-weight:900; padding:2px 7px; border-radius:999px;">👑 SUPER MASTER</span>` : "",
+      isBlocked ? `<span style="background:rgba(244,63,94,0.2); color:#fda4af; border:1px solid rgba(244,63,94,0.5); font-size:0.68rem; font-weight:900; padding:2px 7px; border-radius:999px;">🚫 BLOQUEADO</span>` : `<span style="color:#4ade80; font-size:0.74rem; font-weight:800;">● Ativo</span>`,
+      u.unlimited_shop ? `<span style="background:rgba(56,189,248,0.18); color:#7dd3fc; font-size:0.68rem; font-weight:800; padding:2px 7px; border-radius:999px;">🛒 Loja Livre</span>` : ""
+    ].filter(Boolean).join(" ");
+
     return `
-      <tr>
+      <tr style="${isBlocked ? "opacity:0.78; background:rgba(244,63,94,0.06);" : ""}">
         <td>
-          <strong>${escapeHtml(u.full_name || "Usuário")}${u.verified_account ? VERIFIED_BADGE_SVG : ""}</strong>
-          <div style="font-size:0.75rem; color:var(--text-muted);">${escapeHtml(u.email || "")}</div>
-          ${phoneLine}
+          <strong>${escapeHtml(u.full_name || "Usuário")}${isVerified ? VERIFIED_BADGE_SVG : ""}</strong>
+          <div style="font-size:0.76rem; color:var(--text-muted);">${escapeHtml(u.email || "")}</div>
         </td>
         <td>
-          ${isMaster
-            ? `<select onchange="controlChangeUserRole('${safeIdJs}', '${safeEmailJs}', this.value)" style="padding:4px 8px; border-radius:6px; background:#0b1c3d; color:#f8fafc;">${Object.keys(ROLE_TITLES).filter(k => k !== "guest").map(r => `<option value="${escapeHtml(r)}" ${curRole === r ? "selected" : ""}>${escapeHtml(ROLE_TITLES[r])}</option>`).join("")}</select>`
-            : `<span>${escapeHtml(ROLE_TITLES[curRole] || curRole)}</span>`}
+          <span style="font-weight:800; color:#e2e8f0;">${escapeHtml(ROLE_TITLES[curRole] || curRole)}</span>
           ${schoolLine}
         </td>
         <td>
-          <div>${escapeHtml(mStatus)}</div>
-          <div style="font-size:0.74rem; color:var(--text-muted);">Assinatura: ${escapeHtml(sStatus)} • <strong style="color:var(--gold);">🪙 ${Number(u.coins || 0)}</strong></div>
+          <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap; margin-bottom:4px;">${badges}</div>
+          <div style="font-size:0.8rem; font-weight:900; color:#fde047;">${coinsLabel}</div>
         </td>
-        <td>
-          <div class="mod-btn-row">
-            <button type="button" class="btn-primary btn-xs" onclick="openEditMemberModal('${safeIdJs}')">✏️ Editar</button>
-            ${isAdminOrModeratorUser() ? `<button type="button" class="btn-gold btn-xs" onclick="openGrantCoinsModal('${safeIdJs}')">🪙 Moedas</button>` : ""}
-            ${isAdminOrModeratorUser() ? `<button type="button" class="btn-xs ${u.verified_account ? "btn-danger" : "btn-success"}" onclick="toggleAdminVerifyAccount('${safeIdJs}', ${u.verified_account ? "false" : "true"})">${u.verified_account ? "✖️ Tirar Selo" : "☑️ Verificar"}</button>` : ""}
-            ${isMaster ? `<button type="button" class="btn-xs ${u.can_publish_posts ? "btn-purple" : "btn-ghost"}" onclick="toggleAdminCanPublishPosts('${safeIdJs}', ${u.can_publish_posts ? "false" : "true"})">${u.can_publish_posts ? "📝 Publica: SIM" : "📝 Publica: NÃO"}</button>` : ""}
-            <button type="button" class="btn-ghost btn-xs" onclick="prefillResetPassword('${safeEmailJs}')">🔑 Senha</button>
-          </div>
+        <td style="text-align:right; white-space:nowrap;">
+          ${canModifyTarget ? `
+            <button type="button" class="btn-gold btn-xs" onclick="openSuperMemberModal('${safeIdJs}')">⚙️ Gerenciar Tudo</button>
+            ${!isTargetMaster ? `<button type="button" class="btn-xs ${isBlocked ? "btn-success" : "btn-danger"}" onclick="quickToggleMemberBlock('${safeIdJs}', ${isBlocked ? "false" : "true"})">${isBlocked ? "🔓 Desbloquear" : "🚫 Bloquear"}</button>` : ""}
+          ` : `<span style="font-size:0.75rem; color:#94a3b8;">🔒 Protegido</span>`}
         </td>
       </tr>
     `;
@@ -12661,8 +12672,9 @@ async function shopRpcCall(fnName, params = {}) {
 async function loadShopCatalogAndInventory(forceRefresh = false) {
   const statusEl = document.getElementById("shopStatusBanner");
   const balEl = document.getElementById("shopCoinsBalance");
+  const isInf = !!currentProfile?.infinite_coins;
   const coinsNow = Number(currentProfile?.coins || 0);
-  if (balEl) balEl.textContent = `🪙 ${coinsNow}`;
+  if (balEl) balEl.textContent = isInf ? "🪙 ∞" : `🪙 ${coinsNow}`;
 
   try {
     const itemsRes = await fetch(`${SUPABASE_URL}/rest/v1/shop_items?select=*&order=sort_order.asc`, {
@@ -12697,7 +12709,7 @@ async function loadShopCatalogAndInventory(forceRefresh = false) {
         if (Array.isArray(inv)) cachedUserInventory = inv;
       }
       const profRes = await fetch(
-        `${SUPABASE_URL}/rest/v1/profiles?select=coins&id=eq.${encodeURIComponent(authSession.user.id)}&limit=1`,
+        `${SUPABASE_URL}/rest/v1/profiles?select=coins,infinite_coins,unlimited_shop,is_blocked&id=eq.${encodeURIComponent(authSession.user.id)}&limit=1`,
         { headers: getHeaders(true) }
       );
       if (profRes.ok) {
@@ -12705,10 +12717,16 @@ async function loadShopCatalogAndInventory(forceRefresh = false) {
         const prof = Array.isArray(profArr) ? profArr[0] : null;
         if (prof) {
           const freshCoins = Number(prof.coins || 0);
-          if (currentProfile) currentProfile.coins = freshCoins;
-          if (balEl) balEl.textContent = `🪙 ${freshCoins}`;
+          if (currentProfile) {
+            currentProfile.coins = freshCoins;
+            currentProfile.infinite_coins = !!prof.infinite_coins;
+            currentProfile.unlimited_shop = !!prof.unlimited_shop;
+            currentProfile.is_blocked = !!prof.is_blocked;
+          }
+          const coinTxt = prof.infinite_coins ? "🪙 ∞" : `🪙 ${freshCoins}`;
+          if (balEl) balEl.textContent = coinTxt;
           const kpiCoins = document.getElementById("memberKpiCoins");
-          if (kpiCoins) kpiCoins.textContent = `🪙 ${freshCoins}`;
+          if (kpiCoins) kpiCoins.textContent = coinTxt;
         }
       }
     } catch (e) {}
@@ -13072,8 +13090,9 @@ function renderQuickShopModal() {
   const balEl = document.getElementById("quickShopCoinsBalance");
   if (!grid || !modal || modal.classList.contains("hidden")) return;
 
+  const isInf = !!currentProfile?.infinite_coins;
   const coinsNow = Number(currentProfile?.coins || 0);
-  if (balEl) balEl.textContent = `🪙 ${coinsNow}`;
+  if (balEl) balEl.textContent = isInf ? "🪙 ∞" : `🪙 ${coinsNow}`;
 
   const powerups = cachedShopItems.filter(it => it.is_active !== false && it.category === "powerup");
   if (!powerups.length) {
@@ -13233,3 +13252,290 @@ window.openQuickShopModal = openQuickShopModal;
 window.closeQuickShopModal = closeQuickShopModal;
 window.useArenaTimePowerup = useArenaTimePowerup;
 window.useArenaShieldPowerup = useArenaShieldPowerup;
+
+
+// =============================================================================
+// CENTRAL SUPER ADMIN: MEMBROS, CONTAS, INVENTÁRIO, BLOQUEIO & PROTEÇÃO MASTER (v145)
+// =============================================================================
+const SUPER_ADMIN_MASTER_EMAIL = "fernandosantosgastao@gmail.com";
+
+function isSuperAdminMasterUser() {
+  const em = String(authSession?.user?.email || currentProfile?.email || "").trim().toLowerCase();
+  return !!(authSession && (em === SUPER_ADMIN_MASTER_EMAIL || currentProfile?.is_super_master));
+}
+
+function switchSuperMemberTab(tabKey) {
+  ["profile", "inventory", "access"].forEach(k => {
+    const cap = k.charAt(0).toUpperCase() + k.slice(1);
+    document.getElementById(`smTab${cap}`)?.classList.toggle("hidden", k !== tabKey);
+    document.getElementById(`smTab${cap}Btn`)?.classList.toggle("active", k === tabKey);
+  });
+}
+
+function toggleSuperMemberPageCheckboxes(allowAll) {
+  document.querySelectorAll(".sm-page-chk").forEach(chk => {
+    chk.disabled = !!allowAll;
+    if (allowAll) chk.checked = true;
+  });
+}
+
+async function openSuperMemberModal(userId) {
+  if (!isAdminUser()) return toast("Apenas administradores podem gerenciar membros.");
+  const u = (cachedUsersForAdmin || []).find(x => String(x.id) === String(userId));
+  if (!u) return toast("Membro não encontrado.");
+
+  const isTargetMaster = !!u.is_super_master || String(u.email || "").toLowerCase() === SUPER_ADMIN_MASTER_EMAIL;
+  if (isTargetMaster && !isSuperAdminMasterUser()) {
+    return toast("🔒 Proteção Super Admin Master: você não pode alterar esta conta.");
+  }
+
+  document.getElementById("superMemberTargetId").value = u.id;
+  document.getElementById("superMemberModalTitle").textContent = `${u.full_name || "Usuário"}${isTargetMaster ? " 👑 (SUPER MASTER)" : ""}`;
+  document.getElementById("superMemberModalSub").textContent = `${u.email || ""} • ID: ${u.id}`;
+
+  const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = v; };
+  const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!v; };
+
+  setVal("smFullNameInput", u.full_name || "");
+  setVal("smEmailInput", u.email || "");
+  setVal("smRoleSelect", u.role || "user");
+  setVal("smNewPasswordInput", "");
+  setChk("smVerifiedChk", !!(u.is_verified || u.verified_account));
+  setChk("smCanPublishChk", !!(u.can_publish_blog || u.can_publish_posts));
+  setChk("smBlockedChk", !!u.is_blocked);
+  setVal("smBlockedReasonInput", u.blocked_reason || "");
+
+  setVal("smCoinsInput", String(Number(u.coins || 0)));
+  setChk("smInfiniteCoinsChk", !!u.infinite_coins);
+  setChk("smUnlimitedShopChk", !!u.unlimited_shop);
+
+  const roleSel = document.getElementById("smRoleSelect");
+  const blkChk = document.getElementById("smBlockedChk");
+  if (roleSel) roleSel.disabled = isTargetMaster;
+  if (blkChk) blkChk.disabled = isTargetMaster;
+
+  const allowedPages = Array.isArray(u.allowed_pages) ? u.allowed_pages : ["*"];
+  const isAllPages = allowedPages.includes("*");
+  setChk("smAllowAllPagesChk", isAllPages);
+  document.querySelectorAll(".sm-page-chk").forEach(chk => {
+    chk.checked = isAllPages || allowedPages.includes(chk.value);
+    chk.disabled = isAllPages;
+  });
+
+  const privs = (u.custom_privileges && typeof u.custom_privileges === "object") ? u.custom_privileges : {};
+  setChk("smPrivManageMembers", !!privs.manage_members);
+  setChk("smPrivManageShop", !!privs.manage_shop);
+  setChk("smPrivManageRooms", !!privs.manage_rooms);
+  setChk("smPrivManageBlog", !!privs.manage_blog);
+
+  const sel = document.getElementById("smGrantItemSelect");
+  if (sel) {
+    sel.innerHTML = (cachedShopItems || DEFAULT_SHOP_CATALOG).map(it =>
+      `<option value="${escapeHtml(it.id)}">${escapeHtml(it.icon || "🎁")} ${escapeHtml(it.name)} (🪙 ${Number(it.price || 0)})</option>`
+    ).join("");
+  }
+
+  switchSuperMemberTab("profile");
+  document.getElementById("superMemberModal")?.classList.remove("hidden");
+  await loadTargetMemberInventoryForAdmin(u.id);
+}
+
+function closeSuperMemberModal() {
+  document.getElementById("superMemberModal")?.classList.add("hidden");
+}
+
+async function loadTargetMemberInventoryForAdmin(userId) {
+  const listEl = document.getElementById("smInventoryList");
+  if (!listEl) return;
+  listEl.innerHTML = `<div style="color:#94a3b8; font-size:0.82rem;">Carregando inventário...</div>`;
+  try {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/user_inventory?select=*&user_id=eq.${encodeURIComponent(userId)}`,
+      { headers: getHeaders(true) }
+    );
+    const items = res.ok ? await res.json().catch(() => []) : [];
+    if (!Array.isArray(items) || !items.length) {
+      listEl.innerHTML = `<div style="color:#94a3b8; font-size:0.82rem;">Nenhum item no inventário deste membro.</div>`;
+      return;
+    }
+    listEl.innerHTML = items.map(inv => {
+      const meta = (cachedShopItems || DEFAULT_SHOP_CATALOG).find(s => s.id === inv.item_id) || { name: inv.item_id, icon: "🎁" };
+      const safeItem = escapeJsSingle(inv.item_id);
+      return `
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 10px; border-radius:10px; background:rgba(15,23,42,0.85); border:1px solid rgba(148,163,184,0.2);">
+          <div>
+            <strong>${escapeHtml(meta.icon || "🎁")} ${escapeHtml(meta.name)}</strong>
+            <span style="font-size:0.78rem; color:#4ade80; font-weight:800; margin-left:6px;">${Number(inv.quantity || 0)}x</span>
+          </div>
+          <div style="display:flex; gap:6px;">
+            <button type="button" class="btn-ghost btn-xs" onclick="adminAdjustMemberInventory('${safeItem}', 1)">+1</button>
+            <button type="button" class="btn-ghost btn-xs" onclick="adminAdjustMemberInventory('${safeItem}', -1)">-1</button>
+            <button type="button" class="btn-danger btn-xs" onclick="adminAdjustMemberInventory('${safeItem}', 0, 0)">🗑️</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+  } catch (e) {
+    listEl.innerHTML = `<div style="color:#fda4af; font-size:0.82rem;">Erro ao carregar inventário.</div>`;
+  }
+}
+
+async function adminGrantItemToMember() {
+  const targetId = document.getElementById("superMemberTargetId")?.value;
+  const itemId = document.getElementById("smGrantItemSelect")?.value;
+  const qty = Math.max(1, parseInt(document.getElementById("smGrantItemQtyInput")?.value || "1", 10) || 1);
+  if (!targetId || !itemId) return;
+  await adminAdjustMemberInventory(itemId, qty);
+}
+
+async function adminAdjustMemberInventory(itemId, delta = 1, setQty = null) {
+  const targetId = document.getElementById("superMemberTargetId")?.value;
+  if (!targetId) return;
+  try {
+    await shopRpcCall("admin_manage_member_inventory", {
+      p_target_id: targetId,
+      p_item_id: itemId,
+      p_delta: delta,
+      p_set_qty: setQty
+    });
+    toast("Inventário atualizado com sucesso!");
+    await loadTargetMemberInventoryForAdmin(targetId);
+  } catch (err) {
+    toast(err?.message || "Erro ao alterar inventário (verifique se rodou update_super_admin_membros.sql).");
+  }
+}
+
+async function submitSuperMemberPassword() {
+  const targetId = document.getElementById("superMemberTargetId")?.value;
+  const newPass = String(document.getElementById("smNewPasswordInput")?.value || "");
+  if (!targetId) return;
+  if (newPass.length < 6) return toast("A nova senha deve ter no mínimo 6 caracteres.");
+  try {
+    await shopRpcCall("admin_set_member_password", { p_target_id: targetId, p_new_password: newPass });
+    document.getElementById("smNewPasswordInput").value = "";
+    toast("🔑 Senha alterada com sucesso!");
+  } catch (err) {
+    toast(err?.message || "Erro ao alterar senha.");
+  }
+}
+
+async function saveSuperMemberAllChanges() {
+  const targetId = document.getElementById("superMemberTargetId")?.value;
+  if (!targetId) return;
+  const allowAll = !!document.getElementById("smAllowAllPagesChk")?.checked;
+  const pages = allowAll
+    ? ["*"]
+    : Array.from(document.querySelectorAll(".sm-page-chk:checked")).map(c => c.value);
+
+  const customPrivs = {
+    manage_members: !!document.getElementById("smPrivManageMembers")?.checked,
+    manage_shop: !!document.getElementById("smPrivManageShop")?.checked,
+    manage_rooms: !!document.getElementById("smPrivManageRooms")?.checked,
+    manage_blog: !!document.getElementById("smPrivManageBlog")?.checked
+  };
+
+  try {
+    await shopRpcCall("admin_manage_member_full", {
+      p_target_id: targetId,
+      p_full_name: String(document.getElementById("smFullNameInput")?.value || "").trim(),
+      p_email: String(document.getElementById("smEmailInput")?.value || "").trim().toLowerCase(),
+      p_role: String(document.getElementById("smRoleSelect")?.value || "user"),
+      p_coins: Math.max(0, parseInt(document.getElementById("smCoinsInput")?.value || "0", 10) || 0),
+      p_is_verified: !!document.getElementById("smVerifiedChk")?.checked,
+      p_can_publish_blog: !!document.getElementById("smCanPublishChk")?.checked,
+      p_is_blocked: !!document.getElementById("smBlockedChk")?.checked,
+      p_blocked_reason: String(document.getElementById("smBlockedReasonInput")?.value || "").trim(),
+      p_infinite_coins: !!document.getElementById("smInfiniteCoinsChk")?.checked,
+      p_unlimited_shop: !!document.getElementById("smUnlimitedShopChk")?.checked,
+      p_allowed_pages: pages,
+      p_custom_privileges: customPrivs
+    });
+    toast("✅ Todas as alterações do membro foram salvas!");
+    closeSuperMemberModal();
+    if (typeof refreshControlPanel === "function") await refreshControlPanel(false);
+  } catch (err) {
+    toast(err?.message || "Erro ao salvar alterações (rode update_super_admin_membros.sql no Supabase).");
+  }
+}
+
+async function quickToggleMemberBlock(userId, nextBlocked) {
+  if (!isAdminUser()) return toast("Apenas administradores podem bloquear contas.");
+  const reason = nextBlocked ? (prompt("Motivo do bloqueio (opcional):", "Bloqueado pela administração") || "") : "";
+  try {
+    await shopRpcCall("admin_toggle_member_block", {
+      p_target_id: userId,
+      p_blocked: !!nextBlocked,
+      p_reason: reason
+    });
+    toast(nextBlocked ? "🚫 Login do usuário bloqueado!" : "🔓 Usuário desbloqueado!");
+    if (typeof refreshControlPanel === "function") await refreshControlPanel(false);
+  } catch (err) {
+    toast(err?.message || "Erro ao alterar bloqueio.");
+  }
+}
+
+function openCreateAccountAdminModal() {
+  if (!isAdminUser()) return toast("Apenas administradores podem criar contas pelo painel.");
+  document.getElementById("caFullNameInput").value = "";
+  document.getElementById("caEmailInput").value = "";
+  document.getElementById("caPasswordInput").value = "";
+  document.getElementById("caRoleSelect").value = "user";
+  document.getElementById("caCoinsInput").value = "0";
+  document.getElementById("caEmailConfirmedChk").checked = true;
+  document.getElementById("caInfiniteCoinsChk").checked = false;
+  document.getElementById("caUnlimitedShopChk").checked = false;
+  document.getElementById("caVerifiedBadgeChk").checked = false;
+  document.getElementById("createAccountAdminModal")?.classList.remove("hidden");
+}
+
+function closeCreateAccountAdminModal() {
+  document.getElementById("createAccountAdminModal")?.classList.add("hidden");
+}
+
+async function submitCreateAccountAdmin() {
+  if (!isAdminUser()) return toast("Apenas administradores podem criar contas.");
+  const fullName = String(document.getElementById("caFullNameInput")?.value || "").trim();
+  const email = String(document.getElementById("caEmailInput")?.value || "").trim().toLowerCase();
+  const password = String(document.getElementById("caPasswordInput")?.value || "");
+  const role = String(document.getElementById("caRoleSelect")?.value || "user");
+  const coins = Math.max(0, parseInt(document.getElementById("caCoinsInput")?.value || "0", 10) || 0);
+  const emailConfirmed = !!document.getElementById("caEmailConfirmedChk")?.checked;
+  const infiniteCoins = !!document.getElementById("caInfiniteCoinsChk")?.checked;
+  const unlimitedShop = !!document.getElementById("caUnlimitedShopChk")?.checked;
+  const isVerified = !!document.getElementById("caVerifiedBadgeChk")?.checked;
+
+  try {
+    await shopRpcCall("admin_create_account_full", {
+      p_full_name: fullName,
+      p_email: email,
+      p_password: password,
+      p_role: role,
+      p_email_confirmed: emailConfirmed,
+      p_coins: coins,
+      p_infinite_coins: infiniteCoins,
+      p_unlimited_shop: unlimitedShop,
+      p_is_verified: isVerified,
+      p_allowed_pages: ["*"],
+      p_custom_privileges: {}
+    });
+    toast(`✨ Conta "${email}" criada com sucesso!`);
+    closeCreateAccountAdminModal();
+    if (typeof refreshControlPanel === "function") await refreshControlPanel(false);
+  } catch (err) {
+    toast(err?.message || "Erro ao criar conta (verifique se rodou update_super_admin_membros.sql).");
+  }
+}
+
+window.isSuperAdminMasterUser = isSuperAdminMasterUser;
+window.switchSuperMemberTab = switchSuperMemberTab;
+window.toggleSuperMemberPageCheckboxes = toggleSuperMemberPageCheckboxes;
+window.openSuperMemberModal = openSuperMemberModal;
+window.closeSuperMemberModal = closeSuperMemberModal;
+window.adminGrantItemToMember = adminGrantItemToMember;
+window.adminAdjustMemberInventory = adminAdjustMemberInventory;
+window.submitSuperMemberPassword = submitSuperMemberPassword;
+window.saveSuperMemberAllChanges = saveSuperMemberAllChanges;
+window.quickToggleMemberBlock = quickToggleMemberBlock;
+window.openCreateAccountAdminModal = openCreateAccountAdminModal;
+window.closeCreateAccountAdminModal = closeCreateAccountAdminModal;
+window.submitCreateAccountAdmin = submitCreateAccountAdmin;
