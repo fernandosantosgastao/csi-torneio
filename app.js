@@ -4759,15 +4759,22 @@ function buildWordSearchMatrix(seedStr, wordsList) {
 
   for (const item of sorted) {
     let ok = false, attempts = 0;
-    while (!ok && attempts < 400) {
+    const isShortWord = item.word.length <= 2;
+    while (!ok && attempts < 500) {
       attempts++;
       const [dr, dc] = dirs[Math.floor(rng() * dirs.length)], r0 = Math.floor(rng() * GRID_SIZE), c0 = Math.floor(rng() * GRID_SIZE);
       const r1 = r0 + dr * (item.word.length - 1), c1 = c0 + dc * (item.word.length - 1);
       if (r1 < 0 || r1 >= GRID_SIZE || c1 < 0 || c1 >= GRID_SIZE) continue;
+      const requireEmptyOnly = isShortWord && attempts <= 350;
       let free = true; const coords = [];
       for (let i = 0; i < item.word.length; i++) {
         const r = r0 + dr * i, c = c0 + dc * i;
-        if (grid[r][c] !== "" && grid[r][c] !== item.word[i]) { free = false; break; }
+        if (requireEmptyOnly) {
+          if (grid[r][c] !== "") { free = false; break; }
+        } else if (grid[r][c] !== "" && grid[r][c] !== item.word[i]) {
+          free = false;
+          break;
+        }
         coords.push(`${r},${c}`);
       }
       if (free) { coords.forEach((coord, idx) => { const [rr, cc] = coord.split(",").map(Number); grid[rr][cc] = item.word[idx]; }); placements.push({ word: item.word, coords }); ok = true; }
@@ -7576,17 +7583,9 @@ function attachPointerSelectionToGrid(gridId) {
 function isSingleCellOneLetterWordPlacement(coord) {
   if (!coord || !activeRoomState?.grid) return false;
   const letter = String(activeRoomState.grid?.[coord.r]?.[coord.c] || "").toUpperCase();
-  if (!letter) return false;
+  if (!letter || letter.length !== 1) return false;
   const story = STORIES[(activeRoomState.storyIdx || 0) % STORIES.length];
-  const oneLetterWords = (story?.words || []).filter(w => w.word === letter && !activeRoomState.claimedWords?.[w.word]);
-  if (!oneLetterWords.length) return false;
-  const placements = activeRoomState.wordPlacements || [];
-  if (!placements.length) return true;
-  const key = `${coord.r},${coord.c}`;
-  return oneLetterWords.some(w => {
-    const pl = placements.find(p => String(p.word || "").toUpperCase() === w.word);
-    return pl && Array.isArray(pl.coords) && pl.coords.length === 1 && pl.coords[0] === key;
-  });
+  return (story?.words || []).some(w => w.word === letter && !activeRoomState.claimedWords?.[w.word]);
 }
 
 function finishPointerSelection() {
@@ -7603,20 +7602,18 @@ function finishPointerSelection() {
     }
     if (selectedCoords.length === 1 && gridEl) {
       const clicked = selectedCoords[0];
+      if (isSingleCellOneLetterWordPlacement(clicked)) {
+        tapStartCoord = null;
+        evaluateArenaWordSelection();
+        document.querySelectorAll("#arenaWsGrid .cell.selected, #focusWsGrid .cell.selected").forEach(c => c.classList.remove("selected"));
+        return;
+      }
       if (!tapStartCoord) {
-        if (isSingleCellOneLetterWordPlacement(clicked)) {
-          evaluateArenaWordSelection();
-          document.querySelectorAll("#arenaWsGrid .cell.selected, #focusWsGrid .cell.selected").forEach(c => c.classList.remove("selected"));
-          return;
-        }
         tapStartCoord = clicked;
         return;
       }
       if (tapStartCoord.r === clicked.r && tapStartCoord.c === clicked.c) {
         tapStartCoord = null;
-        if (isSingleCellOneLetterWordPlacement(clicked)) {
-          evaluateArenaWordSelection();
-        }
         document.querySelectorAll("#arenaWsGrid .cell.selected, #focusWsGrid .cell.selected").forEach(c => c.classList.remove("selected"));
         return;
       }
@@ -7665,21 +7662,26 @@ function evaluateArenaWordSelection() {
   resetGuestInactivityTimer();
   const wordStr = selectedCoords.map(p => activeRoomState.grid[p.r][p.c]).join("");
   const revStr = wordStr.split("").reverse().join("");
-  const found = STORIES[(activeRoomState.storyIdx || 0) % STORIES.length].words.find(w => w.word === wordStr || w.word === revStr);
+  const storyWords = STORIES[(activeRoomState.storyIdx || 0) % STORIES.length]?.words || [];
+  const found =
+    storyWords.find(w => (w.word === wordStr || w.word === revStr) && !activeRoomState.claimedWords?.[w.word]) ||
+    storyWords.find(w => w.word === wordStr || w.word === revStr);
   if (!found) return;
 
-  if (found.word.length <= 2) {
-    const placement = (activeRoomState.wordPlacements || []).find(pl => String(pl.word || "").toUpperCase() === found.word);
-    if (placement && Array.isArray(placement.coords)) {
-      const selKeys = selectedCoords.map(p => `${p.r},${p.c}`);
-      const fwd = selKeys.join("|");
-      const rev = [...selKeys].reverse().join("|");
-      const target = placement.coords.join("|");
-      if (fwd !== target && rev !== target) return;
-    }
+  if (activeRoomState.claimedWords?.[found.word]) return toast(`Palavra já encontrada por ${activeRoomState.claimedWords[found.word].by}.`);
+
+  if (!Array.isArray(activeRoomState.wordPlacements)) activeRoomState.wordPlacements = [];
+  const selKeys = selectedCoords.map(p => `${p.r},${p.c}`);
+  const orderedKeys = found.word === wordStr ? selKeys : [...selKeys].reverse();
+  const existingIdx = activeRoomState.wordPlacements.findIndex(
+    pl => String(pl.word || "").toUpperCase() === found.word
+  );
+  if (existingIdx >= 0) {
+    activeRoomState.wordPlacements[existingIdx] = { word: found.word, coords: orderedKeys };
+  } else {
+    activeRoomState.wordPlacements.push({ word: found.word, coords: orderedKeys });
   }
 
-  if (activeRoomState.claimedWords?.[found.word]) return toast(`Palavra já encontrada por ${activeRoomState.claimedWords[found.word].by}.`);
   openGrammarQuiz(found);
 }
 
