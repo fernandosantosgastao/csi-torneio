@@ -13,7 +13,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png?v=112">
   <link rel="icon" type="image/png" sizes="512x512" href="/icons/icon-512.png?v=112">
   <link rel="apple-touch-icon" href="/icons/icon-192.png?v=112">
-  <link rel="stylesheet" href="/style.css?v=135">
+  <link rel="stylesheet" href="/style.css?v=136">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
   <style>
     :root {
@@ -3033,6 +3033,102 @@
     </div>
 
     <div id="adminPageStories" class="admin-subpage hidden">
+      <div class="card" id="adminStageRulesEditorCard" style="margin-bottom:16px; border:1.5px solid rgba(56,189,248,0.45); background:linear-gradient(145deg, rgba(16,32,70,0.94), rgba(7,16,38,0.98));">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+          <div>
+            <h2 style="margin:0; color:var(--gold);">🎛️ Editor de Regras por Nível e Fase</h2>
+            <p style="margin:4px 0 0 0; font-size:0.84rem; color:#cbd5e1;">Defina dificuldade, tipos de contas matemáticas, gêneros de texto e direções das palavras para cada Nível e Fase.</p>
+          </div>
+        </div>
+
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap:10px; margin-bottom:12px;">
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="stageRuleLevelInput">Nível</label>
+            <input type="number" id="stageRuleLevelInput" min="1" max="50" value="1" onchange="loadSelectedStageRuleIntoEditor()">
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="stageRulePhaseInput">Fase</label>
+            <input type="number" id="stageRulePhaseInput" min="1" max="50" value="1" onchange="loadSelectedStageRuleIntoEditor()">
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label for="stageRuleDifficultySelect">1. Dificuldade</label>
+            <select id="stageRuleDifficultySelect">
+              <option value="facil">🟢 Fácil</option>
+              <option value="normal" selected>🔵 Médio (Normal)</option>
+              <option value="dificil">🟠 Difícil</option>
+              <option value="extremo">🔴 Extremo</option>
+              <option value="ef1_1">1º Ano EF I</option>
+              <option value="ef1_2">2º Ano EF I</option>
+              <option value="ef1_3">3º Ano EF I</option>
+              <option value="ef1_4">4º Ano EF I</option>
+              <option value="ef1_5">5º Ano EF I</option>
+              <option value="ef2_6">6º Ano EF II</option>
+              <option value="ef2_7">7º Ano EF II</option>
+              <option value="ef2_8">8º Ano EF II</option>
+              <option value="ef2_9">9º Ano EF II</option>
+              <option value="em_1">1º Ano EM</option>
+              <option value="em_2">2º Ano EM</option>
+              <option value="em_3">3º Ano EM</option>
+            </select>
+          </div>
+        </div>
+
+        <div style="padding:10px 12px; border-radius:10px; background:rgba(15,23,42,0.7); border:1px solid rgba(148,163,184,0.2); margin-bottom:10px;">
+          <div style="font-size:0.78rem; font-weight:800; color:#fde047; margin-bottom:6px;">2. TIPOS DE QUESTÃO MATEMÁTICA:</div>
+          <div style="display:flex; gap:12px; flex-wrap:wrap; font-size:0.82rem; font-weight:700;">
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" class="stage-rule-math-chk" value="add" checked> ➕ Soma</label>
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" class="stage-rule-math-chk" value="sub" checked> ➖ Subtração</label>
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" class="stage-rule-math-chk" value="mul" checked> ✖️ Multiplicação</label>
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" class="stage-rule-math-chk" value="div" checked> ➗ Divisão</label>
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" class="stage-rule-math-chk" value="potencia"> ⚡ Potência / Raiz</label>
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" class="stage-rule-math-chk" value="frac_pct"> 🍕 Fração / %</label>
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" class="stage-rule-math-chk" value="alg_func"> 📐 Equação / Álgebra</label>
+          </div>
+        </div>
+
+        <div style="padding:10px 12px; border-radius:10px; background:rgba(15,23,42,0.7); border:1px solid rgba(148,163,184,0.2); margin-bottom:10px;">
+          <div style="font-size:0.78rem; font-weight:800; color:#7dd3fc; margin-bottom:6px;">3. TIPOS DE TEXTO (GÊNEROS):</div>
+          <div style="display:flex; gap:12px; flex-wrap:wrap; font-size:0.82rem; font-weight:700;">
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" class="stage-rule-genre-chk" value="Todos" checked> 📚 Todos</label>
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" class="stage-rule-genre-chk" value="Conto"> Conto</label>
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" class="stage-rule-genre-chk" value="Fábula"> Fábula</label>
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" class="stage-rule-genre-chk" value="Crônica"> Crônica</label>
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" class="stage-rule-genre-chk" value="Notícia"> Notícia</label>
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" class="stage-rule-genre-chk" value="Poema"> Poema</label>
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" class="stage-rule-genre-chk" value="Lenda"> Lenda</label>
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" class="stage-rule-genre-chk" value="Mistério"> Mistério</label>
+          </div>
+        </div>
+
+        <div style="padding:10px 12px; border-radius:10px; background:rgba(15,23,42,0.7); border:1px solid rgba(148,163,184,0.2); margin-bottom:12px;">
+          <div style="font-size:0.78rem; font-weight:800; color:#34d399; margin-bottom:6px;">4. COMO AS PALAVRAS APARECEM NO TABULEIRO:</div>
+          <div style="display:flex; gap:12px; flex-wrap:wrap; font-size:0.82rem; font-weight:700;">
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" class="stage-rule-dir-chk" value="h_fwd" checked> ➡️ Horizontal</label>
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" class="stage-rule-dir-chk" value="h_rev"> ⬅️ Trás pra frente (Horiz.)</label>
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" class="stage-rule-dir-chk" value="v_fwd" checked> ⬇️ Vertical</label>
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" class="stage-rule-dir-chk" value="v_rev"> ⬆️ De baixo pra cima (Vert.)</label>
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" class="stage-rule-dir-chk" value="d_down" checked> ↘️ Diagonal descendo</label>
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" class="stage-rule-dir-chk" value="d_up" checked> ↗️ Diagonal subindo</label>
+            <label style="display:inline-flex; align-items:center; gap:5px; cursor:pointer;"><input type="checkbox" class="stage-rule-dir-chk" value="d_rev"> ↖️ Diagonal invertida</label>
+          </div>
+        </div>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:12px;">
+          <button type="button" class="btn-gold btn-sm" onclick="saveStageRuleFromEditor()">💾 Salvar Regra do Nível/Fase</button>
+          <button type="button" class="btn-danger btn-sm" onclick="deleteSelectedStageRule()">🗑️ Remover Regra</button>
+        </div>
+
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr><th>NÍVEL / FASE</th><th>DIFICULDADE</th><th>QUESTÕES</th><th>TEXTOS</th><th>DIREÇÕES</th><th>AÇÕES</th></tr>
+            </thead>
+            <tbody id="adminStageRulesTableBody">
+              <tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Nenhuma regra personalizada configurada ainda.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
       <div class="card card-teacher" style="margin-bottom:16px;">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
           <div>
@@ -4335,6 +4431,6 @@
 
 <script src="/qrcode.min.js"></script>
 <script src="/jsQR.min.js"></script>
-<script src="/app.js?v=135"></script>
+<script src="/app.js?v=136"></script>
 </body>
 </html>

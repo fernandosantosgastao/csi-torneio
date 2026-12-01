@@ -1539,6 +1539,8 @@ function setControlSubpageVisibility(subKey) {
   else if (effectiveSubKey === "stories") {
     document.getElementById("adminPageStories")?.classList.remove("hidden");
     loadPublishedStoriesFromDb().catch(() => {});
+    loadSelectedStageRuleIntoEditor();
+    renderAdminStageRulesTable();
   }
   else if (effectiveSubKey === "focus_visual") {
     document.getElementById("adminPageFocusVisual")?.classList.remove("hidden");
@@ -4822,11 +4824,39 @@ function buildSeedRng(seed) {
   return function() { h += 0x6D2B79F5; let t = Math.imul(h ^ (h >>> 15), 1 | h); t ^= t + Math.imul(t ^ (t >>> 7), 61 | t); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
-function buildWordSearchMatrix(seedStr, wordsList) {
+const WORD_DIR_VECTORS = {
+  h_fwd: [[0, 1]],
+  h_rev: [[0, -1]],
+  v_fwd: [[1, 0]],
+  v_rev: [[-1, 0]],
+  d_down: [[1, 1]],
+  d_up: [[-1, 1]],
+  d_rev: [[-1, -1], [1, -1]]
+};
+
+function getStageRuleConfig(levelNum = 1, phaseNum = 1) {
+  const map = (focusVisualConfig && typeof focusVisualConfig.stageRules === "object" && focusVisualConfig.stageRules) || {};
+  const lv = Math.max(1, Number(levelNum || 1));
+  const ph = Math.max(1, Number(phaseNum || 1));
+  return map[`N${lv}_F${ph}`] || map[`N${ph}_F${ph}`] || null;
+}
+
+function resolveWordDirsForStage(stageNum = 1) {
+  const rule = getStageRuleConfig(stageNum, stageNum);
+  const keys = Array.isArray(rule?.wordDirs) && rule.wordDirs.length ? rule.wordDirs : ["h_fwd", "v_fwd", "d_down", "d_up"];
+  const dirs = [];
+  keys.forEach(k => {
+    (WORD_DIR_VECTORS[k] || []).forEach(v => dirs.push(v));
+  });
+  return dirs.length ? dirs : [[0, 1], [1, 0], [1, 1], [-1, 1]];
+}
+
+function buildWordSearchMatrix(seedStr, wordsList, customDirs = null) {
   const rng = buildSeedRng(seedStr);
   const grid = Array.from({ length: GRID_SIZE }, () => Array(GRID_SIZE).fill(""));
   const placements = [];
-  const dirs = [[0, 1], [1, 0], [1, 1], [-1, 1]];
+  const stageNum = Number(activeRoomState?.stage || 1);
+  const dirs = Array.isArray(customDirs) && customDirs.length ? customDirs : resolveWordDirsForStage(stageNum);
   const sorted = [...wordsList].sort((a, b) => b.word.length - a.word.length);
 
   for (const item of sorted) {
@@ -7329,10 +7359,14 @@ function generateMathProblem() {
   const story = STORIES[(activeRoomState?.storyIdx || 0) % STORIES.length];
   const setting = story?.mathSetting || "no laboratório";
   const item = (story?.mathItems || ["itens"])[Math.floor(Math.random() * (story?.mathItems?.length || 1))];
-  const diff = String(activeRoomState?.difficulty || activeRoomState?.rules?.difficulty || "ef1_5").toLowerCase();
-  const allowedOps = Array.isArray(activeRoomState?.rules?.mathOps) && activeRoomState.rules.mathOps.length
-    ? activeRoomState.rules.mathOps
-    : ["add", "sub", "mul", "div"];
+  const stageNum = Number(activeRoomState?.stage || 1);
+  const stageRule = getStageRuleConfig(stageNum, stageNum);
+  const diff = String(stageRule?.difficulty || activeRoomState?.difficulty || activeRoomState?.rules?.difficulty || "ef1_5").toLowerCase();
+  const allowedOps = Array.isArray(stageRule?.mathOps) && stageRule.mathOps.length
+    ? stageRule.mathOps
+    : (Array.isArray(activeRoomState?.rules?.mathOps) && activeRoomState.rules.mathOps.length
+      ? activeRoomState.rules.mathOps
+      : ["add", "sub", "mul", "div"]);
 
   const gradeTierMap = {
     ef1_1: 1, facil: 2, ef1_2: 2, ef1_3: 3, ef1_4: 4, ef1_5: 5, normal: 5,
@@ -7347,7 +7381,19 @@ function generateMathProblem() {
   let question = "";
   let ans = 0;
 
-  if (opKey === "alg_func" || (tier >= 10 && !allowedOps.includes("add") && opKey === "alg_func")) {
+  if (opKey === "potencia") {
+    op = "POTENCIA / RAIZ";
+    if (Math.random() < 0.5) {
+      const base = Math.floor(Math.random() * (tier <= 5 ? 6 : 11)) + 2;
+      const exp = tier <= 6 ? 2 : (Math.random() < 0.7 ? 2 : 3);
+      ans = Math.pow(base, exp);
+      question = `Para abrir o cofre ${setting}, calcule o valor da potência: ${base}^${exp}`;
+    } else {
+      const root = Math.floor(Math.random() * (tier <= 5 ? 8 : 14)) + 2;
+      ans = root;
+      question = `Qual é a raiz quadrada exata de ${root * root} encontrada nas pistas ${setting}?`;
+    }
+  } else if (opKey === "alg_func" || (tier >= 10 && !allowedOps.includes("add") && opKey === "alg_func")) {
     op = "ALGEBRA / FUNCOES";
     if (tier >= 12) {
       const n = Math.floor(Math.random() * 4) + 4;
@@ -9341,6 +9387,7 @@ function mergeFocusVisualDefaults(raw) {
   return {
     disabled: !!src.disabled,
     disabledMessage: String(src.disabledMessage || def.disabledMessage),
+    stageRules: (src.stageRules && typeof src.stageRules === "object") ? { ...src.stageRules } : {},
     profiles: {
       mobile_portrait: { ...def.profiles.mobile_portrait, ...(src.profiles?.mobile_portrait || {}) },
       mobile_landscape: { ...def.profiles.mobile_landscape, ...(src.profiles?.mobile_landscape || {}) },
@@ -9348,6 +9395,101 @@ function mergeFocusVisualDefaults(raw) {
       desktop: { ...def.profiles.desktop, ...(src.profiles?.desktop || {}) }
     }
   };
+}
+
+function loadSelectedStageRuleIntoEditor() {
+  const lv = Math.max(1, parseInt(document.getElementById("stageRuleLevelInput")?.value || "1", 10) || 1);
+  const ph = Math.max(1, parseInt(document.getElementById("stageRulePhaseInput")?.value || "1", 10) || 1);
+  const rule = getStageRuleConfig(lv, ph);
+  const diffSel = document.getElementById("stageRuleDifficultySelect");
+  if (diffSel) diffSel.value = rule?.difficulty || "normal";
+  const mathSet = new Set(Array.isArray(rule?.mathOps) && rule.mathOps.length ? rule.mathOps : ["add", "sub", "mul", "div"]);
+  document.querySelectorAll(".stage-rule-math-chk").forEach(chk => { chk.checked = mathSet.has(chk.value); });
+  const genreSet = new Set(Array.isArray(rule?.textGenres) && rule.textGenres.length ? rule.textGenres : ["Todos"]);
+  document.querySelectorAll(".stage-rule-genre-chk").forEach(chk => { chk.checked = genreSet.has(chk.value); });
+  const dirSet = new Set(Array.isArray(rule?.wordDirs) && rule.wordDirs.length ? rule.wordDirs : ["h_fwd", "v_fwd", "d_down", "d_up"]);
+  document.querySelectorAll(".stage-rule-dir-chk").forEach(chk => { chk.checked = dirSet.has(chk.value); });
+}
+
+function renderAdminStageRulesTable() {
+  const tbody = document.getElementById("adminStageRulesTableBody");
+  if (!tbody) return;
+  const map = (focusVisualConfig && typeof focusVisualConfig.stageRules === "object" && focusVisualConfig.stageRules) || {};
+  const entries = Object.entries(map).sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true }));
+  if (!entries.length) {
+    tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Nenhuma regra personalizada configurada ainda.</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = entries.map(([key, r]) => `
+    <tr>
+      <td><strong style="color:var(--gold);">Nível ${Number(r.level || 1)} • Fase ${Number(r.phase || 1)}</strong></td>
+      <td>${escapeHtml(r.difficulty || "normal")}</td>
+      <td style="font-size:0.78rem;">${escapeHtml((r.mathOps || []).join(", "))}</td>
+      <td style="font-size:0.78rem;">${escapeHtml((r.textGenres || ["Todos"]).join(", "))}</td>
+      <td style="font-size:0.78rem;">${escapeHtml((r.wordDirs || []).join(", "))}</td>
+      <td>
+        <div class="mod-btn-row">
+          <button type="button" class="btn-primary btn-xs" onclick="editStageRuleKey('${escapeJsSingle(key)}')">✏️ Editar</button>
+          <button type="button" class="btn-danger btn-xs" onclick="deleteStageRuleByKey('${escapeJsSingle(key)}')">🗑️</button>
+        </div>
+      </td>
+    </tr>
+  `).join("");
+}
+
+function editStageRuleKey(key) {
+  const r = focusVisualConfig?.stageRules?.[key];
+  if (!r) return;
+  const lvEl = document.getElementById("stageRuleLevelInput");
+  const phEl = document.getElementById("stageRulePhaseInput");
+  if (lvEl) lvEl.value = String(Number(r.level || 1));
+  if (phEl) phEl.value = String(Number(r.phase || 1));
+  loadSelectedStageRuleIntoEditor();
+}
+
+async function saveStageRuleFromEditor() {
+  if (!isAdminUser()) return toast("Apenas o administrador pode salvar regras de níveis e fases.");
+  const level = Math.max(1, parseInt(document.getElementById("stageRuleLevelInput")?.value || "1", 10) || 1);
+  const phase = Math.max(1, parseInt(document.getElementById("stageRulePhaseInput")?.value || "1", 10) || 1);
+  const difficulty = String(document.getElementById("stageRuleDifficultySelect")?.value || "normal");
+  const mathOps = Array.from(document.querySelectorAll(".stage-rule-math-chk:checked")).map(el => el.value);
+  const textGenres = Array.from(document.querySelectorAll(".stage-rule-genre-chk:checked")).map(el => el.value);
+  const wordDirs = Array.from(document.querySelectorAll(".stage-rule-dir-chk:checked")).map(el => el.value);
+  if (!mathOps.length) return toast("Selecione pelo menos 1 tipo de questão matemática.");
+  if (!wordDirs.length) return toast("Selecione pelo menos 1 direção para as palavras no tabuleiro.");
+
+  if (!focusVisualConfig.stageRules || typeof focusVisualConfig.stageRules !== "object") {
+    focusVisualConfig.stageRules = {};
+  }
+  const key = `N${level}_F${phase}`;
+  focusVisualConfig.stageRules[key] = {
+    level,
+    phase,
+    difficulty,
+    mathOps,
+    textGenres: textGenres.length ? textGenres : ["Todos"],
+    wordDirs
+  };
+  const ok = await persistFocusVisualConfigToServer();
+  renderAdminStageRulesTable();
+  toast(ok ? `✅ Regra salva para Nível ${level} • Fase ${phase}!` : "⚠️ Salvo localmente (verifique conexão com servidor).");
+}
+
+async function deleteSelectedStageRule() {
+  const lv = Math.max(1, parseInt(document.getElementById("stageRuleLevelInput")?.value || "1", 10) || 1);
+  const ph = Math.max(1, parseInt(document.getElementById("stageRulePhaseInput")?.value || "1", 10) || 1);
+  await deleteStageRuleByKey(`N${lv}_F${ph}`);
+}
+
+async function deleteStageRuleByKey(key) {
+  if (!isAdminUser()) return toast("Acesso negado.");
+  if (focusVisualConfig?.stageRules?.[key]) {
+    delete focusVisualConfig.stageRules[key];
+    await persistFocusVisualConfigToServer();
+    renderAdminStageRulesTable();
+    loadSelectedStageRuleIntoEditor();
+    toast("🗑️ Regra removida.");
+  }
 }
 
 let focusVisualConfig = (() => {
