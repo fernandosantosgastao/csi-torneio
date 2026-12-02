@@ -81,9 +81,18 @@ const ROLE_TITLES = {
   moderator: "Moderador",
   qa_tester: "Equipe de testes",
   teacher: "Professor",
-  admin: "Administrador",
-  bot_server_test: "Diagnóstico"
+  admin: "Administrador"
 };
+
+function normalizeCanonicalRole(rawRole) {
+  const r = String(rawRole || "").trim().toLowerCase();
+  if (r === "admin" || r === "administrator" || r === "adm" || r === "administrador") return "admin";
+  if (r === "moderator" || r === "moderador" || r === "gm") return "moderator";
+  if (r === "teacher" || r === "professor") return "teacher";
+  if (r === "operator" || r === "operador") return "operator";
+  if (r === "qa_tester" || r === "qa" || r === "bot_test" || r === "bot_server_test") return "qa_tester";
+  return "user";
+}
 
 const STORIES = [
   {
@@ -485,7 +494,7 @@ function teardownActiveRoomSession(options = {}) {
 function canLockOrTesterAccessRoom() {
   if (!authSession) return false;
   const r = getEffectiveRole();
-  return r === "admin" || r === "moderator" || r === "qa_tester" || r === "bot_server_test";
+  return r === "admin" || r === "moderator";
 }
 
 function isRoomLockedForNormalUsers(row) {
@@ -1042,13 +1051,10 @@ async function handleRecoveryCallbackFromUrl() {
 
 function getEffectiveRole() {
   if (!authSession || !authSession.access_token) return "guest";
-  const r = String(currentProfile?.role || "user").trim().toLowerCase();
-  if (r === "admin" || r === "administrator" || r === "adm") return "admin";
-  if (r === "moderator" || r === "gm") return "moderator";
-  if (r === "operator") return "operator";
-  if (r === "qa_tester" || r === "qa") return "qa_tester";
-  if (r === "bot_server_test" || r === "bot_test") return "bot_server_test";
-  if (r === "teacher") return "teacher";
+  if (currentProfile?.is_super_master) return "admin";
+  if (currentProfile?.is_blocked || currentProfile?.deleted_at) return "guest";
+  const r = normalizeCanonicalRole(currentProfile?.role || "user");
+  if (r !== "user") return r;
   const emailLower = String(currentProfile?.email || authSession?.user?.email || "").trim().toLowerCase();
   if (emailLower && moderatorsEmails.includes(emailLower)) return "moderator";
   return "user";
@@ -1079,7 +1085,21 @@ function isInstitutionalTeacherAccount() {
 function canAccessControlPanel() {
   if (!authSession) return false;
   const r = getEffectiveRole();
-  return r === "admin" || r === "moderator" || r === "operator" || r === "qa_tester" || r === "bot_server_test";
+  return r === "admin" || r === "moderator" || r === "operator" || r === "qa_tester";
+}
+
+function canAccessAdminSubRoute(subKey) {
+  if (!canAccessControlPanel()) return false;
+  const r = getEffectiveRole();
+  if (r === "admin") return true;
+  const k = String(subKey || "overview");
+  if (r === "moderator") {
+    return ["overview", "salas_online", "rooms_assign", "room_detail", "stories", "messages", "history", "servers_tests"].includes(k);
+  }
+  if (r === "operator" || r === "qa_tester") {
+    return ["overview", "salas_online", "salas_offline", "room_detail", "servers_tests"].includes(k);
+  }
+  return false;
 }
 
 function canAccessTeacherGenerator() {
@@ -1164,18 +1184,12 @@ async function purgeGuestDataCompletely(noticeMsg = "") {
 }
 
 function loadOperatorInvites() {
-  try {
-    operatorInvites = JSON.parse(localStorage.getItem(OPERATOR_INVITES_STORAGE_KEY) || "[]");
-    if (!Array.isArray(operatorInvites)) operatorInvites = [];
-  } catch (e) {
-    operatorInvites = [];
-  }
+  operatorInvites = [];
+  try { localStorage.removeItem(OPERATOR_INVITES_STORAGE_KEY); } catch (e) {}
 }
 
 function saveOperatorInvites() {
-  try {
-    localStorage.setItem(OPERATOR_INVITES_STORAGE_KEY, JSON.stringify(operatorInvites));
-  } catch (e) {}
+  // Convites são persistidos exclusivamente no servidor (public.role_invites)
 }
 
 async function checkPendingOperatorInviteForCurrentUser() {
@@ -1523,11 +1537,29 @@ function formatSubRouteFriendlyName(subKey) {
 }
 
 function setControlSubpageVisibility(subKey) {
-  const effectiveSubKey = (subKey === "focus_visual" && !isAdminUser()) ? "overview" : subKey;
+  const effectiveSubKey = canAccessAdminSubRoute(subKey) ? subKey : "overview";
+  const isAdmin = isAdminUser();
   document.querySelectorAll("#routeControlPanel .admin-subpage").forEach(el => el.classList.add("hidden"));
   document.getElementById("adminRoomInspector")?.classList.add("hidden");
 
-  document.getElementById("subTabFocusVisual")?.classList.toggle("hidden", !isAdminUser());
+  document.getElementById("btnControlNukeAll")?.classList.toggle("hidden", !isAdmin);
+  document.getElementById("adminExternalShortcutsBar")?.classList.toggle("hidden", !isAdmin);
+
+  document.getElementById("subTabOverview")?.classList.toggle("hidden", !canAccessAdminSubRoute("overview"));
+  document.getElementById("subTabSalasOnline")?.classList.toggle("hidden", !canAccessAdminSubRoute("salas_online"));
+  document.getElementById("subTabSalasOffline")?.classList.toggle("hidden", !canAccessAdminSubRoute("salas_offline"));
+  document.getElementById("subTabRoomCreator")?.classList.toggle("hidden", !canAccessAdminSubRoute("room_creator"));
+  document.getElementById("subTabStories")?.classList.toggle("hidden", !canAccessAdminSubRoute("stories"));
+  document.getElementById("subTabFocusVisual")?.classList.toggle("hidden", !canAccessAdminSubRoute("focus_visual"));
+  document.getElementById("subTabBlogPosts")?.classList.toggle("hidden", !canAccessAdminSubRoute("blog_posts"));
+  document.getElementById("subTabShop")?.classList.toggle("hidden", !canAccessAdminSubRoute("shop"));
+  document.getElementById("subTabRoomsAssign")?.classList.toggle("hidden", !canAccessAdminSubRoute("rooms_assign"));
+  document.getElementById("subTabSchools")?.classList.toggle("hidden", !canAccessAdminSubRoute("schools"));
+  document.getElementById("subTabRoles")?.classList.toggle("hidden", !canAccessAdminSubRoute("roles_invites"));
+  document.getElementById("subTabServers")?.classList.toggle("hidden", !canAccessAdminSubRoute("servers_tests"));
+  document.getElementById("subTabMessages")?.classList.toggle("hidden", !canAccessAdminSubRoute("messages"));
+  document.getElementById("subTabHistory")?.classList.toggle("hidden", !canAccessAdminSubRoute("history"));
+  document.getElementById("subTabTrash")?.classList.toggle("hidden", !canAccessAdminSubRoute("trash"));
   document.getElementById("subTabOverview")?.classList.toggle("active", effectiveSubKey === "overview");
   document.getElementById("subTabSalasOnline")?.classList.toggle("active", effectiveSubKey === "salas_online");
   document.getElementById("subTabSalasOffline")?.classList.toggle("active", effectiveSubKey === "salas_offline");
@@ -1706,8 +1738,8 @@ async function navigateToRoute(targetPath, replaceState = false, persistRoute = 
     } else if (ctrlSub && !canAccessControlPanel()) {
       toast("Acesso restrito ao Painel de Controle.");
       route = "/";
-    } else if (ctrlSub?.subKey === "focus_visual" && !isAdminUser()) {
-      toast("Apenas o administrador pode configurar o Modo Foco.");
+    } else if (ctrlSub && !canAccessAdminSubRoute(ctrlSub.subKey)) {
+      toast("Seu cargo não tem permissão para acessar esta subárea do Painel de Controle.");
       route = "/painel-de-controle";
     } else if (route === "/portal-do-professor" && !canAccessTeacherGenerator()) {
       toast("Portal do Professor disponível apenas para contas de professor.");
@@ -1718,6 +1750,15 @@ async function navigateToRoute(targetPath, replaceState = false, persistRoute = 
     } else if ((salasInfo?.kind === "online_24h" || salasInfo?.kind === "room_arena_24h") && !authSession) {
       toast("Entre em uma conta para acessar as Salas Online.");
       route = "/";
+    } else if (authSession && !isAdminUser() && Array.isArray(currentProfile?.allowed_pages) && !currentProfile.allowed_pages.includes("*")) {
+      const alwaysAllowed = new Set(["/", "/membro", "/entrar", "/cadastro"]);
+      const baseCheck = salasInfo?.kind === "online_24h" || salasInfo?.kind === "room_arena_24h"
+        ? "/salas/salas-online"
+        : (salasInfo ? "/salas" : (ctrlSub ? "/painel-de-controle" : route));
+      if (!alwaysAllowed.has(route) && !currentProfile.allowed_pages.includes(route) && !currentProfile.allowed_pages.includes(baseCheck)) {
+        toast("Acesso a esta página não está liberado para sua conta.");
+        route = "/";
+      }
     }
   }
 
@@ -1787,8 +1828,8 @@ async function navigateToRoute(targetPath, replaceState = false, persistRoute = 
 async function navigateAdminSubRoute(targetSubPath) {
   if (!canAccessControlPanel()) return toast("Acesso restrito.");
   const parsed = parseControlRoutePtBr(targetSubPath);
-  if (parsed?.subKey === "focus_visual" && !isAdminUser()) {
-    toast("Apenas o administrador pode configurar o Modo Foco.");
+  if (parsed && !canAccessAdminSubRoute(parsed.subKey)) {
+    toast("Seu cargo não tem permissão para acessar esta subárea.");
     return navigateAdminSubRoute("/painel-de-controle");
   }
   const routeToUse = parsed ? parsed.route : "/painel-de-controle";
@@ -2270,7 +2311,7 @@ function renderAdminSchoolRequestsTable() {
     return;
   }
 
-  const canReview = canAccessControlPanel();
+  const canReview = isAdminUser();
   tbody.innerHTML = pendingFirst.map(req => {
     const safeId = escapeJsSingle(req.id || "");
     const statusBadge = req.status === "approved"
@@ -2576,7 +2617,7 @@ function prefillRegisterUnregisteredSchool(schoolName) {
 }
 
 async function adminDeleteSchoolEntry(source, refIdOrPin, label = "este registro") {
-  if (!isAdminUser() && getEffectiveRole() !== "moderator") return toast("Acesso negado.");
+  if (!isAdminUser()) return toast("Apenas administradores podem excluir registros escolares.");
   await ensureFreshAuthSession(false).catch(() => null);
 
   if (source === "room") {
@@ -11490,25 +11531,14 @@ async function controlRemoveModerator(email) {
     return;
   }
 
-  await fetch(`${SUPABASE_URL}/rest/v1/role_invites?email=ilike.${encodeURIComponent(targetEmail)}`, {
-    method: "DELETE",
-    headers: getHeaders(false)
-  }).catch(() => {});
-
-  const matchedUser = (cachedUsersForAdmin || []).find(
-    u => String(u.email || "").trim().toLowerCase() === targetEmail
-  );
-  if (matchedUser?.id && matchedUser.role && matchedUser.role !== "admin" && matchedUser.role !== "moderator" && matchedUser.role !== "user") {
-    await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(matchedUser.id)}`, {
-      method: "PATCH",
-      headers: { ...getHeaders(true), "Prefer": "return=minimal" },
-      body: JSON.stringify({ role: "user" })
-    }).catch(() => {});
-  }
+  await callSupabaseRpc("admin_manage_role_invite", {
+    p_email: targetEmail,
+    p_role: "user",
+    p_action: "remove"
+  });
 
   moderatorsEmails = moderatorsEmails.filter(em => em !== targetEmail);
-  operatorInvites = operatorInvites.filter(inv => String(inv.email || "").trim().toLowerCase() !== targetEmail);
-  saveOperatorInvites();
+  operatorInvites = [];
   recordAdminAuditAction(`Removeu acesso de ${targetEmail}`, "", null, "REMOVE_ACCESS");
   await refreshControlPanel();
   toast(`✅ Acesso de ${targetEmail} removido.`);
@@ -11516,9 +11546,13 @@ async function controlRemoveModerator(email) {
 
 async function controlChangeUserRole(userId, email, nextRole) {
   if (!isAdminUser()) return toast("Acesso negado.");
-  const res = await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(userId)}`, { method: "PATCH", headers: { ...getHeaders(true), "Prefer": "return=representation" }, body: JSON.stringify({ role: nextRole }) });
-  if (!res.ok) return toast("Erro ao alterar perfil.");
-  recordAdminAuditAction(`Alterou perfil de ${email || userId} para ${ROLE_TITLES[nextRole] || nextRole}`, "", null, "CHANGE_ROLE");
+  const normRole = normalizeCanonicalRole(nextRole);
+  const res = await callSupabaseRpc("admin_update_member_profile", {
+    p_user_id: userId,
+    p_role: normRole
+  });
+  if (!res || res.ok !== true) return toast(res?.message || "Erro ao alterar perfil.");
+  recordAdminAuditAction(`Alterou perfil de ${email || userId} para ${ROLE_TITLES[normRole] || normRole}`, "", null, "CHANGE_ROLE");
   await refreshControlPanel(); toast("Perfil atualizado.");
 }
 
@@ -12324,31 +12358,17 @@ async function controlAddModerator() {
     }
   }
 
-  const matchedUser = (cachedUsersForAdmin || []).find(u => String(u.email || "").trim().toLowerCase() === email);
-  if (matchedUser?.id && chosenRole !== "operator" && chosenRole !== "moderator") {
-    await fetch(`${SUPABASE_URL}/rest/v1/profiles?id=eq.${encodeURIComponent(matchedUser.id)}`, {
-      method: "PATCH",
-      headers: { ...getHeaders(true), "Prefer": "return=minimal" },
-      body: JSON.stringify({ role: chosenRole })
-    }).catch(() => {});
-  }
-
-  const invRes = await fetch(`${SUPABASE_URL}/rest/v1/role_invites`, {
-    method: "POST",
-    headers: { ...getHeaders(true), "Prefer": "resolution=merge-duplicates" },
-    body: JSON.stringify({
-      email,
-      role: chosenRole,
-      status: chosenRole === "operator" ? "pending" : "accepted",
-      invited_by: authSession.user.id,
-      accepted_at: chosenRole === "operator" ? null : new Date().toISOString(),
-      updated_at: new Date().toISOString()
-    })
-  }).catch(() => null);
-
-  if (chosenRole !== "moderator" && (!invRes || !invRes.ok)) {
-    toast("Não foi possível registrar o convite/permissão no servidor.");
-    return;
+  const normRole = normalizeCanonicalRole(chosenRole);
+  if (normRole !== "moderator") {
+    const invRes = await callSupabaseRpc("admin_manage_role_invite", {
+      p_email: email,
+      p_role: normRole,
+      p_action: "upsert"
+    });
+    if (!invRes || invRes.ok !== true) {
+      toast(invRes?.message || "Não foi possível registrar o convite/permissão no servidor.");
+      return;
+    }
   }
 
   recordAdminAuditAction(
@@ -12415,12 +12435,15 @@ async function controlClearRankingOnly() {
 async function controlCloseAllRoomsAndClearRanking() {
   if (!isAdminUser()) return;
   if (!window.confirm("Fechar todas as salas e limpar o ranking?")) return;
-  await fetch(`${SUPABASE_URL}/rest/v1/sala_eventos?id=gt.0`, { method: "DELETE", headers: getHeaders(false) }).catch(() => {});
-  await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=not.is.null`, { method: "DELETE", headers: getHeaders(false) }).catch(() => {});
-  await controlClearRankingOnly(); clearAllPurgedMarks();
+  const res = await callSupabaseRpc("admin_nuke_rooms_and_ranking", {});
+  if (!res || res.ok !== true) return toast(res?.message || "Erro ao fechar salas e limpar ranking.");
+  clearAllPurgedMarks();
   teardownActiveRoomSession({ clearStorage: false, keepOffline: false });
   document.getElementById("adminRoomInspector")?.classList.add("hidden");
-  recordAdminAuditAction("Fechou todas as salas e limpou o ranking", "", null, "CLOSE_ALL_ROOMS"); await refreshControlPanel();
+  await loadGlobalRankingTable().catch(() => {});
+  recordAdminAuditAction("Fechou todas as salas e limpou o ranking", "", null, "CLOSE_ALL_ROOMS");
+  await refreshControlPanel();
+  toast("✅ Salas encerradas e ranking global limpo.");
 }
 
 async function loadGlobalRankingTable() {
