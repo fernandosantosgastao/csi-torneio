@@ -1,0 +1,22 @@
+{
+  "name": "CSI Torneio Morfológico & Matemático",
+  "short_name": "CSI Torneio",
+  "description": "Plataforma gamificada de investigação textual e desafios matemáticos ao vivo.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#050f24",
+  "theme_color": "#020817",
+  "icons": [
+    {
+      "src": "icons/icon-192.png?v=112",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png?v=112",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}
