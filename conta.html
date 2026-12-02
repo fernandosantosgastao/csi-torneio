@@ -217,7 +217,7 @@
     <!-- Cabeçalho da Página do Usuário (aparece automaticamente quando já está logado) -->
     <div id="userHeader" class="user-card hidden">
       <div class="user-info">
-        <strong>Perfil do Professor</strong>
+        <strong id="userRoleLabel">Minha Conta</strong>
         <span id="userEmailText">Carregando...</span>
       </div>
       <button type="button" id="btnLogout" class="btn-secondary">Sair</button>
@@ -361,7 +361,47 @@
       button.textContent = isLoading ? textLoading : button.dataset.defaultText;
     }
 
-    function updateScreen(session) {
+    const CANONICAL_ROLE_TITLES = {
+      user: "Usuário",
+      teacher: "Professor",
+      operator: "Operador",
+      qa_tester: "Equipe de testes",
+      moderator: "Moderador",
+      admin: "Administrador"
+    };
+
+    async function enforceProfileAccessInConta(session) {
+      if (!supabase || !session?.user?.id) return true;
+      try {
+        const { data: prof } = await supabase
+          .from("profiles")
+          .select("role, is_blocked, blocked_reason, deleted_at, deleted_by")
+          .eq("id", session.user.id)
+          .maybeSingle();
+        if (!prof) return true;
+        if (prof.is_blocked || prof.deleted_by === "admin") {
+          await supabase.auth.signOut();
+          syncSessionWithMainApp(null);
+          const msg = prof.blocked_reason
+            ? `Conta bloqueada pela administração: ${prof.blocked_reason}`
+            : "Esta conta está bloqueada ou desativada pela administração.";
+          showMessage(msg, "error");
+          return false;
+        }
+        const roleLabelEl = document.getElementById("userRoleLabel");
+        if (roleLabelEl) {
+          const r = String(prof.role || "user").trim().toLowerCase();
+          roleLabelEl.textContent = `Perfil: ${CANONICAL_ROLE_TITLES[r] || "Usuário"}`;
+        }
+      } catch (e) {}
+      return true;
+    }
+
+    async function updateScreen(session) {
+      if (session?.user && !isRecoveryMode) {
+        const allowed = await enforceProfileAccessInConta(session);
+        if (!allowed) session = null;
+      }
       syncSessionWithMainApp(session);
       const loggedIn = Boolean(session?.user);
 
@@ -428,8 +468,10 @@
         }
 
         ui.loginPassword.value = "";
-        updateScreen(data.session);
-        showMessage("Login realizado com sucesso!", "success");
+        await updateScreen(data.session);
+        if (!ui.userHeader.classList.contains("hidden")) {
+          showMessage("Login realizado com sucesso!", "success");
+        }
       } catch (err) {
         showMessage(`Erro inesperado: ${err.message || err}`, "error");
       } finally {
