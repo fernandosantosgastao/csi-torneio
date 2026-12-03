@@ -3,16 +3,17 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <link rel="manifest" href="/manifest.json">
+  <link id="siteManifestLink" rel="manifest" href="/manifest.json">
   <meta name="theme-color" content="#030718">
   <meta name="theme-color" content="#020817">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Educação SP • CSI Torneio</title>
-  <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png?v=112">
-  <link rel="icon" type="image/png" sizes="512x512" href="/icons/icon-512.png?v=112">
-  <link rel="apple-touch-icon" href="/icons/icon-192.png?v=112">
+  <link id="siteFavicon64" rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=160">
+  <link id="siteFavicon192" rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png?v=160">
+  <link id="siteFavicon512" rel="icon" type="image/png" sizes="512x512" href="/icons/icon-512.png?v=160">
+  <link id="siteAppleTouchIcon" rel="apple-touch-icon" href="/icons/icon-192.png?v=160">
   <link rel="stylesheet" href="/style.css?v=136">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
   <style>
@@ -1780,6 +1781,126 @@
       color: #86efac !important;
       border-color: rgba(34,197,94,0.28) !important;
     }
+
+    /* === PROTEÇÃO GLOBAL DE MÍDIA, FOTOS DE PERFIL UNIVERSAIS & SELOS DA LOJA (v160) === */
+    img,
+    canvas,
+    .protected-media-wrap,
+    .protected-media-shield,
+    .user-avatar-circle,
+    .shop-avatar-badge {
+      -webkit-user-drag: none;
+      user-drag: none;
+      -webkit-user-select: none;
+      user-select: none;
+      -webkit-touch-callout: none;
+    }
+    .protected-media-wrap {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+    .protected-media-wrap > img,
+    .protected-media-wrap > canvas {
+      pointer-events: none !important;
+      display: block;
+      max-width: 100%;
+    }
+    .protected-media-shield {
+      position: absolute;
+      inset: 0;
+      z-index: 3;
+      background: transparent;
+      -webkit-touch-callout: none;
+      user-select: none;
+    }
+    .user-avatar-circle {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      overflow: hidden;
+      background: linear-gradient(135deg, #38bdf8, #2563eb);
+      color: #020817;
+      font-weight: 900;
+      flex-shrink: 0;
+      border: 1.5px solid rgba(56, 189, 248, 0.55);
+      box-shadow: 0 2px 8px rgba(2, 8, 23, 0.45);
+      vertical-align: middle;
+    }
+    .user-avatar-circle.sz-xs { width: 22px; height: 22px; font-size: 0.68rem; }
+    .user-avatar-circle.sz-sm { width: 28px; height: 28px; font-size: 0.78rem; }
+    .user-avatar-circle.sz-md { width: 38px; height: 38px; font-size: 0.98rem; }
+    .user-avatar-circle.sz-lg { width: 64px; height: 64px; font-size: 1.45rem; border-width: 2px; border-color: rgba(250, 204, 21, 0.75); }
+    .user-avatar-circle > img,
+    .user-avatar-circle > canvas {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      pointer-events: none !important;
+      display: block;
+    }
+    /* Hierarquia obrigatória: Nome + Selo Verificado imediatamente adjacente em destaque principal, selos da loja discretos depois */
+    .csi-identity-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: wrap;
+      vertical-align: middle;
+    }
+    .csi-verified-primary {
+      display: inline-flex;
+      align-items: center;
+      margin-left: 3px;
+      flex-shrink: 0;
+      vertical-align: middle;
+      filter: drop-shadow(0 1px 4px rgba(29, 155, 240, 0.45));
+    }
+    .shop-avatar-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 3px;
+      padding: 1px 6px;
+      margin-left: 5px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      line-height: 1.25;
+      font-weight: 800;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(148, 163, 184, 0.32);
+      color: #cbd5e1;
+      vertical-align: middle;
+      opacity: 0.92;
+      flex-shrink: 0;
+    }
+    .mod-readonly-school-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 900;
+      background: rgba(245, 158, 11, 0.16);
+      border: 1px solid rgba(251, 191, 36, 0.52);
+      color: #fde047;
+    }
+    .mod-priv-switch-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(8, 20, 46, 0.72);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      font-size: 0.82rem;
+    }
   </style>
 </head>
 <body>
@@ -1795,6 +1916,10 @@
 
 <header>
   <button type="button" class="mobile-menu-toggle" id="btnMobileMenuToggle" onclick="event.stopPropagation(); toggleMobileNavDrawer();" aria-label="Abrir menu">☰</button>
+  <div class="protected-media-wrap" style="width:32px; height:32px; border-radius:9px; border:1px solid rgba(250,204,21,0.55); margin-right:6px; cursor:pointer;" onclick="navigateToRoute('/')" title="Educação SP • CSI Torneio">
+    <img src="/icons/icon-192.png?v=160" data-brand-logo="1" alt="Logo CSI" style="width:32px; height:32px; object-fit:cover; border-radius:9px;">
+    <span class="protected-media-shield"></span>
+  </div>
 
   <nav class="nav-pills" id="mainNavPills" style="flex:1 1 auto; min-width:0;" onclick="event.stopPropagation()">
     <div class="mobile-drawer-head">
@@ -1970,7 +2095,10 @@
       </div>
 
       <div style="display:flex; align-items:center; gap:14px; margin-top:12px; flex-wrap:wrap;">
-        <img src="/icons/icon-192.png?v=112" alt="Logo CSI Torneio" style="width:68px; height:68px; border-radius:16px; border:1.5px solid rgba(250,204,21,0.65); box-shadow:0 6px 20px rgba(56,189,248,0.28); flex-shrink:0;">
+        <div class="protected-media-wrap" id="homeHeroLogoWrap" style="width:68px; height:68px; border-radius:16px; border:1.5px solid rgba(250,204,21,0.65); box-shadow:0 6px 20px rgba(56,189,248,0.28);">
+          <img id="homeHeroBrandLogo" data-brand-logo="1" src="/icons/icon-192.png?v=160" alt="Logo CSI Torneio" style="width:68px; height:68px; object-fit:cover; border-radius:16px;">
+          <span class="protected-media-shield"></span>
+        </div>
         <div style="flex:1 1 240px;">
           <h1 style="font-size:1.7rem; font-weight:900; margin:0;">Investigação Morfológica &amp; Desafios Matemáticos em Tempo Real</h1>
           <p style="color:#cbd5e1; margin:6px 0 0 0;">Jogue online, treine offline ou entre em uma sala escolar com o código da turma.</p>
@@ -2253,7 +2381,7 @@
       </div>
 
       <div id="memberDashboardContent">
-        <div class="card" style="margin-bottom:16px; border:1.5px solid rgba(251,191,36,0.42); background:linear-gradient(145deg, rgba(16,32,70,0.92), rgba(7,16,38,0.96));">
+        <div class="card hidden" id="memberAdminQuickMaintenanceCard" style="margin-bottom:16px; border:1.5px solid rgba(251,191,36,0.42); background:linear-gradient(145deg, rgba(16,32,70,0.92), rgba(7,16,38,0.96));">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
           <div>
             <h3 style="margin:0; color:var(--gold); font-size:1.02rem;">🛠️ Manutenção &amp; Controle Global de Salas</h3>
@@ -2263,6 +2391,30 @@
             <button type="button" class="btn-primary btn-sm" onclick="adminPullAllPlayersToOnlineRoom()" title="Puxa todos os alunos conectados (inclusive do offline) para uma sala online em tempo real">📢 Puxar Todos para Sala</button>
             <button type="button" class="btn-gold btn-sm" onclick="adminCloseAllNonTeacherActiveRooms()" title="Fecha todas as salas (exceto aulas em andamento com professor ativo)">🔒 Fechar Salas</button>
             <button type="button" class="btn-danger btn-sm" onclick="openEmergencyEndAllRoomsModal()" title="Expulsa todos os jogadores de todas as salas para manutenção e permite recompensar com moedas">🚨 Encerrar Salas (Manutenção)</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" id="memberProfilePhotoSection" style="margin-bottom:16px; background:rgba(8,20,46,0.82); border:1px solid rgba(56,189,248,0.35);">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px;">
+          <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+            <div id="memberCurrentAvatarBox" class="user-avatar-circle sz-lg">?</div>
+            <div>
+              <div class="csi-identity-inline">
+                <strong id="memberHeaderDisplayName" style="font-size:1.2rem; color:#f8fafc;">Jogador</strong>
+                <span id="memberHeaderVerifiedInline"></span>
+                <span id="memberEquippedShopBadgesStrip" style="display:inline-flex; align-items:center; gap:5px; flex-wrap:wrap;"></span>
+              </div>
+              <div id="memberHeaderRoleLine" style="font-size:0.82rem; color:#94a3b8; margin-top:3px;">Foto oficial do seu perfil em todo o site, salas e rankings</div>
+            </div>
+          </div>
+          <div id="memberAvatarUploadControls" style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <input type="file" id="memberAvatarFileInput" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="handleMemberAvatarUpload(this)">
+            <button type="button" class="btn-primary btn-sm" id="btnMemberChooseAvatar" onclick="document.getElementById('memberAvatarFileInput')?.click()">📸 Alterar Foto de Perfil</button>
+            <button type="button" class="btn-ghost btn-xs hidden" id="btnMemberRemoveAvatar" onclick="removeMyMemberAvatar()">🗑️ Remover Foto</button>
+          </div>
+          <div id="memberAvatarLockedNotice" class="hidden" style="padding:8px 12px; border-radius:10px; background:rgba(15,23,42,0.88); border:1px solid rgba(148,163,184,0.28); font-size:0.8rem; color:#cbd5e1;">
+            🔒 A troca de foto de perfil pelos usuários está temporariamente desativada pelo administrador.
           </div>
         </div>
       </div>
@@ -2764,7 +2916,7 @@
     </div>
 
     <div id="adminPageOverview" class="admin-subpage">
-      <div class="card" style="margin-bottom:16px; border:1.5px solid rgba(251,191,36,0.42); background:linear-gradient(145deg, rgba(16,32,70,0.92), rgba(7,16,38,0.96));">
+      <div class="card" id="adminOverviewMaintenanceCard" style="margin-bottom:16px; border:1.5px solid rgba(251,191,36,0.42); background:linear-gradient(145deg, rgba(16,32,70,0.92), rgba(7,16,38,0.96));">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
           <div>
             <h3 style="margin:0; color:var(--gold); font-size:1.02rem;">🛠️ Manutenção &amp; Controle Global de Salas</h3>
@@ -2774,6 +2926,41 @@
             <button type="button" class="btn-primary btn-sm" onclick="adminPullAllPlayersToOnlineRoom()" title="Puxa todos os alunos conectados (inclusive do offline) para uma sala online em tempo real">📢 Puxar Todos para Sala</button>
             <button type="button" class="btn-gold btn-sm" onclick="adminCloseAllNonTeacherActiveRooms()" title="Fecha todas as salas (exceto aulas em andamento com professor ativo)">🔒 Fechar Salas</button>
             <button type="button" class="btn-danger btn-sm" onclick="openEmergencyEndAllRoomsModal()" title="Expulsa todos os jogadores de todas as salas para manutenção e permite recompensar com moedas">🚨 Encerrar Salas (Manutenção)</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card hidden" id="adminBrandingStudioCard" style="margin-bottom:16px; border:1.5px solid rgba(56,189,248,0.48); background:linear-gradient(145deg, rgba(10,24,56,0.95), rgba(5,12,28,0.98));">
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap:16px; align-items:center;">
+          <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+            <div class="protected-media-wrap" id="adminBrandPreviewWrap" style="width:68px; height:68px; border-radius:16px; border:2px solid rgba(250,204,21,0.75); box-shadow:0 6px 20px rgba(56,189,248,0.28); background:#01002A;">
+              <img id="adminBrandCurrentPreview" data-brand-logo="1" src="/icons/icon-192.png?v=160" alt="Identidade Visual Atual" style="width:68px; height:68px; object-fit:cover; border-radius:16px;">
+              <span class="protected-media-shield"></span>
+            </div>
+            <div style="flex:1; min-width:210px;">
+              <span class="brand-pill" style="background:rgba(56,189,248,0.16); color:#7dd3fc; border-color:rgba(56,189,248,0.45);">🎨 IDENTIDADE VISUAL • 1 CLIQUE</span>
+              <h3 style="margin:6px 0 3px 0; font-size:1.05rem; color:#f8fafc;">Logo Principal, Ícone do App &amp; Favicon</h3>
+              <p style="margin:0; font-size:0.8rem; color:#cbd5e1;">Envie 1 única imagem para atualizar instantaneamente a logo do site, o favicon e os ícones PWA em tempo real.</p>
+              <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+                <input type="file" id="adminBrandOneClickInput" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="hidden" onchange="handleAdminOneClickBrandUpload(this)">
+                <button type="button" class="btn-gold btn-sm" id="btnAdminBrandOneClick" onclick="document.getElementById('adminBrandOneClickInput')?.click()">⚡ Trocar Identidade Visual (1 Clique)</button>
+                <button type="button" class="btn-ghost btn-xs" id="btnAdminBrandReset" onclick="adminResetDefaultBranding()">🔄 Restaurar Mascote Padrão</button>
+              </div>
+              <div id="adminBrandStatusMsg" style="font-size:0.76rem; color:#38bdf8; margin-top:6px;">Ativo: Identidade oficial sincronizada.</div>
+            </div>
+          </div>
+
+          <div style="padding:14px; border-radius:14px; background:rgba(15,23,42,0.78); border:1px solid rgba(168,85,247,0.38);">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+              <div>
+                <div style="font-weight:900; color:#e9d5ff; font-size:0.95rem;">📸 Foto de Perfil Personalizada dos Usuários</div>
+                <p style="margin:4px 0 0 0; font-size:0.8rem; color:#cbd5e1;">Quando desativada, bloqueia o envio de fotos na interface e no banco de dados (o Admin permanece sempre autorizado).</p>
+              </div>
+              <label style="display:inline-flex; align-items:center; gap:8px; cursor:pointer; font-weight:900; padding:8px 12px; border-radius:999px; background:rgba(8,20,46,0.9); border:1px solid rgba(56,189,248,0.4);">
+                <input type="checkbox" id="adminAllowCustomPhotoToggle" onchange="adminToggleAllowCustomProfilePhoto(this.checked)">
+                <span id="adminAllowCustomPhotoBadge" style="font-size:0.78rem; color:#fda4af;">🔒 BLOQUEADO</span>
+              </label>
+            </div>
           </div>
         </div>
       </div>
@@ -3833,26 +4020,33 @@
         <div class="card card-teacher" style="border:1.5px solid rgba(56,189,248,0.42); background:linear-gradient(160deg, rgba(14,28,62,0.94), rgba(6,14,34,0.98));">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
             <div>
-              <span class="brand-pill" style="background:rgba(250,204,21,0.16); color:#fde047; border-color:rgba(250,204,21,0.45);">👑 CENTRAL SUPER ADMIN</span>
+              <span class="brand-pill" id="ctrlMembersSectionPill" style="background:rgba(250,204,21,0.16); color:#fde047; border-color:rgba(250,204,21,0.45);">👑 CENTRAL SUPER ADMIN</span>
               <h2 style="margin:6px 0 2px 0; font-size:1.45rem;">👥 Membros, Contas &amp; Privilégios</h2>
-              <p style="margin:0; font-size:0.84rem; color:#94a3b8;">Crie contas novas, edite nome/e-mail/senha, moedas (ou ∞), inventário, poderes, verificação, páginas permitidas e bloqueio de login.</p>
+              <p id="ctrlMembersSectionDesc" style="margin:0; font-size:0.84rem; color:#94a3b8;">Crie contas novas, edite nome/e-mail/senha, moedas (ou ∞), inventário, poderes, verificação, páginas permitidas e bloqueio de login.</p>
             </div>
-            <div style="display:flex; gap:8px; flex-wrap:wrap;">
-              <button type="button" class="btn-gold btn-sm" onclick="openCreateAccountAdminModal()">➕ Criar Nova Conta</button>
-              <button type="button" class="btn-danger btn-sm" onclick="adminResetSelectedMembersCoins()" title="Zera as moedas das contas marcadas na tabela">🪙 Zerar Selecionadas</button>
-              <button type="button" class="btn-danger btn-sm" onclick="adminResetAllMembersCoins()" title="Zera as moedas de absolutamente todas as contas">🧹 Zerar Todas as Moedas</button>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;" id="ctrlMembersAdminActionsBar">
+              <button type="button" class="btn-gold btn-sm" id="btnOpenCreateAccountAdmin" onclick="openCreateAccountAdminModal()">➕ Criar Nova Conta</button>
+              <button type="button" class="btn-danger btn-sm" id="btnResetSelectedCoinsAdmin" onclick="adminResetSelectedMembersCoins()" title="Zera as moedas das contas marcadas na tabela">🪙 Zerar Selecionadas</button>
+              <button type="button" class="btn-danger btn-sm" id="btnResetAllCoinsAdmin" onclick="adminResetAllMembersCoins()" title="Zera as moedas de absolutamente todas as contas">🧹 Zerar Todas as Moedas</button>
               <button type="button" class="btn-ghost btn-sm" onclick="refreshControlPanel()">🔄 Atualizar Lista</button>
             </div>
           </div>
 
+          <div id="ctrlLgpdMaskBanner" class="hidden" style="margin-bottom:12px; padding:10px 14px; border-radius:10px; background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.4); color:#7dd3fc; font-size:0.82rem; font-weight:700;">
+            🛡️ <strong>Proteção LGPD Ativa (Moderador Sênior):</strong> E-mail, telefone e data de nascimento de terceiros são mascarados automaticamente no servidor. Edição permitida apenas em campos básicos de contas de Usuário comum.
+          </div>
+
           <div style="display:grid; grid-template-columns: 2fr 1fr 1fr; gap:10px; margin-bottom:12px;">
-            <input type="text" id="ctrlMemberSearchInput" oninput="renderAdminMembersTable()" placeholder="🔎 Pesquisar membro por nome, e-mail, telefone ou CIE...">
+            <input type="text" id="ctrlMemberSearchInput" oninput="renderAdminMembersTable()" placeholder="🔎 Pesquisar membro por nome, @id, e-mail ou CIE...">
             <select id="ctrlMemberRoleFilter" onchange="renderAdminMembersTable()">
               <option value="all">Todos os cargos</option>
               <option value="user">Usuário comum</option>
               <option value="teacher">Professor</option>
-              <option value="moderator">Moderador</option>
+              <option value="mod_junior">Moderador Júnior (Nível 1)</option>
+              <option value="mod_pleno">Moderador Pleno (Nível 2)</option>
+              <option value="mod_senior">Moderador Sênior (Nível 3)</option>
               <option value="qa_tester">Conta Teste / QA</option>
+              <option value="operator">Operador</option>
               <option value="admin">Administrador</option>
             </select>
             <select id="ctrlMemberStatusFilter" onchange="renderAdminMembersTable()">
@@ -3864,7 +4058,7 @@
             </select>
           </div>
 
-          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
+          <div id="ctrlPasswordResetRow" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
             <input type="email" id="ctrlResetEmailInput" placeholder="Enviar link de redefinição por e-mail (opcional)" style="flex:1; min-width:220px;">
             <button type="button" class="btn-ghost btn-sm" onclick="controlSendPasswordReset()">📧 Enviar link de senha</button>
           </div>
@@ -3887,15 +4081,17 @@
           </div>
         </div>
 
-        <div class="card card-student">
+        <div class="card card-student" id="ctrlInvitesAndSystemCard">
           <h2>🎟️ Convites e acessos</h2>
           <div style="display:grid; grid-template-columns: 1fr auto; gap:8px; margin-bottom:10px;">
             <input type="email" id="ctrlNewModInput" placeholder="e-mail@exemplo.com">
             <select id="ctrlInviteRoleSelect" style="padding:8px; border-radius:8px; background:#0b1c3d; color:#f8fafc; border:1px solid rgba(148,163,184,0.35);">
               <option value="user">Usuário</option>
+              <option value="mod_junior">Moderador Júnior (Nível 1)</option>
+              <option value="mod_pleno" selected>Moderador Pleno (Nível 2)</option>
+              <option value="mod_senior">Moderador Sênior (Nível 3)</option>
               <option value="operator">Operador</option>
               <option value="qa_tester">Equipe de testes (QA)</option>
-              <option value="moderator">Moderador</option>
               <option value="teacher">Professor</option>
               <option value="admin">Administrador</option>
             </select>
@@ -4527,13 +4723,15 @@
           <label for="editMemberBirthInput">Data de nascimento</label>
           <input type="text" id="editMemberBirthInput" placeholder="AAAA-MM-DD">
         </div>
-        <div class="form-group">
+        <div class="form-group" id="editMemberRoleGroup">
           <label for="editMemberRoleSelect">Perfil / Cargo</label>
           <select id="editMemberRoleSelect">
             <option value="user">Usuário</option>
             <option value="teacher">Professor</option>
+            <option value="mod_junior">Moderador Júnior (Nível 1)</option>
+            <option value="mod_pleno">Moderador Pleno (Nível 2)</option>
+            <option value="mod_senior">Moderador Sênior (Nível 3)</option>
             <option value="operator">Operador</option>
-            <option value="moderator">Moderador</option>
             <option value="qa_tester">Equipe de testes</option>
             <option value="admin">Administrador</option>
           </select>
@@ -4754,10 +4952,12 @@
         </div>
         <div class="form-group">
           <label for="smRoleSelect">Cargo / Tipo de Conta</label>
-          <select id="smRoleSelect">
+          <select id="smRoleSelect" onchange="syncSuperMemberModPrivilegesVisibility()">
             <option value="user">Usuário comum (Geral)</option>
             <option value="teacher">Professor</option>
-            <option value="moderator">Moderador</option>
+            <option value="mod_junior">🛡️ Moderador Júnior (Nível 1 — Leitura &amp; Dicas)</option>
+            <option value="mod_pleno">🛡️ Moderador Pleno (Nível 2 — Salas Públicas &amp; Contos)</option>
+            <option value="mod_senior">🛡️ Moderador Sênior (Nível 3 — Salas, Escolas &amp; Membros LGPD)</option>
             <option value="qa_tester">Conta Teste / QA</option>
             <option value="operator">Operador</option>
             <option value="admin">Administrador</option>
@@ -4836,11 +5036,31 @@
       </div>
 
       <div style="font-weight:800; color:#c084fc; margin-bottom:6px;">⚡ Privilégios Especiais</div>
-      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap:8px;">
+      <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap:8px; margin-bottom:14px;">
         <label><input type="checkbox" id="smPrivManageMembers"> 👥 Gerenciar Membros</label>
         <label><input type="checkbox" id="smPrivManageShop"> 🛒 Gerenciar Loja</label>
         <label><input type="checkbox" id="smPrivManageRooms"> 🎮 Gerenciar Salas</label>
         <label><input type="checkbox" id="smPrivManageBlog"> 📝 Gerenciar Blog</label>
+      </div>
+
+      <div id="smModeratorGranularBox" style="padding:12px; border-radius:12px; background:rgba(15,23,42,0.82); border:1px solid rgba(56,189,248,0.4);">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+          <div>
+            <div style="font-weight:900; color:#38bdf8; font-size:0.92rem;">🛡️ Permissões Individuais de Moderação (Validadas no PostgreSQL)</div>
+            <div style="font-size:0.76rem; color:#94a3b8;">Ligue ou desligue chaves específicas deste moderador dentro do limite máximo permitido pelo nível hierárquico dele.</div>
+          </div>
+          <button type="button" class="btn-ghost btn-xs" onclick="resetSuperMemberModPrivilegesDefaults()">↺ Padrão do Nível</button>
+        </div>
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap:8px;">
+          <label class="mod-priv-switch-row"><span>🕒 <strong>Nível 1+:</strong> Ver Histórico de Auditoria</span><input type="checkbox" id="smModPrivViewAudit" checked></label>
+          <label class="mod-priv-switch-row"><span>💡 <strong>Nível 1+:</strong> Enviar Dicas de Palavra nas Salas</span><input type="checkbox" id="smModPrivSendHints" checked></label>
+          <label class="mod-priv-switch-row"><span>🌐 <strong>Nível 2+:</strong> Moderar Salas Online/Offline Públicas</span><input type="checkbox" id="smModPrivModerateOnline" checked></label>
+          <label class="mod-priv-switch-row"><span>📚 <strong>Nível 2+:</strong> Criar/Editar Rascunhos de Contos</span><input type="checkbox" id="smModPrivEditStories" checked></label>
+          <label class="mod-priv-switch-row"><span>🗑️ <strong>Nível 2+:</strong> Excluir Comentários Ofensivos (Blog)</span><input type="checkbox" id="smModPrivDeleteComments" checked></label>
+          <label class="mod-priv-switch-row"><span>🔐 <strong>Nível 3:</strong> Criar Salas, Bloquear &amp; Lixeira Reversível</span><input type="checkbox" id="smModPrivCreateLockTrashRooms" checked></label>
+          <label class="mod-priv-switch-row"><span>🏛️ <strong>Nível 3:</strong> Revisar Solicitações de Escolas</span><input type="checkbox" id="smModPrivReviewSchools" checked></label>
+          <label class="mod-priv-switch-row"><span>👥 <strong>Nível 3:</strong> Ver Membros (LGPD) &amp; Editar Usuário Básico</span><input type="checkbox" id="smModPrivViewMembers" checked></label>
+        </div>
       </div>
     </div>
 
@@ -4885,7 +5105,9 @@
             <option value="user">Usuário comum (Geral)</option>
             <option value="qa_tester">Conta Teste / QA</option>
             <option value="teacher">Professor</option>
-            <option value="moderator">Moderador</option>
+            <option value="mod_junior">🛡️ Moderador Júnior (Nível 1)</option>
+            <option value="mod_pleno">🛡️ Moderador Pleno (Nível 2)</option>
+            <option value="mod_senior">🛡️ Moderador Sênior (Nível 3)</option>
             <option value="operator">Operador</option>
             <option value="admin">Administrador</option>
           </select>
@@ -4919,6 +5141,6 @@
   </div>
 </div>
 
-<script src="/app.js?v=159"></script>
+<script src="/app.js?v=160"></script>
 </body>
 </html>

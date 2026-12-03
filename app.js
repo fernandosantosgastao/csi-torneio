@@ -78,7 +78,10 @@ const ROLE_TITLES = {
   guest: "Sem conta",
   user: "Usuário",
   operator: "Operador",
-  moderator: "Moderador",
+  moderator: "Moderador Pleno",
+  mod_junior: "Moderador Júnior",
+  mod_pleno: "Moderador Pleno",
+  mod_senior: "Moderador Sênior",
   qa_tester: "Equipe de testes",
   teacher: "Professor",
   admin: "Administrador"
@@ -87,7 +90,9 @@ const ROLE_TITLES = {
 function normalizeCanonicalRole(rawRole) {
   const r = String(rawRole || "").trim().toLowerCase();
   if (r === "admin" || r === "administrator" || r === "adm" || r === "administrador") return "admin";
-  if (r === "moderator" || r === "moderador" || r === "gm") return "moderator";
+  if (r === "mod_senior" || r === "moderador_senior" || r === "senior_mod") return "mod_senior";
+  if (r === "mod_pleno" || r === "moderador_pleno" || r === "moderator" || r === "moderador" || r === "gm") return "mod_pleno";
+  if (r === "mod_junior" || r === "moderador_junior" || r === "junior_mod") return "mod_junior";
   if (r === "teacher" || r === "professor") return "teacher";
   if (r === "operator" || r === "operador") return "operator";
   if (r === "qa_tester" || r === "qa" || r === "bot_test" || r === "bot_server_test") return "qa_tester";
@@ -493,8 +498,7 @@ function teardownActiveRoomSession(options = {}) {
 
 function canLockOrTesterAccessRoom() {
   if (!authSession) return false;
-  const r = getEffectiveRole();
-  return r === "admin" || r === "moderator";
+  return isAdminUser() || hasModPrivilege("can_create_lock_trash_rooms", 3);
 }
 
 function isRoomLockedForNormalUsers(row) {
@@ -1049,6 +1053,8 @@ async function handleRecoveryCallbackFromUrl() {
   return false;
 }
 
+let moderatorsLevelsByEmail = {};
+
 function getEffectiveRole() {
   if (!authSession || !authSession.access_token) return "guest";
   if (currentProfile?.is_super_master) return "admin";
@@ -1056,8 +1062,48 @@ function getEffectiveRole() {
   const r = normalizeCanonicalRole(currentProfile?.role || "user");
   if (r !== "user") return r;
   const emailLower = String(currentProfile?.email || authSession?.user?.email || "").trim().toLowerCase();
-  if (emailLower && moderatorsEmails.includes(emailLower)) return "moderator";
+  if (emailLower && moderatorsEmails.includes(emailLower)) {
+    return normalizeCanonicalRole(moderatorsLevelsByEmail[emailLower] || "mod_pleno");
+  }
   return "user";
+}
+
+function getModLevel(role = getEffectiveRole()) {
+  const r = role === "guest" ? "guest" : normalizeCanonicalRole(role);
+  if (r === "admin") return 4;
+  if (r === "mod_senior") return 3;
+  if (r === "mod_pleno") return 2;
+  if (r === "mod_junior") return 1;
+  return 0;
+}
+
+function isAnyModeratorUser() {
+  const lvl = getModLevel();
+  return !!(authSession && lvl >= 1 && lvl <= 3);
+}
+
+function hasModPrivilege(privKey, minLevel = 1) {
+  if (!authSession) return false;
+  if (isAdminUser()) return true;
+  const lvl = getModLevel();
+  if (lvl < Math.max(1, Number(minLevel || 1))) return false;
+  const privs = currentProfile?.custom_privileges;
+  if (privs && typeof privs === "object" && privKey && Object.prototype.hasOwnProperty.call(privs, privKey)) {
+    const val = privs[privKey];
+    if (typeof val === "boolean") return val;
+    const str = String(val ?? "true").trim().toLowerCase();
+    return !(str === "false" || str === "0" || str === "off" || str === "no");
+  }
+  return true;
+}
+
+function isRoomProtectedSchoolForCurrentUser(roomObj, stateOverride = null) {
+  if (isAdminUser()) return false;
+  if (!isAnyModeratorUser()) return false;
+  const st = stateOverride || roomObj?.rawState || roomObj?.state || {};
+  const cat = String(roomObj?.roomCategory || roomObj?.room_category || st.roomCategory || "").trim().toLowerCase();
+  const hasOwner = !!(roomObj?.ownerId || roomObj?.owner_id || st.isTeacherRoom || roomObj?.isTeacherRoom || String(st.assignedOwnerEmail || roomObj?.assignedOwnerEmail || "").trim() || String(st.createdByRole || "").toLowerCase() === "teacher");
+  return cat === "school" || hasOwner;
 }
 
 function isAdminUser() {
@@ -1065,8 +1111,7 @@ function isAdminUser() {
 }
 
 function isAdminOrModeratorUser() {
-  const r = getEffectiveRole();
-  return !!(authSession && (r === "admin" || r === "moderator"));
+  return !!(authSession && getModLevel() >= 1);
 }
 
 function isTeacherOnlyUser() {
@@ -1085,7 +1130,7 @@ function isInstitutionalTeacherAccount() {
 function canAccessControlPanel() {
   if (!authSession) return false;
   const r = getEffectiveRole();
-  return r === "admin" || r === "moderator" || r === "operator" || r === "qa_tester";
+  return r === "admin" || r === "mod_junior" || r === "mod_pleno" || r === "mod_senior" || r === "operator" || r === "qa_tester";
 }
 
 function canAccessAdminSubRoute(subKey) {
@@ -1093,8 +1138,16 @@ function canAccessAdminSubRoute(subKey) {
   const r = getEffectiveRole();
   if (r === "admin") return true;
   const k = String(subKey || "overview");
-  if (r === "moderator") {
-    return ["overview", "salas_online", "rooms_assign", "room_detail", "stories", "messages", "history", "servers_tests"].includes(k);
+  if (r === "mod_junior" || r === "mod_pleno" || r === "mod_senior") {
+    if (["overview", "salas_online", "salas_offline", "rooms_assign", "room_detail", "servers_tests"].includes(k)) return true;
+    if (k === "history") return hasModPrivilege("can_view_audit", 1);
+    if (k === "stories") return hasModPrivilege("can_edit_stories", 2);
+    if (k === "room_creator" || k === "trash" || k === "messages") return hasModPrivilege("can_create_lock_trash_rooms", 3);
+    if (["schools", "school_detail", "school_teachers", "school_teacher_rooms", "school_user"].includes(k)) {
+      return hasModPrivilege("can_review_schools", 3);
+    }
+    if (k === "roles_invites") return hasModPrivilege("can_view_members", 3);
+    return false;
   }
   if (r === "operator" || r === "qa_tester") {
     return ["overview", "salas_online", "salas_offline", "room_detail", "servers_tests"].includes(k);
@@ -1325,21 +1378,32 @@ function syncMenuRoleVisibility() {
 
   const isMasterAdmin = role === "admin";
   document.getElementById("subTabFocusVisual")?.classList.toggle("hidden", !isMasterAdmin);
+  document.getElementById("memberAdminQuickMaintenanceCard")?.classList.toggle("hidden", !isMasterAdmin);
+  document.getElementById("adminBrandingStudioCard")?.classList.toggle("hidden", !isMasterAdmin);
   document.querySelectorAll("#subAdmin .mobile-submenu-btn").forEach(btn => {
-    if (String(btn.getAttribute("onclick") || "").includes("/painel-de-controle/modo-foco")) {
-      btn.classList.toggle("hidden", !isMasterAdmin);
+    const oc = String(btn.getAttribute("onclick") || "");
+    const match = oc.match(/navigateToRoute\(['"]([^'"]+)['"]\)/);
+    if (match && match[1]) {
+      const parsed = parseControlRoutePtBr(match[1]);
+      if (parsed) {
+        btn.classList.toggle("hidden", !canAccessAdminSubRoute(parsed.subKey));
+      }
     }
   });
 
   const entrarBtnEscolar = document.getElementById("entrarBtnEscolar");
   if (entrarBtnEscolar) entrarBtnEscolar.classList.toggle("hidden", isLogged);
 
-  const labelEl = document.getElementById("mobileDrawerUserLabel");
-  const avatarEl = document.getElementById("mobileDrawerAvatar");
-  if (labelEl && avatarEl) {
-    const displayName = isLogged ? (currentProfile?.full_name || currentProfile?.email || authSession?.user?.email || "CONTA") : "ENTRAR";
-    labelEl.textContent = displayName;
-    avatarEl.textContent = isLogged ? displayName.slice(0, 2).toUpperCase() : "👤";
+  if (typeof syncUniversalHeaderAndDrawerAvatars === "function") {
+    syncUniversalHeaderAndDrawerAvatars();
+  } else {
+    const labelEl = document.getElementById("mobileDrawerUserLabel");
+    const avatarEl = document.getElementById("mobileDrawerAvatar");
+    if (labelEl && avatarEl) {
+      const displayName = isLogged ? (currentProfile?.full_name || currentProfile?.email || authSession?.user?.email || "CONTA") : "ENTRAR";
+      labelEl.textContent = displayName;
+      avatarEl.textContent = isLogged ? displayName.slice(0, 2).toUpperCase() : "👤";
+    }
   }
 }
 
@@ -1544,6 +1608,11 @@ function setControlSubpageVisibility(subKey) {
 
   document.getElementById("btnControlNukeAll")?.classList.toggle("hidden", !isAdmin);
   document.getElementById("adminExternalShortcutsBar")?.classList.toggle("hidden", !isAdmin);
+  document.getElementById("adminOverviewMaintenanceCard")?.classList.toggle("hidden", !isAdmin);
+  document.getElementById("adminBrandingStudioCard")?.classList.toggle("hidden", !isAdmin);
+  if (typeof syncAdminGranularActionButtonsVisibility === "function") {
+    syncAdminGranularActionButtonsVisibility(effectiveSubKey);
+  }
 
   document.getElementById("subTabOverview")?.classList.toggle("hidden", !canAccessAdminSubRoute("overview"));
   document.getElementById("subTabSalasOnline")?.classList.toggle("hidden", !canAccessAdminSubRoute("salas_online"));
@@ -2390,7 +2459,7 @@ function editAdminSchoolById(schoolId) {
 }
 
 async function submitAdminSchoolForm() {
-  if (!canAccessControlPanel()) return toast("Acesso negado.");
+  if (!isAdminUser()) return toast("Apenas administradores podem cadastrar ou editar escolas manualmente.");
   const id = String(document.getElementById("adminSchoolEditId")?.value || "").trim() || null;
   const cie = String(document.getElementById("adminSchoolCieInput")?.value || "").trim().toUpperCase();
   const name = String(document.getElementById("adminSchoolNameInput")?.value || "").trim();
@@ -2422,7 +2491,7 @@ async function submitAdminSchoolForm() {
 }
 
 async function deleteAdminSchoolById(schoolId, schoolName = "esta escola") {
-  if (!isAdminUser() && getEffectiveRole() !== "moderator") return toast("Acesso negado.");
+  if (!isAdminUser()) return toast("Apenas administradores podem excluir escolas cadastradas.");
   if (!window.confirm(`Remover "${schoolName}" do cadastro de escolas?`)) return;
   const rpcRes = await callSupabaseRpc("admin_delete_school", { p_id: schoolId });
   if (!rpcRes || rpcRes.ok === false) return toast("Falha ao excluir escola.");
@@ -2432,7 +2501,9 @@ async function deleteAdminSchoolById(schoolId, schoolName = "esta escola") {
 }
 
 async function reviewSchoolRequestById(reqId, decision) {
-  if (!canAccessControlPanel()) return toast("Acesso negado.");
+  if (!isAdminUser() && !hasModPrivilege("can_review_schools", 3)) {
+    return toast("Sem permissão para revisar solicitações de escolas.");
+  }
   const rpcRes = await callSupabaseRpc("review_school_request", {
     p_request_id: reqId,
     p_decision: decision
@@ -3995,7 +4066,7 @@ async function loadVerifiedAccountsDirectory() {
 
 function isVerifiedIdentity(nameOrObj, maybeEmail = "") {
   if (nameOrObj && typeof nameOrObj === "object") {
-    if (nameOrObj.verified_account) return true;
+    if (nameOrObj.verified_account || nameOrObj.verifiedAccount || nameOrObj.is_verified || nameOrObj.author_verified) return true;
     const nm = String(nameOrObj.name || nameOrObj.full_name || nameOrObj.player_name || "").trim().toLowerCase();
     const em = String(nameOrObj.email || "").trim().toLowerCase();
     if (em && verifiedAccountEmailsSet.has(em)) return true;
@@ -4012,7 +4083,7 @@ function isVerifiedIdentity(nameOrObj, maybeEmail = "") {
 }
 
 function renderVerifiedBadgeHtml(nameOrObj, maybeEmail = "") {
-  return isVerifiedIdentity(nameOrObj, maybeEmail) ? VERIFIED_BADGE_SVG : "";
+  return isVerifiedIdentity(nameOrObj, maybeEmail) ? `<span class="csi-verified-primary">${VERIFIED_BADGE_SVG}</span>` : "";
 }
 
 function getOfflineStoryProgressKey(pin = activeRoomPin) {
@@ -4321,7 +4392,13 @@ function renderWaitingParticipantsList() {
   const myKey = activePlayerNick ? makePlayerKey(activePlayerNick, activePlayerClass) : "";
   if (titleEl) titleEl.textContent = `PARTICIPANTES NA SALA (${players.length}):`;
   listEl.innerHTML = players.length
-    ? players.map(p => `<span class="waiting-chip ${p.key === myKey ? "me-chip" : ""}">${p.key === myKey ? "⭐ " : "🎓 "}${escapeHtml(p.name)}${renderVerifiedBadgeHtml(p)} (${escapeHtml(p.cls || "Geral")})</span>`).join("")
+    ? players.map(p => {
+        const avHtml = typeof renderUserAvatarHtml === "function"
+          ? renderUserAvatarHtml(p.avatarUrl || "", p.name, "sz-xs", "margin-right:4px;")
+          : (p.key === myKey ? "⭐ " : "🎓 ");
+        const shopBadge = typeof renderShopAvatarBadgeHtml === "function" ? renderShopAvatarBadgeHtml(p.shopAvatarIcon || "") : "";
+        return `<span class="waiting-chip ${p.key === myKey ? "me-chip" : ""}" style="display:inline-flex; align-items:center; gap:4px;">${avHtml}<span>${escapeHtml(p.name)}</span>${renderVerifiedBadgeHtml(p)}${shopBadge} <span style="opacity:0.8;">(${escapeHtml(p.cls || "Geral")})</span></span>`;
+      }).join("")
     : `<span class="waiting-chip">Aguardando participantes...</span>`;
 }
 
@@ -4808,16 +4885,28 @@ async function loadSessionAndProfile() {
 
 async function reloadModeratorsEmailsList() {
   moderatorsEmails = [];
+  moderatorsLevelsByEmail = {};
   try {
     if (authSession?.access_token && isAdminUser()) {
-      const modRes = await fetch(`${SUPABASE_URL}/rest/v1/moderators?select=email`, {
+      let modRes = await fetch(`${SUPABASE_URL}/rest/v1/moderators?select=email,level`, {
         cache: "no-store",
         headers: getHeaders(false)
       });
+      if (modRes.status === 400) {
+        modRes = await fetch(`${SUPABASE_URL}/rest/v1/moderators?select=email`, {
+          cache: "no-store",
+          headers: getHeaders(false)
+        });
+      }
       if (modRes.ok) {
         const rows = await modRes.json().catch(() => []);
         if (Array.isArray(rows)) {
-          moderatorsEmails = rows.map(r => String(r.email || "").trim().toLowerCase()).filter(Boolean);
+          rows.forEach(r => {
+            const em = String(r.email || "").trim().toLowerCase();
+            if (!em) return;
+            moderatorsEmails.push(em);
+            moderatorsLevelsByEmail[em] = normalizeCanonicalRole(r.level || "mod_pleno");
+          });
         }
       }
     }
@@ -4827,6 +4916,7 @@ async function reloadModeratorsEmailsList() {
 
 async function loadPlatformState() {
   loadOperatorInvites();
+  if (typeof applyCachedBrandingFromStorage === "function") applyCachedBrandingFromStorage();
   if (navigator.onLine === false) {
     isDeviceActuallyOffline = true;
     updateSystemHealthIndicator("error", "Sem conexão com a internet.");
@@ -4836,7 +4926,10 @@ async function loadPlatformState() {
   }
   try {
     const t0 = performance.now();
-    let cfgRes = await fetch(`${SUPABASE_URL}/rest/v1/platform_config?id=eq.global&select=bot_test_enabled,focus_config`, { cache: "no-store", headers: { "apikey": SUPABASE_KEY } });
+    let cfgRes = await fetch(`${SUPABASE_URL}/rest/v1/platform_config?id=eq.global&select=bot_test_enabled,focus_config,allow_custom_profile_photo,branding_config`, { cache: "no-store", headers: { "apikey": SUPABASE_KEY } });
+    if (cfgRes.status === 400) {
+      cfgRes = await fetch(`${SUPABASE_URL}/rest/v1/platform_config?id=eq.global&select=bot_test_enabled,focus_config`, { cache: "no-store", headers: { "apikey": SUPABASE_KEY } });
+    }
     if (cfgRes.status === 400) {
       cfgRes = await fetch(`${SUPABASE_URL}/rest/v1/platform_config?id=eq.global&select=bot_test_enabled`, { cache: "no-store", headers: { "apikey": SUPABASE_KEY } });
     }
@@ -4849,6 +4942,9 @@ async function loadPlatformState() {
         if (rows[0].focus_config && typeof rows[0].focus_config === "object" && Object.keys(rows[0].focus_config).length) {
           focusVisualConfig = mergeFocusVisualDefaults(rows[0].focus_config);
           try { localStorage.setItem(FOCUS_VISUAL_CONFIG_KEY, JSON.stringify(focusVisualConfig)); } catch (e) {}
+        }
+        if (typeof syncPlatformBrandingAndPhotoState === "function") {
+          syncPlatformBrandingAndPhotoState(rows[0]);
         }
       }
       updateSystemHealthIndicator(lastMeasuredLatencyMs >= SLOW_LATENCY_THRESHOLD_MS ? "slow" : "online");
@@ -5787,7 +5883,16 @@ async function renderOfflineRankingIntoTbody(rankBody) {
       list = rRes.ok ? await rRes.json().catch(() => []) : [];
     }
     rankBody.innerHTML = Array.isArray(list) && list.length
-      ? list.map((u, idx) => `<tr><td><strong>${idx + 1}º</strong></td><td>${escapeHtml(u.player_name || u.full_name || u.public_user_id || "Jogador")}${renderVerifiedBadgeHtml(u)}</td><td>Nível ${Number(u.offline_level || 1)}</td><td><strong style="color:var(--gold);">${Number(u.offline_points || 0)}</strong></td></tr>`).join("")
+      ? list.map((u, idx) => {
+          const dispName = u.player_name || u.full_name || u.public_user_id || "Jogador";
+          const avHtml = typeof renderUserAvatarHtml === "function" ? renderUserAvatarHtml(u.avatar_url || "", dispName, "sz-sm") : "";
+          const shopBadge = typeof renderShopAvatarBadgeHtml === "function" ? renderShopAvatarBadgeHtml(u.shop_avatar_icon || "") : "";
+          const handle = String(u.public_user_id || "").trim();
+          const nameHtml = handle
+            ? `<a href="/${escapeHtml(handle)}" onclick="event.preventDefault(); navigateToRoute('/${escapeJsSingle(handle)}');" style="color:#f8fafc; font-weight:800; text-decoration:none;">${escapeHtml(dispName)}</a>`
+            : `<strong>${escapeHtml(dispName)}</strong>`;
+          return `<tr><td><strong>${idx + 1}º</strong></td><td><div class="csi-identity-inline">${avHtml}${nameHtml}${renderVerifiedBadgeHtml(u)}${shopBadge}</div></td><td>Nível ${Number(u.offline_level || 1)}</td><td><strong style="color:var(--gold);">${Number(u.offline_points || 0)}</strong></td></tr>`;
+        }).join("")
       : `<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Nenhum jogador pontuou no Ranking Offline ainda.</td></tr>`;
   } catch (e) {
     rankBody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">Ranking offline indisponível sem conexão.</td></tr>`;
@@ -5874,7 +5979,8 @@ async function renderMemberProfileRoute() {
   document.getElementById("memberKpiAchievements").textContent = String(unlocked.size);
 
   const badgeEl = document.getElementById("memberProfileVerifiedBadge");
-  if (badgeEl) badgeEl.innerHTML = currentProfile?.verified_account ? VERIFIED_BADGE_SVG : "";
+  if (badgeEl) badgeEl.innerHTML = currentProfile?.verified_account ? `<span class="csi-verified-primary">${VERIFIED_BADGE_SVG}</span>` : "";
+  if (typeof syncMemberProfilePhotoSectionUi === "function") syncMemberProfilePhotoSectionUi();
   const nameEl = document.getElementById("memberFullNameInput");
   const uidEl = document.getElementById("memberUserIdInput");
   const emailEl = document.getElementById("memberEmailDisplay");
@@ -5970,9 +6076,26 @@ function renderPublicMemberProfileData() {
   if (!activePublicMemberData?.profile) return;
   const p = activePublicMemberData.profile;
   const isSelf = !!(authSession?.user?.id && String(authSession.user.id) === String(p.id));
-  const initials = String(p.full_name || p.public_user_id || "?").trim().slice(0, 2).toUpperCase();
-  document.getElementById("publicMemberAvatar").textContent = initials;
-  document.getElementById("publicMemberName").innerHTML = `${escapeHtml(p.full_name || p.public_user_id)}${p.verified_account ? VERIFIED_BADGE_SVG : ""}`;
+  const pubAvatarEl = document.getElementById("publicMemberAvatar");
+  const shopBadgesArr = Array.isArray(p.shop_badges) ? p.shop_badges : [];
+  const eqFrameObj = shopBadgesArr.find(b => b.category === "frame" && b.equipped);
+  const eqAvatarObj = shopBadgesArr.find(b => b.category === "avatar" && b.equipped);
+  const eqTitleObj = shopBadgesArr.find(b => b.category === "title" && b.equipped);
+  if (pubAvatarEl) {
+    if (typeof renderAvatarIntoElement === "function") {
+      renderAvatarIntoElement(pubAvatarEl, p.avatar_url || "", p.full_name || p.public_user_id || "?", eqFrameObj?.payload?.border || "");
+    } else {
+      pubAvatarEl.textContent = String(p.full_name || p.public_user_id || "?").trim().slice(0, 2).toUpperCase();
+    }
+  }
+  const verifiedPrimary = p.verified_account ? `<span class="csi-verified-primary">${VERIFIED_BADGE_SVG}</span>` : "";
+  const discreetShopAvatar = eqAvatarObj && typeof renderShopAvatarBadgeHtml === "function"
+    ? renderShopAvatarBadgeHtml(eqAvatarObj.icon || eqAvatarObj.payload?.emoji || "", eqAvatarObj.name || "Selo da Loja")
+    : "";
+  const discreetTitlePill = eqTitleObj?.payload?.label
+    ? `<span class="shop-avatar-badge" style="border-color:${escapeHtml(eqTitleObj.payload.color || "#38bdf8")}; color:${escapeHtml(eqTitleObj.payload.color || "#38bdf8")};">🏷️ ${escapeHtml(eqTitleObj.payload.label)}</span>`
+    : "";
+  document.getElementById("publicMemberName").innerHTML = `<span class="csi-identity-inline"><span>${escapeHtml(p.full_name || p.public_user_id)}</span>${verifiedPrimary}${discreetShopAvatar}${discreetTitlePill}</span>`;
   document.getElementById("publicMemberHandle").textContent = `@${p.public_user_id || ""}`;
 
   document.getElementById("publicMemberFollowersKpi").textContent = String(Number(activePublicMemberData.followers_count || 0));
@@ -8264,9 +8387,20 @@ async function teacherRestoreRoom(pin) {
   const cleanPin = String(pin || "").trim().toUpperCase(), row = await fetchLatestRoomSnapshot(cleanPin);
   if (!row) return;
   const isPermDeleted = !!(row.admin_deleted || row.state?.adminDeleted);
-  const canRestorePerm = isAdminUser() || getEffectiveRole() === "moderator";
-  if (isPermDeleted && !canRestorePerm) {
-    return toast("Sala excluída definitivamente — contate o suporte para mais informações.");
+  if (isPermDeleted && !isAdminUser()) {
+    return toast("Sala excluída definitivamente — apenas o Administrador pode restaurar.");
+  }
+  if (!isPermDeleted && (isAdminUser() || hasModPrivilege("can_create_lock_trash_rooms", 3))) {
+    const rpcRes = await callSupabaseRpc("admin_set_room_trash_state", { p_pin: cleanPin, p_trashed: false });
+    if (rpcRes && rpcRes.ok) {
+      clearRoomPurgedMark(cleanPin);
+      recordAdminAuditAction(`Restaurou sala ${cleanPin}`, "", cleanPin, "RESTORE_ROOM");
+      await loadTeacherOwnRooms(); await refreshControlPanel(); toast(`Sala ${cleanPin} restaurada.`);
+      return;
+    }
+    if (rpcRes && rpcRes.reason === "school_room_protected") {
+      return toast("🔒 Sala escolar de professor protegida.");
+    }
   }
   await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}`, {
     method: "PATCH",
@@ -8361,6 +8495,8 @@ function setAdminOfflineFilter(mode = "all") {
 }
 
 function renderFilteredAdminRoomsTables(isMaster = isAdminUser()) {
+  const canEditOnline = isMaster || hasModPrivilege("can_moderate_online_rooms", 2);
+  const canTrashOnline = isMaster || hasModPrivilege("can_create_lock_trash_rooms", 3);
   const onlineBody = document.getElementById("ctrlRoomsOnlineBody");
   if (onlineBody) {
     const onlineRooms = cachedRoomsForAdmin.filter(r => r.roomCategory === "online");
@@ -8377,17 +8513,15 @@ function renderFilteredAdminRoomsTables(isMaster = isAdminUser()) {
           <td>
             <div class="mod-btn-row">
               <button type="button" class="btn-primary btn-xs" onclick="inspectRoomInConsole('${safePin}', true)">👁️ Abrir</button>
-              <button type="button" class="btn-ghost btn-xs" onclick="openEditRoomRulesModal('${safePin}')">✏️ Editar</button>
+              ${canEditOnline ? `<button type="button" class="btn-ghost btn-xs" onclick="openEditRoomRulesModal('${safePin}')">✏️ Editar</button>` : ""}
               ${canLockOrTesterAccessRoom() ? `<button type="button" class="btn-gold btn-xs" onclick="adminToggleLockRoom('${safePin}')">${r.locked ? "🔓 Liberar" : "🔐 Bloquear"}</button>` : ""}
-              ${isMaster ? `
-                <button type="button" class="btn-danger btn-xs" onclick="adminSoftDeleteRoomMaster('${safePin}')">🗑️ Lixeira</button>
-                <button type="button" class="btn-danger btn-xs" onclick="adminPermanentDeleteRoom('${safePin}')">✕ Definitiva</button>
-              ` : ""}
+              ${canTrashOnline ? `<button type="button" class="btn-danger btn-xs" onclick="adminSoftDeleteRoomMaster('${safePin}')">🗑️ Lixeira</button>` : ""}
+              ${isMaster ? `<button type="button" class="btn-danger btn-xs" onclick="adminPermanentDeleteRoom('${safePin}')">✕ Definitiva</button>` : ""}
             </div>
           </td>
         </tr>
       `;
-    }).join("") || `<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Nenhuma sala online criada. Clique em "GERAR SALA ONLINE".</td></tr>`;
+    }).join("") || `<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Nenhuma sala online criada.</td></tr>`;
   }
 
   const offlineBody = document.getElementById("ctrlRoomsOfflineBody");
@@ -8413,13 +8547,11 @@ function renderFilteredAdminRoomsTables(isMaster = isAdminUser()) {
           <td>
             <div class="mod-btn-row">
               <button type="button" class="btn-primary btn-xs" onclick="inspectRoomInConsole('${safePin}', true)">👁️ Abrir</button>
-              <button type="button" class="btn-gold btn-xs" onclick="openEditRoomRulesModal('${safePin}')">⚙️ Regras &amp; Cronômetro</button>
+              ${canEditOnline ? `<button type="button" class="btn-gold btn-xs" onclick="openEditRoomRulesModal('${safePin}')">⚙️ Regras &amp; Cronômetro</button>` : ""}
               <button type="button" class="btn-success btn-xs" onclick="startOfflineLevelPreview('${safePin}', 1)">▶️ Testar</button>
               ${canLockOrTesterAccessRoom() ? `<button type="button" class="btn-purple btn-xs" onclick="adminToggleLockRoom('${safePin}')">${r.locked ? "🔓 Liberar" : "🔐 Bloquear"}</button>` : ""}
-              ${isMaster ? `
-                <button type="button" class="btn-danger btn-xs" onclick="adminSoftDeleteRoomMaster('${safePin}')">🗑️ Lixeira</button>
-                <button type="button" class="btn-danger btn-xs" onclick="adminPermanentDeleteRoom('${safePin}')">✕ Definitiva</button>
-              ` : ""}
+              ${canTrashOnline ? `<button type="button" class="btn-danger btn-xs" onclick="adminSoftDeleteRoomMaster('${safePin}')">🗑️ Lixeira</button>` : ""}
+              ${isMaster ? `<button type="button" class="btn-danger btn-xs" onclick="adminPermanentDeleteRoom('${safePin}')">✕ Definitiva</button>` : ""}
             </div>
           </td>
         </tr>
@@ -8478,8 +8610,13 @@ async function openRoomCreatorPreset(presetType = "online") {
 }
 
 async function submitUnifiedRoomCreator() {
-  if (!isAdminUser()) return toast("Acesso negado.");
+  if (!isAdminUser() && !hasModPrivilege("can_create_lock_trash_rooms", 3)) {
+    return toast("Apenas Administradores ou Moderadores Seniores podem criar salas online/offline.");
+  }
   const roomCategory = document.getElementById("creatorRoomTypeSelect")?.value || "online";
+  if (roomCategory === "school" && !isAdminUser()) {
+    return toast("Moderadores não podem criar salas escolares.");
+  }
   const difficulty = document.getElementById("creatorRoomDifficultySelect")?.value || "normal";
   const rawPin = String(document.getElementById("creatorRoomPinInput")?.value || "").trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
   const label = String(document.getElementById("creatorRoomLabelInput")?.value || "").trim() || `Sala ${rawPin}`;
@@ -8505,7 +8642,7 @@ async function submitUnifiedRoomCreator() {
     isServerRoom: isOnline,
     isTeacherRoom: false,
     schoolCie,
-    createdByRole: "admin",
+    createdByRole: getEffectiveRole(),
     started: isOnline,
     ended: false,
     closed: false,
@@ -8526,7 +8663,7 @@ async function submitUnifiedRoomCreator() {
 
   const fullPayload = {
     pin: rawPin,
-    owner_id: authSession?.user?.id || null,
+    owner_id: null,
     school_cie: schoolCie || "",
     room_category: roomCategory,
     access_code: rawPin,
@@ -8548,7 +8685,7 @@ async function submitUnifiedRoomCreator() {
   if (res.status === 400) {
     const fallbackPayload = {
       pin: rawPin,
-      owner_id: authSession?.user?.id || null,
+      owner_id: null,
       school_cie: schoolCie || "",
       closed: false,
       admin_locked: false,
@@ -9866,6 +10003,9 @@ let platformConfigRealtimeChannel = null;
 function handleLivePlatformConfigPayload(row) {
   if (!row || typeof row !== "object") return;
   if (typeof row.bot_test_enabled === "boolean") botTestAllowed = row.bot_test_enabled !== false;
+  if (typeof syncPlatformBrandingAndPhotoState === "function") {
+    syncPlatformBrandingAndPhotoState(row);
+  }
   if (row.focus_config && typeof row.focus_config === "object" && Object.keys(row.focus_config).length) {
     focusVisualConfig = mergeFocusVisualDefaults(row.focus_config);
     try { localStorage.setItem(FOCUS_VISUAL_CONFIG_KEY, JSON.stringify(focusVisualConfig)); } catch (e) {}
@@ -9949,19 +10089,25 @@ function getCurrentBlogCommenterIdentity() {
     const role = getEffectiveRole();
     const badge = isAdminUser()
       ? "👑 PROPRIETÁRIO"
-      : role === "moderator"
-      ? "🛡️ MODERADOR"
+      : role === "mod_senior"
+      ? "🛡️ MODERADOR SÊNIOR"
+      : role === "mod_pleno"
+      ? "🛡️ MODERADOR PLENO"
+      : role === "mod_junior"
+      ? "🛡️ MODERADOR JÚNIOR"
       : role === "teacher"
       ? "🎓 PROFESSOR"
       : "⭐ MEMBRO";
+    const eqAv = typeof getEquippedShopItemByCategory === "function" ? getEquippedShopItemByCategory("avatar") : null;
     return {
       user_id: authSession.user.id,
       visitor_key: null,
-      author_name: String(currentProfile?.display_name || currentProfile?.username || authSession.user.email?.split("@")[0] || "Membro").trim(),
-      author_handle: String(currentProfile?.username || "").replace(/^@+/, "").trim() || null,
+      author_name: String(currentProfile?.full_name || currentProfile?.display_name || currentProfile?.public_user_id || authSession.user.email?.split("@")[0] || "Membro").trim(),
+      author_handle: String(currentProfile?.public_user_id || currentProfile?.username || "").replace(/^@+/, "").trim() || null,
       author_avatar: currentProfile?.avatar_url || null,
       author_badge: badge,
-      author_verified: !!(isAdminUser() || currentProfile?.verified)
+      author_shop_badge: eqAv?.icon || eqAv?.payload?.emoji || "",
+      author_verified: !!(isAdminUser() || currentProfile?.verified_account || currentProfile?.verified)
     };
   }
   return null;
@@ -10231,20 +10377,18 @@ async function loadSiteBlogPosts(force = true) {
 }
 
 function renderBlogAuthorHeaderHtml(post) {
-  const avatarSrc = post.author_avatar || "";
-  const initials = String(post.author_name || "PR").trim().slice(0, 2).toUpperCase();
-  const avatarHtml = avatarSrc
-    ? `<img src="${escapeHtml(avatarSrc)}" alt="Avatar" style="width:46px; height:46px; border-radius:50%; object-fit:cover; border:2px solid #facc15; box-shadow:0 0 12px rgba(250,204,21,0.4); flex-shrink:0;">`
-    : `<div style="width:46px; height:46px; border-radius:50%; background:linear-gradient(135deg,#facc15,#f59e0b); color:#050f24; font-weight:900; display:flex; align-items:center; justify-content:center; border:2px solid #fde047; flex-shrink:0;">${escapeHtml(initials)}</div>`;
+  const avatarHtml = typeof renderUserAvatarHtml === "function"
+    ? renderUserAvatarHtml(post.author_avatar || "", post.author_name || "PR", "sz-md", "border:2px solid #facc15; box-shadow:0 0 12px rgba(250,204,21,0.4);")
+    : "";
   const handle = String(post.author_handle || "_eiytah_feeh").replace(/^@+/, "");
   const dt = post.created_at ? new Date(post.created_at).toLocaleString("pt-BR") : "";
   return `
     <div style="display:flex; align-items:center; gap:12px;">
       ${avatarHtml}
       <div>
-        <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
+        <div class="csi-identity-inline">
           <strong style="color:#f8fafc; font-size:1rem;">${escapeHtml(post.author_name || "Proprietário")}</strong>
-          ${post.author_verified !== false ? VERIFIED_BADGE_SVG : ""}
+          ${post.author_verified !== false ? `<span class="csi-verified-primary">${VERIFIED_BADGE_SVG}</span>` : ""}
           <span style="background:linear-gradient(135deg,#facc15,#f59e0b); color:#050f24; font-size:0.68rem; font-weight:900; padding:2px 8px; border-radius:999px; letter-spacing:0.4px;">${escapeHtml(post.author_badge || "👑 PROPRIETÁRIO")}</span>
           ${post.pinned ? `<span style="background:rgba(56,189,248,0.22); color:#7dd3fc; border:1px solid rgba(56,189,248,0.5); font-size:0.68rem; font-weight:900; padding:2px 8px; border-radius:999px;">📌 FIXADO</span>` : ""}
         </div>
@@ -10362,27 +10506,28 @@ function renderBlogPostDetailView(post) {
   const comments = Array.isArray(eng.comments) ? eng.comments : [];
   const myUid = authSession?.user?.id || "";
   const myVisitor = getBlogVisitorKey();
-  const canModerate = isAdminUser() || getEffectiveRole() === "moderator";
+  const canModerate = isAdminUser() || hasModPrivilege("can_delete_comments", 2);
   const savedGuestName = getBlogGuestAuthorName();
 
   const commentsHtml = comments.length
     ? comments.map(c => {
-        const cInitials = String(c.author_name || "US").trim().slice(0, 2).toUpperCase();
-        const cAvatar = c.author_avatar
-          ? `<img src="${escapeHtml(c.author_avatar)}" alt="Avatar" style="width:36px; height:36px; border-radius:50%; object-fit:cover; border:1.5px solid rgba(56,189,248,0.6); flex-shrink:0;">`
-          : `<div style="width:36px; height:36px; border-radius:50%; background:linear-gradient(135deg,#38bdf8,#2563eb); color:#020817; font-size:0.82rem; font-weight:900; display:flex; align-items:center; justify-content:center; flex-shrink:0;">${escapeHtml(cInitials)}</div>`;
+        const cAvatar = typeof renderUserAvatarHtml === "function"
+          ? renderUserAvatarHtml(c.author_avatar || "", c.author_name || "US", "sz-md")
+          : "";
         const cHandle = String(c.author_handle || "").replace(/^@+/, "");
         const cDate = c.created_at ? new Date(c.created_at).toLocaleString("pt-BR") : "";
         const canDelete = canModerate || (myUid && String(c.user_id || "") === myUid) || (!myUid && !c.user_id && String(c.visitor_key || "") === myVisitor);
+        const cShopBadge = typeof renderShopAvatarBadgeHtml === "function" ? renderShopAvatarBadgeHtml(c.author_shop_badge || "") : "";
         return `
           <div style="padding:12px 14px; border-radius:12px; background:rgba(15,23,42,0.72); border:1px solid rgba(148,163,184,0.2);">
             <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px;">
               <div style="display:flex; align-items:center; gap:10px; min-width:0;">
                 ${cAvatar}
                 <div style="min-width:0;">
-                  <div style="display:flex; align-items:center; flex-wrap:wrap; gap:6px;">
+                  <div class="csi-identity-inline">
                     <strong style="color:#f8fafc; font-size:0.92rem;">${escapeHtml(c.author_name || "Usuário")}</strong>
-                    ${c.author_verified ? VERIFIED_BADGE_SVG : ""}
+                    ${c.author_verified ? `<span class="csi-verified-primary">${VERIFIED_BADGE_SVG}</span>` : ""}
+                    ${cShopBadge}
                     ${c.author_badge ? `<span style="background:rgba(56,189,248,0.18); color:#7dd3fc; border:1px solid rgba(56,189,248,0.35); font-size:0.65rem; font-weight:800; padding:1px 7px; border-radius:999px;">${escapeHtml(c.author_badge)}</span>` : ""}
                   </div>
                   <div style="font-size:0.75rem; color:#94a3b8;">
@@ -10402,7 +10547,7 @@ function renderBlogPostDetailView(post) {
   const commentFormHtml = `
     <div style="margin-top:16px; padding:14px; border-radius:14px; background:rgba(15,23,42,0.78); border:1px solid rgba(56,189,248,0.28);">
       <div style="font-weight:800; color:#bae6fd; margin-bottom:10px; font-size:0.92rem;">
-        💬 Deixe seu comentário ${authSession ? `<span style="color:#94a3b8; font-weight:500;">(como ${escapeHtml(currentProfile?.display_name || currentProfile?.username || "Membro")})</span>` : ""}
+        💬 Deixe seu comentário ${authSession ? `<span style="color:#94a3b8; font-weight:500;">(como ${escapeHtml(currentProfile?.full_name || currentProfile?.public_user_id || "Membro")})</span>` : ""}
       </div>
       ${!authSession ? `
         <div style="margin-bottom:8px;">
@@ -10442,6 +10587,9 @@ function renderBlogPostDetailView(post) {
       </div>
     </article>
   `;
+  if (window.ProtectedMedia && typeof window.ProtectedMedia.protectContainerImages === "function") {
+    window.ProtectedMedia.protectContainerImages(contentEl);
+  }
 }
 
 async function toggleBlogPostLike(postId) {
@@ -10610,10 +10758,27 @@ function subscribeSitePostsRealtime() {
   } catch (e) {}
 }
 
-async function assertRoomActionAllowed() {
+async function assertRoomActionAllowed(allowHintOnly = false) {
   if (!activeRoomPin || !activeRoomState) { toast("Selecione uma sala primeiro."); return false; }
+  if (isRoomProtectedSchoolForCurrentUser(activeRoomMeta, activeRoomState)) {
+    toast("🔒 Sala escolar de professor: protegida e somente leitura para moderadores.");
+    return false;
+  }
+  if (isAnyModeratorUser()) {
+    if (allowHintOnly) {
+      if (!hasModPrivilege("can_send_hints", 1)) {
+        toast("Sem permissão para enviar dicas nesta conta.");
+        return false;
+      }
+      return true;
+    }
+    if (!hasModPrivilege("can_moderate_online_rooms", 2)) {
+      toast("Moderador Júnior possui acesso somente leitura (apenas envio de dicas permitido).");
+      return false;
+    }
+  }
   if (!isAdminUser() && !canLockOrTesterAccessRoom() && isMasterBlockedRoom(activeRoomMeta, activeRoomState)) { toast("Sala bloqueada."); return false; }
-  if (!isAdminUser() && !canLockOrTesterAccessRoom() && activeRoomState.createdByRole === "admin" && !canTeacherManageRoom(activeRoomMeta)) { toast("Sem permissão."); return false; }
+  if (!isAdminUser() && !isAnyModeratorUser() && activeRoomState.createdByRole === "admin" && !canTeacherManageRoom(activeRoomMeta)) { toast("Sem permissão."); return false; }
   activeRoomState.teacherLastActiveMs = Date.now();
   return true;
 }
@@ -10700,20 +10865,40 @@ async function consoleSpinBoardNow() {
 }
 
 async function consoleSendWordHint() {
-  if (!(await assertRoomActionAllowed())) return;
+  if (!(await assertRoomActionAllowed(true))) return;
   const story = STORIES[(activeRoomState?.storyIdx || 0) % STORIES.length], claimed = activeRoomState?.claimedWords || {};
   const pool = (story?.words || []).filter(w => !claimed[w.word]);
   if (!pool.length) return toast("Todas as 16 palavras desta fase já foram encontradas.");
   const chosen = pool[Math.floor(Math.random() * pool.length)];
-  await publishRoomEvent({ room_pin: activeRoomPin, event_type: "ADMIN_SEND_HINT_WORD", player_key: "admin_system", player_name: getActionActorLabel(), word: chosen.word, target_player_key: chosen.display });
+  const rpcRes = await callSupabaseRpc("send_room_hint_event", {
+    p_pin: activeRoomPin,
+    p_event_type: "ADMIN_SEND_HINT_WORD",
+    p_word: chosen.word,
+    p_target_player_key: chosen.display,
+    p_player_name: getActionActorLabel()
+  });
+  if (!rpcRes || !rpcRes.ok) {
+    if (rpcRes?.reason === "school_room_protected" || rpcRes?.reason === "forbidden") {
+      return toast(rpcRes.message || "Sem permissão para enviar dica nesta sala.");
+    }
+    await publishRoomEvent({ room_pin: activeRoomPin, event_type: "ADMIN_SEND_HINT_WORD", player_key: "admin_system", player_name: getActionActorLabel(), word: chosen.word, target_player_key: chosen.display });
+  }
   if (canAccessControlPanel()) recordAdminAuditAction(`Enviou dica na sala ${activeRoomPin}`, chosen.word, activeRoomPin, "SEND_HINT");
   toast(`💡 Dica enviada (${chosen.display}).`);
 }
 
 async function persistRoomStatePatch(patchObj) {
   if (!activeRoomPin || !activeRoomState) { toast("Selecione uma sala primeiro."); return false; }
+  if (isRoomProtectedSchoolForCurrentUser(activeRoomMeta, activeRoomState)) {
+    toast("🔒 Sala escolar de professor protegida.");
+    return false;
+  }
+  if (isAnyModeratorUser() && !hasModPrivilege("can_moderate_online_rooms", 2)) {
+    toast("Sem permissão para alterar o estado da sala.");
+    return false;
+  }
   if (!isAdminUser() && !canLockOrTesterAccessRoom() && isMasterBlockedRoom(activeRoomMeta, activeRoomState)) { toast("Sala bloqueada."); return false; }
-  if (!isAdminUser() && !canLockOrTesterAccessRoom() && activeRoomState.createdByRole === "admin" && !canTeacherManageRoom(activeRoomMeta)) { toast("Sem permissão."); return false; }
+  if (!isAdminUser() && !isAnyModeratorUser() && activeRoomState.createdByRole === "admin" && !canTeacherManageRoom(activeRoomMeta)) { toast("Sem permissão."); return false; }
 
   const snap = await fetchLatestRoomSnapshot(activeRoomPin).catch(() => null);
   const baseState = snap?.state || activeRoomState;
@@ -10962,44 +11147,69 @@ async function adminToggleLockRoom(pin) {
 }
 
 async function adminSoftDeleteRoomMaster(pin) {
-  if (!isAdminUser()) return toast("Acesso negado.");
+  if (!isAdminUser() && !hasModPrivilege("can_create_lock_trash_rooms", 3)) return toast("Acesso negado.");
   const cleanPin = String(pin || "").trim().toUpperCase();
+  const cachedRoom = (cachedRoomsForAdmin || []).find(r => r.pin === cleanPin) || activeRoomMeta;
+  if (isRoomProtectedSchoolForCurrentUser(cachedRoom, cachedRoom?.rawState || cachedRoom?.state)) {
+    return toast("🔒 Salas escolares de professores são protegidas contra envio à lixeira por moderadores.");
+  }
   if (!window.confirm(`Mover sala ${cleanPin} para a lixeira (30 dias para restaurar)?`)) return;
-  await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}`, {
-    method: "PATCH",
-    headers: { ...getHeaders(true), "Prefer": "return=minimal" },
-    body: JSON.stringify({ deleted_at: new Date().toISOString(), updated_at: new Date().toISOString() })
-  });
+  const rpcRes = await callSupabaseRpc("admin_set_room_trash_state", { p_pin: cleanPin, p_trashed: true });
+  if (!rpcRes || !rpcRes.ok) {
+    if (rpcRes?.reason === "school_room_protected" || rpcRes?.reason === "forbidden") {
+      return toast(rpcRes.message || "Sem permissão para enviar esta sala à lixeira.");
+    }
+    await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}`, {
+      method: "PATCH",
+      headers: { ...getHeaders(true), "Prefer": "return=minimal" },
+      body: JSON.stringify({ deleted_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+    });
+  }
   recordAdminAuditAction(`Moveu sala ${cleanPin} para a lixeira`, "", cleanPin, "SOFT_DELETE_ROOM");
   await refreshControlPanel(); toast(`Sala ${cleanPin} movida para a lixeira.`);
 }
 
 async function adminPermanentDeleteRoom(pin) {
-  if (!isAdminUser()) return toast("Acesso negado.");
+  if (!isAdminUser()) return toast("Apenas o Administrador pode excluir salas definitivamente.");
   const cleanPin = String(pin || "").trim().toUpperCase();
   if (!window.confirm(`Excluir definitivamente a sala ${cleanPin}? O professor perderá o acesso e não poderá restaurar.`)) return;
-  const row = await fetchLatestRoomSnapshot(cleanPin).catch(() => null);
-  const nextState = { ...(row?.state || activeRoomState || {}), adminDeleted: true, adminLocked: true, closed: true, ended: true };
-  await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}`, {
-    method: "PATCH",
-    headers: { ...getHeaders(true), "Prefer": "return=minimal" },
-    body: JSON.stringify({
-      admin_deleted: true,
-      admin_locked: true,
-      closed: true,
-      deleted_at: row?.deleted_at || new Date().toISOString(),
-      state: nextState,
-      updated_at: new Date().toISOString()
-    })
-  });
+  const rpcRes = await callSupabaseRpc("admin_hard_delete_room", { p_pin: cleanPin });
+  if (!rpcRes || !rpcRes.ok) {
+    const row = await fetchLatestRoomSnapshot(cleanPin).catch(() => null);
+    const nextState = { ...(row?.state || activeRoomState || {}), adminDeleted: true, adminLocked: true, closed: true, ended: true };
+    await fetch(`${SUPABASE_URL}/rest/v1/salas?pin=eq.${encodeURIComponent(cleanPin)}`, {
+      method: "PATCH",
+      headers: { ...getHeaders(true), "Prefer": "return=minimal" },
+      body: JSON.stringify({
+        admin_deleted: true,
+        admin_locked: true,
+        closed: true,
+        deleted_at: row?.deleted_at || new Date().toISOString(),
+        state: nextState,
+        updated_at: new Date().toISOString()
+      })
+    });
+  }
   recordAdminAuditAction(`Excluiu definitivamente a sala ${cleanPin}`, "", cleanPin, "PERMANENT_DELETE_ROOM");
   await refreshControlPanel(); renderAdminRoomInspector(); toast(`Sala ${cleanPin} marcada como excluída definitivamente na lixeira.`);
 }
 
 async function adminAwardPointsToPlayer(playerKey, bonusPts = 50) {
+  if (!isAdminUser() && !isTeacherOnlyUser()) return toast("Apenas o Administrador ou o Professor titular podem conceder pontos extras.");
   if (!(await assertRoomActionAllowed())) return;
   const pl = activeRoomState.players?.[playerKey]; if (!pl) return;
-  await publishRoomEvent({ room_pin: activeRoomPin, event_type: "ADMIN_BONUS_POINTS", player_key: "admin_system", target_player_key: playerKey, player_name: pl.name, bonus_points: bonusPts, points: bonusPts });
+  const rpcRes = await callSupabaseRpc("admin_moderate_room_player", {
+    p_pin: activeRoomPin,
+    p_player_key: playerKey,
+    p_action: "bonus",
+    p_bonus_points: bonusPts
+  });
+  if (rpcRes?.ok && rpcRes.state) {
+    activeRoomState = rpcRes.state;
+  } else {
+    await publishRoomEvent({ room_pin: activeRoomPin, event_type: "ADMIN_BONUS_POINTS", player_key: "admin_system", target_player_key: playerKey, player_name: pl.name, bonus_points: bonusPts, points: bonusPts });
+  }
+  renderTeacherConsole(); renderAdminRoomInspector();
   toast(`+${bonusPts} pts para ${pl.name}.`);
 }
 
@@ -11007,26 +11217,48 @@ async function adminRevivePlayer(playerKey) {
   if (!(await assertRoomActionAllowed())) return;
   const pl = activeRoomState.players?.[playerKey];
   const pName = pl?.name || "Jogador";
-  if (pl) {
-    pl.eliminated = false;
-    pl.eliminatedPermanent = false;
-    pl.removedFromRoom = false;
-    pl.penaltyUntilMs = 0;
+  const rpcRes = await callSupabaseRpc("admin_moderate_room_player", {
+    p_pin: activeRoomPin,
+    p_player_key: playerKey,
+    p_action: "revive",
+    p_bonus_points: 0
+  });
+  if (rpcRes?.ok && rpcRes.state) {
+    activeRoomState = rpcRes.state;
+  } else {
+    if (pl) {
+      pl.eliminated = false;
+      pl.eliminatedPermanent = false;
+      pl.removedFromRoom = false;
+      pl.penaltyUntilMs = 0;
+    }
+    if (activeRoomState.removedPlayers?.[playerKey]) delete activeRoomState.removedPlayers[playerKey];
+    await publishRoomEvent({ room_pin: activeRoomPin, event_type: "ADMIN_REVIVE_PLAYER", player_key: "admin_system", target_player_key: playerKey, player_name: pName });
   }
-  if (activeRoomState.removedPlayers?.[playerKey]) delete activeRoomState.removedPlayers[playerKey];
-  await publishRoomEvent({ room_pin: activeRoomPin, event_type: "ADMIN_REVIVE_PLAYER", player_key: "admin_system", target_player_key: playerKey, player_name: pName });
   if (canAccessControlPanel()) recordAdminAuditAction(`Recolocou ${pName} na sala ${activeRoomPin}`, "", activeRoomPin, "REVIVE_PLAYER");
+  renderTeacherConsole(); renderAdminRoomInspector();
   toast(`${pName} recolocado na partida.`);
 }
 
 async function adminEliminatePlayer(playerKey, penaltyMinutes = 2) {
   if (!(await assertRoomActionAllowed())) return;
   const pl = activeRoomState.players?.[playerKey]; if (!pl) return;
-  pl.eliminated = false;
-  pl.eliminatedPermanent = true;
-  pl.penaltyUntilMs = 0;
-  await publishRoomEvent({ room_pin: activeRoomPin, event_type: "ADMIN_ELIMINATE_PLAYER", player_key: "admin_system", target_player_key: playerKey, player_name: pl.name, bonus_points: 0 });
+  const rpcRes = await callSupabaseRpc("admin_moderate_room_player", {
+    p_pin: activeRoomPin,
+    p_player_key: playerKey,
+    p_action: "eliminate",
+    p_bonus_points: 0
+  });
+  if (rpcRes?.ok && rpcRes.state) {
+    activeRoomState = rpcRes.state;
+  } else {
+    pl.eliminated = false;
+    pl.eliminatedPermanent = true;
+    pl.penaltyUntilMs = 0;
+    await publishRoomEvent({ room_pin: activeRoomPin, event_type: "ADMIN_ELIMINATE_PLAYER", player_key: "admin_system", target_player_key: playerKey, player_name: pl.name, bonus_points: 0 });
+  }
   if (canAccessControlPanel()) recordAdminAuditAction(`Eliminou ${pl.name} da sala ${activeRoomPin}`, "", activeRoomPin, "ELIMINATE_PLAYER");
+  renderTeacherConsole(); renderAdminRoomInspector();
   toast(`${pl.name} eliminado da partida (modo de visualização ativo).`);
 }
 
@@ -11062,11 +11294,25 @@ async function adminRemovePlayerFromRoom(playerKey) {
 }
 
 async function adminSendHintToPlayer(playerKey) {
-  if (!(await assertRoomActionAllowed())) return;
+  if (!(await assertRoomActionAllowed(true))) return;
   const pl = activeRoomState.players?.[playerKey]; if (!pl) return;
   const customHint = window.prompt(`Enviar dica para ${pl.name}:`, "Observe a função da palavra na frase e resolva por partes.");
   if (customHint === null) return;
-  await publishRoomEvent({ room_pin: activeRoomPin, event_type: "ADMIN_SEND_HINT", player_key: "admin_system", target_player_key: playerKey, player_name: pl.name, word: String(customHint).trim().slice(0, 240) });
+  const cleanHint = String(customHint).trim().slice(0, 240);
+  if (!cleanHint) return;
+  const rpcRes = await callSupabaseRpc("send_room_hint_event", {
+    p_pin: activeRoomPin,
+    p_event_type: "ADMIN_SEND_HINT",
+    p_word: cleanHint,
+    p_target_player_key: playerKey,
+    p_player_name: pl.name
+  });
+  if (!rpcRes || !rpcRes.ok) {
+    if (rpcRes?.reason === "school_room_protected" || rpcRes?.reason === "forbidden") {
+      return toast(rpcRes.message || "Sem permissão para enviar dica nesta sala.");
+    }
+    await publishRoomEvent({ room_pin: activeRoomPin, event_type: "ADMIN_SEND_HINT", player_key: "admin_system", target_player_key: playerKey, player_name: pl.name, word: cleanHint });
+  }
   toast(`💡 Dica enviada para ${pl.name}.`);
 }
 
@@ -11083,35 +11329,55 @@ function buildPodiumCardsHtml(entries) {
   const medals = ["🥇", "🥈", "🥉"];
   return [0, 1, 2].map(idx => {
     const p = entries[idx];
-    return `<div class="podium-card-item rank-${idx + 1}"><div class="podium-medal-icon">${medals[idx]}</div><div class="podium-name-txt">${p ? `${escapeHtml(p.name)}${renderVerifiedBadgeHtml(p)}` : "---"}</div><div class="podium-pts-txt">${p ? `${Number(p.score || 0)} pts` : "0 pts"}</div></div>`;
+    const avHtml = p && typeof renderUserAvatarHtml === "function" ? renderUserAvatarHtml(p.avatarUrl || "", p.name, "sz-sm") : "";
+    const shopBadge = p && typeof renderShopAvatarBadgeHtml === "function" ? renderShopAvatarBadgeHtml(p.shopAvatarIcon || "") : "";
+    return `<div class="podium-card-item rank-${idx + 1}"><div class="podium-medal-icon">${medals[idx]}</div><div class="podium-name-txt">${p ? `<span class="csi-identity-inline" style="justify-content:center;">${avHtml}<span>${escapeHtml(p.name)}</span>${renderVerifiedBadgeHtml(p)}${shopBadge}</span>` : "---"}</div><div class="podium-pts-txt">${p ? `${Number(p.score || 0)} pts` : "0 pts"}</div></div>`;
   }).join("");
 }
 
 function buildModerationRowsHtml(entries) {
-  const gmReadOnlyForAdminItem = !isAdminUser() && !canLockOrTesterAccessRoom() && activeRoomState?.createdByRole === "admin";
+  const isProtectedSchoolForMod = isRoomProtectedSchoolForCurrentUser(activeRoomMeta, activeRoomState);
+  const canModeratePlayers = isAdminUser()
+    || (isTeacherOnlyUser() && canTeacherManageRoom(activeRoomMeta))
+    || (!isProtectedSchoolForMod && hasModPrivilege("can_moderate_online_rooms", 2));
+  const canBonusPts = isAdminUser() || (isTeacherOnlyUser() && canTeacherManageRoom(activeRoomMeta));
+  const canSendHintBtn = isAdminUser()
+    || (isTeacherOnlyUser() && canTeacherManageRoom(activeRoomMeta))
+    || (!isProtectedSchoolForMod && hasModPrivilege("can_send_hints", 1));
+
   return entries.slice(0, 80).map((p, idx) => {
     const safeKey = escapeJsSingle(p.key);
+    const avHtml = typeof renderUserAvatarHtml === "function" ? renderUserAvatarHtml(p.avatarUrl || "", p.name, "sz-sm") : "";
+    const shopBadge = typeof renderShopAvatarBadgeHtml === "function" ? renderShopAvatarBadgeHtml(p.shopAvatarIcon || "") : "";
     return `
       <tr>
         <td><strong>#${idx + 1}</strong></td>
-        <td><strong>${escapeHtml(p.name)}${renderVerifiedBadgeHtml(p)}</strong><div style="font-size:0.74rem; color:var(--text-muted);">(${escapeHtml(p.cls || "Geral")})</div></td>
+        <td>
+          <div class="csi-identity-inline">
+            ${avHtml}
+            <strong>${escapeHtml(p.name)}</strong>${renderVerifiedBadgeHtml(p)}${shopBadge}
+          </div>
+          <div style="font-size:0.74rem; color:var(--text-muted);">(${escapeHtml(p.cls || "Geral")})</div>
+        </td>
         <td>${p.eliminatedPermanent ? '<span class="status-pill-elim">Eliminado</span>' : (p.eliminated ? '<span class="status-pill-elim">Orientação</span>' : '<span class="status-pill-active">Ativo</span>')}</td>
         <td>${Number(p.stageScore ?? p.score ?? 0)}</td>
         <td style="color:var(--gold); font-weight:900;">${Number(p.score || 0)}</td>
         <td>${(p.words || []).length}</td>
         <td>${Number(p.mathSolved || 0)}</td>
         <td>
+          ${isProtectedSchoolForMod ? `<span class="mod-readonly-school-pill">🔒 Somente Leitura</span>` : `
           <div class="mod-btn-group">
             <div class="mod-btn-row">
-              <button type="button" class="btn-gold btn-xs" ${gmReadOnlyForAdminItem ? "disabled" : ""} onclick="adminAwardPointsToPlayer('${safeKey}', 50)">⭐ +50 pts</button>
-              <button type="button" class="btn-success btn-xs" ${gmReadOnlyForAdminItem ? "disabled" : ""} onclick="adminRevivePlayer('${safeKey}')">♻️ Recolocar</button>
-              <button type="button" class="btn-primary btn-xs" ${gmReadOnlyForAdminItem ? "disabled" : ""} onclick="adminSendHintToPlayer('${safeKey}')">💡 Dica</button>
+              ${canBonusPts ? `<button type="button" class="btn-gold btn-xs" onclick="adminAwardPointsToPlayer('${safeKey}', 50)">⭐ +50 pts</button>` : ""}
+              ${canModeratePlayers ? `<button type="button" class="btn-success btn-xs" onclick="adminRevivePlayer('${safeKey}')">♻️ Recolocar</button>` : ""}
+              ${canSendHintBtn ? `<button type="button" class="btn-primary btn-xs" onclick="adminSendHintToPlayer('${safeKey}')">💡 Dica</button>` : ""}
             </div>
+            ${canModeratePlayers ? `
             <div class="mod-btn-row">
-              <button type="button" class="btn-danger btn-xs" ${gmReadOnlyForAdminItem ? "disabled" : ""} onclick="adminEliminatePlayer('${safeKey}', 2)">⛔ Eliminar</button>
-              <button type="button" class="btn-ghost btn-xs" ${gmReadOnlyForAdminItem ? "disabled" : ""} onclick="adminRemovePlayerFromRoom('${safeKey}')">🚫 Remover</button>
-            </div>
-          </div>
+              <button type="button" class="btn-danger btn-xs" onclick="adminEliminatePlayer('${safeKey}', 2)">⛔ Eliminar</button>
+              <button type="button" class="btn-ghost btn-xs" onclick="adminRemovePlayerFromRoom('${safeKey}')">🚫 Remover</button>
+            </div>` : ""}
+          </div>`}
         </td>
       </tr>
     `;
@@ -11201,20 +11467,45 @@ async function inspectRoomInConsole(pin, updateUrl = true) {
 function renderAdminRoomInspector() {
   const box = document.getElementById("adminRoomInspector");
   if (!box || box.classList.contains("hidden") || !activeRoomState) return;
+  const isProtectedSchool = isRoomProtectedSchoolForCurrentUser(activeRoomMeta, activeRoomState);
+  const canModerateThisRoom = isAdminUser() || (!isProtectedSchool && hasModPrivilege("can_moderate_online_rooms", 2));
+  const canLockOrTrashThisRoom = isAdminUser() || (!isProtectedSchool && hasModPrivilege("can_create_lock_trash_rooms", 3));
+  const canSendHintHere = isAdminUser() || (!isProtectedSchool && hasModPrivilege("can_send_hints", 1));
+
   const lockBtn = document.getElementById("btnAdminLockRoomBtn");
   const isLocked = !!(activeRoomMeta?.admin_locked || activeRoomMeta?.closed || activeRoomState?.adminLocked || activeRoomState?.closed || activeRoomState?.entriesLocked);
   if (lockBtn) {
-    lockBtn.classList.toggle("hidden", !canLockOrTesterAccessRoom());
+    lockBtn.classList.toggle("hidden", !canLockOrTrashThisRoom);
     lockBtn.textContent = isLocked ? "🔓 LIBERAR SALA" : "🔐 BLOQUEAR/LIBERAR";
   }
-  document.getElementById("btnAdminSoftDeleteRoom")?.classList.toggle("hidden", !isAdminUser());
+  document.getElementById("btnAdminSoftDeleteRoom")?.classList.toggle("hidden", !canLockOrTrashThisRoom);
   document.getElementById("btnAdminPermanentDeleteRoom")?.classList.toggle("hidden", !isAdminUser());
+
+  box.querySelectorAll(".room-banner button[onclick]").forEach(btn => {
+    const oc = String(btn.getAttribute("onclick") || "");
+    if (oc.includes("returnFromAdminRoomInspector") || oc.includes("testInspectedOfflineRoom") || oc.includes("exportRoomCsv")) return;
+    if (oc.includes("consoleSendWordHint")) {
+      btn.classList.toggle("hidden", !canSendHintHere);
+      return;
+    }
+    if (oc.includes("adminToggleLockRoom") || oc.includes("adminSoftDeleteRoomMaster") || oc.includes("openQuickMessageForCurrentInspectedRoom")) {
+      btn.classList.toggle("hidden", !canLockOrTrashThisRoom);
+      return;
+    }
+    if (oc.includes("adminPermanentDeleteRoom")) {
+      btn.classList.toggle("hidden", !isAdminUser());
+      return;
+    }
+    btn.classList.toggle("hidden", !canModerateThisRoom);
+  });
 
   const cat = activeRoomMeta?.room_category || activeRoomState?.roomCategory || (activeRoomPin === "SOLO01" ? "offline_solo" : (activeRoomPin === "OFFLINE" ? "offline_bot" : "school"));
   const isOfflineCat = cat === "offline_solo" || cat === "offline_bot";
   document.getElementById("btnInspPlayOfflineNow")?.classList.toggle("hidden", !isOfflineCat);
 
   const jumpSel = document.getElementById("inspJumpStageSelect");
+  const jumpBar = jumpSel?.parentElement;
+  if (jumpBar) jumpBar.classList.toggle("hidden", !canModerateThisRoom);
   if (jumpSel) {
     const curStage = Math.max(1, Number(activeRoomState.stage || 1));
     const ordered = getActiveOrderedStoryIndices(activeRoomState.rules);
@@ -11235,7 +11526,7 @@ function renderAdminRoomInspector() {
 
   document.getElementById("inspRoomPin").textContent = activeRoomState.pin || activeRoomPin;
   renderRoomQrCodeInto("inspRoomQrBox", activeRoomState.pin || activeRoomPin);
-  document.getElementById("inspRoomTitle").textContent = activeRoomState.roomLabel || `Sala ${activeRoomPin}`;
+  document.getElementById("inspRoomTitle").innerHTML = `${escapeHtml(activeRoomState.roomLabel || `Sala ${activeRoomPin}`)}${isProtectedSchool ? ` <span class="mod-readonly-school-pill">🔒 Protegida (Aula de Professor — Somente Leitura)</span>` : ""}`;
   const entries = getRankSortedPlayersForStage();
   document.getElementById("inspRoomMeta").textContent = `Fase ${Number(activeRoomState.stage || 1)} ("${curStory?.title || ""}") • ⏱️ Mat: ${rules.enableMath ? `${mathSec}s` : "Off"} • 🌀 Giro: ${rules.enableBoardShuffle ? `${shufSec}s (Fase ${rules.boardShuffleMinStage}+)` : "Off"} • ${entries.length} participante(s)${activeRoomState.closed ? " • FECHADA" : ""}${(activeRoomMeta?.admin_locked || activeRoomState?.adminLocked) ? " • BLOQUEADA" : ""}`;
   document.getElementById("inspPodiumGrid").innerHTML = buildPodiumCardsHtml(entries);
@@ -11244,6 +11535,7 @@ function renderAdminRoomInspector() {
 
 async function applyInspectorStageJump() {
   if (!canAccessControlPanel() || !activeRoomPin || !activeRoomState) return;
+  if (!(await assertRoomActionAllowed())) return;
   const targetStage = Math.max(1, Math.floor(Number(document.getElementById("inspJumpStageSelect")?.value || 1) || 1));
   const nextStoryIdx = resolveStoryIndexForStage(targetStage, activeRoomState.rules);
   const story = STORIES[nextStoryIdx] || STORIES[0];
