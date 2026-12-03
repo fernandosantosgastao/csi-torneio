@@ -78,6 +78,7 @@ const ROLE_TITLES = {
   guest: "Sem conta",
   user: "Usuário",
   operator: "Operador",
+  comunicacao: "Comunicação & Divulgação",
   moderator: "Moderador Pleno",
   mod_junior: "Moderador Júnior",
   mod_pleno: "Moderador Pleno",
@@ -93,6 +94,7 @@ function normalizeCanonicalRole(rawRole) {
   if (r === "mod_senior" || r === "moderador_senior" || r === "senior_mod") return "mod_senior";
   if (r === "mod_pleno" || r === "moderador_pleno" || r === "moderator" || r === "moderador" || r === "gm") return "mod_pleno";
   if (r === "mod_junior" || r === "moderador_junior" || r === "junior_mod") return "mod_junior";
+  if (r === "comunicacao" || r === "comunicação" || r === "divulgacao" || r === "divulgação" || r === "mascote") return "comunicacao";
   if (r === "teacher" || r === "professor") return "teacher";
   if (r === "operator" || r === "operador") return "operator";
   if (r === "qa_tester" || r === "qa" || r === "bot_test" || r === "bot_server_test") return "qa_tester";
@@ -1110,6 +1112,10 @@ function isAdminUser() {
   return !!(authSession && getEffectiveRole() === "admin");
 }
 
+function isComunicacaoUser() {
+  return !!(authSession && getEffectiveRole() === "comunicacao");
+}
+
 function isAdminOrModeratorUser() {
   return !!(authSession && getModLevel() >= 1);
 }
@@ -1130,7 +1136,7 @@ function isInstitutionalTeacherAccount() {
 function canAccessControlPanel() {
   if (!authSession) return false;
   const r = getEffectiveRole();
-  return r === "admin" || r === "mod_junior" || r === "mod_pleno" || r === "mod_senior" || r === "operator" || r === "qa_tester";
+  return r === "admin" || r === "comunicacao" || r === "mod_junior" || r === "mod_pleno" || r === "mod_senior" || r === "operator" || r === "qa_tester";
 }
 
 function canAccessAdminSubRoute(subKey) {
@@ -1138,6 +1144,10 @@ function canAccessAdminSubRoute(subKey) {
   const r = getEffectiveRole();
   if (r === "admin") return true;
   const k = String(subKey || "overview");
+  // Estúdio exclusivo para Comunicação & Divulgação: APENAS publicações oficiais e comunicados gerais
+  if (r === "comunicacao") {
+    return k === "blog_posts" || k === "messages";
+  }
   if (r === "mod_junior" || r === "mod_pleno" || r === "mod_senior") {
     if (["overview", "salas_online", "salas_offline", "rooms_assign", "room_detail", "servers_tests"].includes(k)) return true;
     if (k === "history") return hasModPrivilege("can_view_audit", 1);
@@ -1377,6 +1387,25 @@ function syncMenuRoleVisibility() {
   if (extBar) extBar.classList.toggle("hidden", role !== "admin");
 
   const isMasterAdmin = role === "admin";
+  const isComms = role === "comunicacao";
+  const navCtrlBtn = document.getElementById("navControlPanelBtn");
+  if (navCtrlBtn) {
+    navCtrlBtn.textContent = isComms ? "🦊 Estúdio de Comunicação ▾" : "🛡️ Painel de Controle ▾";
+    navCtrlBtn.setAttribute(
+      "onclick",
+      isComms
+        ? "handleNavGroupClick('/painel-de-controle/publicacoes', 'subAdmin')"
+        : "handleNavGroupClick('/painel-de-controle', 'subAdmin')"
+    );
+  }
+  if (homeTopControlBtn) {
+    homeTopControlBtn.textContent = isComms ? "🦊 Estúdio de Comunicação" : "🎮 Painel de Controle";
+    homeTopControlBtn.setAttribute(
+      "onclick",
+      isComms ? "navigateToRoute('/painel-de-controle/publicacoes')" : "navigateToRoute('/painel-de-controle')"
+    );
+  }
+  document.getElementById("btnClosedRoomsAlertLight")?.classList.toggle("hidden", isComms);
   document.getElementById("subTabFocusVisual")?.classList.toggle("hidden", !isMasterAdmin);
   document.getElementById("memberAdminQuickMaintenanceCard")?.classList.toggle("hidden", !isMasterAdmin);
   document.getElementById("adminBrandingStudioCard")?.classList.toggle("hidden", !isMasterAdmin);
@@ -1601,7 +1630,8 @@ function formatSubRouteFriendlyName(subKey) {
 }
 
 function setControlSubpageVisibility(subKey) {
-  const effectiveSubKey = canAccessAdminSubRoute(subKey) ? subKey : "overview";
+  const defaultAllowedSubKey = isComunicacaoUser() ? "blog_posts" : "overview";
+  const effectiveSubKey = canAccessAdminSubRoute(subKey) ? subKey : defaultAllowedSubKey;
   const isAdmin = isAdminUser();
   document.querySelectorAll("#routeControlPanel .admin-subpage").forEach(el => el.classList.add("hidden"));
   document.getElementById("adminRoomInspector")?.classList.add("hidden");
@@ -1808,8 +1838,10 @@ async function navigateToRoute(targetPath, replaceState = false, persistRoute = 
       toast("Acesso restrito ao Painel de Controle.");
       route = "/";
     } else if (ctrlSub && !canAccessAdminSubRoute(ctrlSub.subKey)) {
-      toast("Seu cargo não tem permissão para acessar esta subárea do Painel de Controle.");
-      route = "/painel-de-controle";
+      if (!isComunicacaoUser()) {
+        toast("Seu cargo não tem permissão para acessar esta subárea do Painel de Controle.");
+      }
+      route = isComunicacaoUser() ? "/painel-de-controle/publicacoes" : "/painel-de-controle";
     } else if (route === "/portal-do-professor" && !canAccessTeacherGenerator()) {
       toast("Portal do Professor disponível apenas para contas de professor.");
       route = "/";
@@ -1898,8 +1930,8 @@ async function navigateAdminSubRoute(targetSubPath) {
   if (!canAccessControlPanel()) return toast("Acesso restrito.");
   const parsed = parseControlRoutePtBr(targetSubPath);
   if (parsed && !canAccessAdminSubRoute(parsed.subKey)) {
-    toast("Seu cargo não tem permissão para acessar esta subárea.");
-    return navigateAdminSubRoute("/painel-de-controle");
+    if (!isComunicacaoUser()) toast("Seu cargo não tem permissão para acessar esta subárea.");
+    return navigateAdminSubRoute(isComunicacaoUser() ? "/painel-de-controle/publicacoes" : "/painel-de-controle");
   }
   const routeToUse = parsed ? parsed.route : "/painel-de-controle";
   if (parsed?.subKey !== "room_detail") {
@@ -3030,7 +3062,9 @@ function getRoomPopupsMap() {
 }
 
 async function saveAdminRoomPopupMessage() {
-  if (!canAccessControlPanel()) return toast("Acesso restrito.");
+  if (!isAdminUser() && !isComunicacaoUser() && !hasModPrivilege("can_create_lock_trash_rooms", 3)) {
+    return toast("Acesso restrito.");
+  }
   const pin = String(document.getElementById("adminRoomPopupPin")?.value || "").trim().toUpperCase();
   const freq = String(document.getElementById("adminRoomPopupFreq")?.value || "always");
   const message = String(document.getElementById("adminRoomPopupText")?.value || "").trim();
@@ -3112,8 +3146,11 @@ function toggleAdminNotifyTargetInput() {
 }
 
 async function sendAdminBroadcastNotification() {
-  if (!canAccessControlPanel()) return toast("Acesso restrito.");
-  const targetType = String(document.getElementById("adminNotifyTargetType")?.value || "all_teachers");
+  if (!isAdminUser() && !isComunicacaoUser()) return toast("Acesso restrito.");
+  const targetType = String(document.getElementById("adminNotifyTargetType")?.value || "all_users");
+  if (isComunicacaoUser() && targetType === "specific_email") {
+    return toast("Contas de Comunicação enviam apenas comunicados gerais (LGPD).");
+  }
   const specificValue = String(document.getElementById("adminNotifySpecificValue")?.value || "").trim().toLowerCase();
   const text = String(document.getElementById("adminNotifyMessageText")?.value || "").trim();
   if (!text) return toast("Digite a mensagem.");
@@ -10089,6 +10126,8 @@ function getCurrentBlogCommenterIdentity() {
     const role = getEffectiveRole();
     const badge = isAdminUser()
       ? "👑 PROPRIETÁRIO"
+      : isComunicacaoUser()
+      ? "🦊 COMUNICAÇÃO & DIVULGAÇÃO • OFICIAL"
       : role === "mod_senior"
       ? "🛡️ MODERADOR SÊNIOR"
       : role === "mod_pleno"
@@ -10107,7 +10146,7 @@ function getCurrentBlogCommenterIdentity() {
       author_avatar: currentProfile?.avatar_url || null,
       author_badge: badge,
       author_shop_badge: eqAv?.icon || eqAv?.payload?.emoji || "",
-      author_verified: !!(isAdminUser() || currentProfile?.verified_account || currentProfile?.verified)
+      author_verified: !!(isAdminUser() || isComunicacaoUser() || currentProfile?.verified_account || currentProfile?.verified)
     };
   }
   return null;
@@ -10210,7 +10249,7 @@ function resetBlogPostEditor() {
 }
 
 function canPublishBlogPosts() {
-  return !!(isAdminUser() || (authSession && currentProfile?.can_publish_posts));
+  return !!(isAdminUser() || isComunicacaoUser() || (authSession && currentProfile?.can_publish_posts));
 }
 
 async function publishOrUpdateBlogPost() {
@@ -10218,19 +10257,23 @@ async function publishOrUpdateBlogPost() {
   const editId = String(document.getElementById("blogPostEditIdInput")?.value || "").trim();
   const title = String(document.getElementById("blogPostTitleInput")?.value || "").trim();
   const contentHtml = String(document.getElementById("blogRichEditor")?.innerHTML || "").trim();
-  const isPinned = isAdminUser() ? !!document.getElementById("blogPostPinnedChk")?.checked : false;
+  const isPinned = (isAdminUser() || isComunicacaoUser()) ? !!document.getElementById("blogPostPinnedChk")?.checked : false;
   if (!title || !contentHtml) return toast("Escreva o título e o conteúdo da publicação.");
+
+  const authorBadge = isAdminUser()
+    ? "👑 PROPRIETÁRIO • FUNDADOR"
+    : (isComunicacaoUser() ? "🦊 COMUNICAÇÃO & DIVULGAÇÃO • OFICIAL" : "✍️ COLABORADOR");
 
   const payload = {
     title,
     content_html: contentHtml,
     images: blogDraftAttachedImages,
     author_id: authSession?.user?.id || null,
-    author_name: currentProfile?.full_name || "Autor",
-    author_handle: currentProfile?.public_user_id || "_eiytah_feeh",
+    author_name: currentProfile?.full_name || "Comunicação Oficial",
+    author_handle: currentProfile?.public_user_id || "mascote_csi",
     author_avatar: currentProfile?.avatar_url || "",
-    author_verified: !!(isAdminUser() || currentProfile?.verified_account),
-    author_badge: isAdminUser() ? "👑 PROPRIETÁRIO • FUNDADOR" : "✍️ COLABORADOR",
+    author_verified: !!(isAdminUser() || isComunicacaoUser() || currentProfile?.verified_account),
+    author_badge: authorBadge,
     pinned: isPinned,
     published: true,
     updated_at: new Date().toISOString()
@@ -10265,7 +10308,7 @@ function editBlogPostInEditor(postId) {
 }
 
 async function togglePinBlogPost(postId, nextPinned = true) {
-  if (!isAdminUser()) return toast("Apenas o administrador pode fixar publicações.");
+  if (!isAdminUser() && !isComunicacaoUser()) return toast("Apenas Administração ou Comunicação Oficial podem fixar publicações.");
   const res = await callSupabaseRpc("admin_toggle_pin_site_post", { p_post_id: postId, p_pinned: !!nextPinned });
   if (!res || !res.ok) return toast(res?.message || "Erro ao fixar publicação.");
   toast(nextPinned ? "📌 Publicação fixada no topo!" : "Publicação desafixada.");
@@ -10720,7 +10763,7 @@ function renderAdminBlogPostsTable() {
         <td style="font-size:0.8rem;">${p.created_at ? escapeHtml(new Date(p.created_at).toLocaleString("pt-BR")) : ""}</td>
         <td>
           <div class="mod-btn-row">
-            ${isAdminUser() ? `<button type="button" class="btn-gold btn-xs" onclick="togglePinBlogPost('${escapeJsSingle(p.id)}', ${p.pinned ? "false" : "true"})">${p.pinned ? "📌 Desafixar" : "📌 Fixar"}</button>` : ""}
+            ${(isAdminUser() || isComunicacaoUser()) ? `<button type="button" class="btn-gold btn-xs" onclick="togglePinBlogPost('${escapeJsSingle(p.id)}', ${p.pinned ? "false" : "true"})">${p.pinned ? "📌 Desafixar" : "📌 Fixar"}</button>` : ""}
             <button type="button" class="btn-primary btn-xs" onclick="editBlogPostInEditor('${escapeJsSingle(p.id)}')">✏️ Editar</button>
             <button type="button" class="btn-danger btn-xs" onclick="deleteBlogPostFromDb('${escapeJsSingle(p.id)}')">🗑️ Excluir</button>
           </div>
@@ -12315,6 +12358,10 @@ async function refreshControlPanel(force = true) {
   const role = getEffectiveRole();
   document.getElementById("controlOperatorEmail").textContent = currentProfile?.email || authSession?.user?.email || "---";
   document.getElementById("controlRoleBadge").textContent = ROLE_TITLES[role] || "Conta";
+
+  if (role === "comunicacao") {
+    return;
+  }
 
   const isMaster = isAdminUser();
   const canRestorePermanent = isMaster;
@@ -14616,7 +14663,7 @@ function syncUniversalHeaderAndDrawerAvatars() {
     ? String(currentProfile?.full_name || currentProfile?.public_user_id || currentProfile?.email || authSession?.user?.email || "Conta").trim()
     : "ENTRAR";
   const avatarUrl = isLogged ? String(currentProfile?.avatar_url || "").trim() : "";
-  const isVer = !!(isLogged && (isAdminUser() || currentProfile?.verified_account));
+  const isVer = !!(isLogged && (isAdminUser() || isComunicacaoUser() || currentProfile?.verified_account));
   const eqAvatar = isLogged && typeof getEquippedShopItemByCategory === "function" ? getEquippedShopItemByCategory("avatar") : null;
   const eqFrame = isLogged && typeof getEquippedShopItemByCategory === "function" ? getEquippedShopItemByCategory("frame") : null;
   const shopIcon = eqAvatar?.icon || eqAvatar?.payload?.emoji || "";
@@ -14670,12 +14717,15 @@ function syncMemberProfilePhotoSectionUi() {
   if (box) renderAvatarIntoElement(box, avatarUrl, displayName, eqFrame?.payload?.border || "");
   if (nameEl) nameEl.textContent = displayName;
   if (verEl) {
-    verEl.innerHTML = (isAdminUser() || currentProfile?.verified_account)
+    verEl.innerHTML = (isAdminUser() || isComunicacaoUser() || currentProfile?.verified_account)
       ? `<span class="csi-verified-primary">${VERIFIED_BADGE_SVG}</span>`
       : "";
   }
   if (badgesStrip) {
     const parts = [];
+    if (isComunicacaoUser()) {
+      parts.push(`<span class="shop-avatar-badge" style="background:linear-gradient(135deg,#fb923c,#facc15); color:#050f24; border-color:#fde047; font-weight:900;">🦊 COMUNICAÇÃO &amp; DIVULGAÇÃO</span>`);
+    }
     const shopIcon = eqAvatar?.icon || eqAvatar?.payload?.emoji || "";
     if (shopIcon) parts.push(renderShopAvatarBadgeHtml(shopIcon, eqAvatar?.name || "Avatar da Loja"));
     if (eqTitle?.payload?.label) {
@@ -14685,7 +14735,7 @@ function syncMemberProfilePhotoSectionUi() {
     badgesStrip.innerHTML = parts.join("");
   }
 
-  const canChangePhoto = !!(isAdminUser() || allowCustomProfilePhoto);
+  const canChangePhoto = !!(isAdminUser() || isComunicacaoUser() || allowCustomProfilePhoto);
   uploadControls?.classList.toggle("hidden", !canChangePhoto);
   lockedNotice?.classList.toggle("hidden", canChangePhoto);
   removeBtn?.classList.toggle("hidden", !(canChangePhoto && avatarUrl));
@@ -14696,7 +14746,7 @@ async function handleMemberAvatarUpload(input) {
   if (input) input.value = "";
   if (!file) return;
   if (!authSession) return toast("Faça login primeiro.");
-  if (!isAdminUser() && !allowCustomProfilePhoto) {
+  if (!isAdminUser() && !isComunicacaoUser() && !allowCustomProfilePhoto) {
     return toast("🔒 A troca de foto de perfil está desativada pelo administrador.");
   }
   const dataUrl = await compressImageFileToDataUrl(file, 256, 0.84);
@@ -14713,7 +14763,7 @@ async function handleMemberAvatarUpload(input) {
 
 async function removeMyMemberAvatar() {
   if (!authSession) return;
-  if (!isAdminUser() && !allowCustomProfilePhoto) {
+  if (!isAdminUser() && !isComunicacaoUser() && !allowCustomProfilePhoto) {
     return toast("🔒 A alteração de foto de perfil está desativada pelo administrador.");
   }
   const res = await callSupabaseRpc("update_my_avatar_url", { p_avatar_url: "" });
@@ -15023,9 +15073,19 @@ function syncAdminGranularActionButtonsVisibility(subKey = "") {
   if (trashUsersCard) trashUsersCard.classList.toggle("hidden", !isMaster);
   if (permRoomsCard) permRoomsCard.classList.toggle("hidden", !isMaster);
 
-  // Mensagens: broadcast global exclusivo do Admin
-  const broadcastCard = document.getElementById("adminNotifyTargetType")?.closest(".card");
-  if (broadcastCard) broadcastCard.classList.toggle("hidden", !isMaster);
+  // Mensagens: broadcast global liberado para Admin e Comunicação Oficial (sem e-mail específico para Comunicação - LGPD)
+  const isComms = isComunicacaoUser();
+  const notifySel = document.getElementById("adminNotifyTargetType");
+  const broadcastCard = notifySel?.closest(".card");
+  if (broadcastCard) broadcastCard.classList.toggle("hidden", !(isMaster || isComms));
+  if (notifySel) {
+    const specOpt = notifySel.querySelector("option[value='specific_email']");
+    if (specOpt) specOpt.hidden = isComms;
+    if (isComms && notifySel.value === "specific_email") {
+      notifySel.value = "all_users";
+      document.getElementById("adminNotifySpecificWrap")?.classList.add("hidden");
+    }
+  }
 }
 
 function syncSuperMemberModPrivilegesVisibility() {
