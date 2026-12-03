@@ -2381,20 +2381,6 @@
       </div>
 
       <div id="memberDashboardContent">
-        <div class="card hidden" id="memberAdminQuickMaintenanceCard" style="margin-bottom:16px; border:1.5px solid rgba(251,191,36,0.42); background:linear-gradient(145deg, rgba(16,32,70,0.92), rgba(7,16,38,0.96));">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
-          <div>
-            <h3 style="margin:0; color:var(--gold); font-size:1.02rem;">🛠️ Manutenção &amp; Controle Global de Salas</h3>
-            <p style="margin:4px 0 0 0; font-size:0.82rem; color:#cbd5e1;">Feche novas entradas preservando aulas em andamento ou encerre todas as salas com recompensa em moedas.</p>
-          </div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="btn-primary btn-sm" onclick="adminPullAllPlayersToOnlineRoom()" title="Puxa todos os alunos conectados (inclusive do offline) para uma sala online em tempo real">📢 Puxar Todos para Sala</button>
-            <button type="button" class="btn-gold btn-sm" onclick="adminCloseAllNonTeacherActiveRooms()" title="Fecha todas as salas (exceto aulas em andamento com professor ativo)">🔒 Fechar Salas</button>
-            <button type="button" class="btn-danger btn-sm" onclick="openEmergencyEndAllRoomsModal()" title="Expulsa todos os jogadores de todas as salas para manutenção e permite recompensar com moedas">🚨 Encerrar Salas (Manutenção)</button>
-          </div>
-        </div>
-      </div>
-
       <div class="card" id="memberProfilePhotoSection" style="margin-bottom:16px; background:rgba(8,20,46,0.82); border:1px solid rgba(56,189,248,0.35);">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px;">
           <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
@@ -2916,7 +2902,7 @@
     </div>
 
     <div id="adminPageOverview" class="admin-subpage">
-      <div class="card" id="adminOverviewMaintenanceCard" style="margin-bottom:16px; border:1.5px solid rgba(251,191,36,0.42); background:linear-gradient(145deg, rgba(16,32,70,0.92), rgba(7,16,38,0.96));">
+      <div class="card hidden" id="adminOverviewMaintenanceCard" style="margin-bottom:16px; border:1.5px solid rgba(251,191,36,0.42); background:linear-gradient(145deg, rgba(16,32,70,0.92), rgba(7,16,38,0.96));">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
           <div>
             <h3 style="margin:0; color:var(--gold); font-size:1.02rem;">🛠️ Manutenção &amp; Controle Global de Salas</h3>
@@ -3069,9 +3055,9 @@
             <p style="margin:4px 0 0 0; font-size:0.82rem; color:#cbd5e1;">Somente salas online com amigos (somente contas logadas, máximo <strong>10 jogadores</strong> por sala, operação automática 24h).</p>
           </div>
           <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="btn-gold btn-xs" onclick="openRoomCreatorPreset('online')">➕ GERAR SALA ONLINE</button>
-            <button type="button" class="btn-gold btn-xs" onclick="adminCloseAllNonTeacherActiveRooms()">🔒 Fechar Salas</button>
-            <button type="button" class="btn-danger btn-xs" onclick="openEmergencyEndAllRoomsModal()">🚨 Encerrar Salas</button>
+            <button type="button" class="btn-gold btn-xs" id="btnOnlineCreatePreset" onclick="openRoomCreatorPreset('online')">➕ GERAR SALA ONLINE</button>
+            <button type="button" class="btn-gold btn-xs hidden" id="btnOnlineMassCloseRooms" onclick="adminCloseAllNonTeacherActiveRooms()">🔒 Fechar Salas</button>
+            <button type="button" class="btn-danger btn-xs hidden" id="btnOnlineMassEndRooms" onclick="openEmergencyEndAllRoomsModal()">🚨 Encerrar Salas</button>
             <button type="button" class="btn-ghost btn-xs" onclick="refreshControlPanel()">🔄 Atualizar</button>
           </div>
         </div>

@@ -9117,7 +9117,7 @@ async function publishStoryToDatabase() {
     allowed_levels: allowedLevels,
     author_id: authSession?.user?.id || null,
     author_name: currentProfile?.full_name || currentProfile?.email || "Autor",
-    published: true
+    published: !!(isAdminUser() || isTeacherOnlyUser())
   };
 
   const url = dbId
@@ -9583,7 +9583,7 @@ async function createNextOfflineLevelStory() {
 }
 
 async function deletePublishedStoryFromDb(storyId, title = "", isBuiltIn = false) {
-  if (!isAdminOrModeratorUser()) return toast("Apenas administradores e moderadores podem excluir textos.");
+  if (!isAdminUser()) return toast("Apenas o Administrador pode excluir contos definitivamente.");
   if (isBuiltIn || !storyId) {
     const hidden = getHiddenBuiltinStoryTitles();
     if (title) hidden.add(title);
@@ -11852,23 +11852,36 @@ function renderAdminMembersTable() {
   const tbody = document.getElementById("ctrlUsersBody");
   if (!tbody) return;
   const isMaster = isAdminUser();
+  const isSeniorMod = !isMaster && hasModPrivilege("can_view_members", 3);
+
+  document.getElementById("ctrlMembersAdminActionsBar")?.querySelectorAll("#btnOpenCreateAccountAdmin, #btnResetSelectedCoinsAdmin, #btnResetAllCoinsAdmin").forEach(btn => {
+    btn.classList.toggle("hidden", !isMaster);
+  });
+  document.getElementById("ctrlPasswordResetRow")?.classList.toggle("hidden", !isMaster);
+  document.getElementById("ctrlInvitesAndSystemCard")?.classList.toggle("hidden", !isMaster);
+  document.getElementById("ctrlSelectAllMembersChk")?.classList.toggle("hidden", !isMaster);
+  document.getElementById("ctrlLgpdMaskBanner")?.classList.toggle("hidden", !isSeniorMod);
+  const secPill = document.getElementById("ctrlMembersSectionPill");
+  if (secPill) secPill.textContent = isMaster ? "👑 CENTRAL SUPER ADMIN" : "🛡️ DIRETÓRIO DE MEMBROS (LGPD)";
+
   const q = String(document.getElementById("ctrlMemberSearchInput")?.value || "").trim().toLowerCase();
   const roleFilter = String(document.getElementById("ctrlMemberRoleFilter")?.value || "all");
   const statusFilter = String(document.getElementById("ctrlMemberStatusFilter")?.value || "all");
   const filtered = (Array.isArray(cachedUsersForAdmin) ? cachedUsersForAdmin : []).filter(u => {
     if (u.deleted_at) return false;
-    if (roleFilter !== "all" && String(u.role || "user") !== roleFilter) return false;
+    const normURole = normalizeCanonicalRole(u.role || "user");
+    if (roleFilter !== "all" && normURole !== roleFilter) return false;
     if (statusFilter === "blocked" && !u.is_blocked) return false;
     if (statusFilter === "active" && u.is_blocked) return false;
     if (statusFilter === "verified" && !(u.is_verified || u.verified_account)) return false;
     if (statusFilter === "infinite" && !u.infinite_coins) return false;
     if (!q) return true;
-    const hay = `${u.full_name || ""} ${u.email || ""} ${u.phone || ""} ${u.school_cie || ""} ${u.school_name || ""} ${u.role || ""}`.toLowerCase();
+    const hay = `${u.full_name || ""} ${u.public_user_id || ""} ${u.email || ""} ${u.phone || ""} ${u.school_cie || ""} ${u.school_name || ""} ${normURole}`.toLowerCase();
     return hay.includes(q);
   });
 
   if (!filtered.length) {
-    tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:var(--text-muted);">${cachedUsersForAdmin.length ? "Nenhum membro corresponde ao filtro." : "Nenhuma conta cadastrada encontrada."}</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted);">${cachedUsersForAdmin.length ? "Nenhum membro corresponde ao filtro." : "Nenhuma conta cadastrada encontrada."}</td></tr>`;
     return;
   }
 
@@ -11876,9 +11889,10 @@ function renderAdminMembersTable() {
 
   tbody.innerHTML = filtered.map(u => {
     const safeIdJs = escapeJsSingle(u.id || "");
-    const curRole = u.role || "user";
+    const curRole = normalizeCanonicalRole(u.role || "user");
     const isTargetMaster = !!u.is_super_master || String(u.email || "").toLowerCase() === "fernandosantosgastao@gmail.com";
     const canModifyTarget = isMaster && (!isTargetMaster || callerIsSuperMaster);
+    const canSeniorEditBasic = isSeniorMod && curRole === "user" && !isTargetMaster;
     const isVerified = !!(u.is_verified || u.verified_account);
     const isBlocked = !!u.is_blocked;
     const coinsLabel = u.infinite_coins ? "🪙 ∞ (Infinitas)" : `🪙 ${Number(u.coins || 0)}`;
@@ -11894,14 +11908,21 @@ function renderAdminMembersTable() {
       u.unlimited_shop ? `<span style="background:rgba(56,189,248,0.18); color:#7dd3fc; font-size:0.68rem; font-weight:800; padding:2px 7px; border-radius:999px;">🛒 Loja Livre</span>` : ""
     ].filter(Boolean).join(" ");
 
+    const avHtml = typeof renderUserAvatarHtml === "function" ? renderUserAvatarHtml(u.avatar_url || "", u.full_name || "U", "sz-sm") : "";
+    const shopBadge = typeof renderShopAvatarBadgeHtml === "function" ? renderShopAvatarBadgeHtml(u.shop_avatar_icon || "") : "";
+    const maskedTag = u.pii_masked ? ` <span style="font-size:0.68rem; color:#7dd3fc;">(LGPD)</span>` : "";
+
     return `
       <tr style="${isBlocked ? "opacity:0.78; background:rgba(244,63,94,0.06);" : ""}">
         <td style="text-align:center;">
           ${canModifyTarget ? `<input type="checkbox" class="ctrl-member-row-chk" value="${escapeHtml(u.id)}">` : ""}
         </td>
         <td>
-          <strong>${escapeHtml(u.full_name || "Usuário")}${isVerified ? VERIFIED_BADGE_SVG : ""}</strong>
-          <div style="font-size:0.76rem; color:var(--text-muted);">${escapeHtml(u.email || "")}</div>
+          <div class="csi-identity-inline">
+            ${avHtml}
+            <strong>${escapeHtml(u.full_name || "Usuário")}</strong>${isVerified ? `<span class="csi-verified-primary">${VERIFIED_BADGE_SVG}</span>` : ""}${shopBadge}
+          </div>
+          <div style="font-size:0.76rem; color:var(--text-muted); margin-top:2px;">${escapeHtml(u.email || "")}${maskedTag}${u.public_user_id ? ` • @${escapeHtml(u.public_user_id)}` : ""}</div>
         </td>
         <td>
           <span style="font-weight:800; color:#e2e8f0;">${escapeHtml(ROLE_TITLES[curRole] || curRole)}</span>
@@ -11915,7 +11936,9 @@ function renderAdminMembersTable() {
           ${canModifyTarget ? `
             <button type="button" class="btn-gold btn-xs" onclick="openSuperMemberModal('${safeIdJs}')">⚙️ Gerenciar Tudo</button>
             ${!isTargetMaster ? `<button type="button" class="btn-xs ${isBlocked ? "btn-success" : "btn-danger"}" onclick="quickToggleMemberBlock('${safeIdJs}', ${isBlocked ? "false" : "true"})">${isBlocked ? "🔓 Desbloquear" : "🚫 Bloquear"}</button>` : ""}
-          ` : `<span style="font-size:0.75rem; color:#94a3b8;">🔒 Protegido</span>`}
+          ` : (canSeniorEditBasic ? `
+            <button type="button" class="btn-primary btn-xs" onclick="openEditMemberModal('${safeIdJs}')">✏️ Editar Básico</button>
+          ` : `<span style="font-size:0.75rem; color:#94a3b8;">🔒 Somente Leitura</span>`)}
         </td>
       </tr>
     `;
@@ -11938,7 +11961,7 @@ async function toggleAdminCanPublishPosts(userId, nextAllowed = true) {
 }
 
 async function toggleAdminVerifyAccount(userId, nextVerified = true) {
-  if (!isAdminOrModeratorUser()) return toast("Apenas administradores e moderadores podem verificar contas.");
+  if (!isAdminUser()) return toast("Apenas o Administrador pode conceder ou remover o selo verificado.");
   const res = await callSupabaseRpc("admin_set_account_verified", {
     p_target_user_id: userId,
     p_verified: !!nextVerified
@@ -11953,7 +11976,7 @@ async function toggleAdminVerifyAccount(userId, nextVerified = true) {
 }
 
 function openGrantCoinsModal(userId) {
-  if (!isAdminOrModeratorUser()) return toast("Apenas administradores e moderadores podem conceder moedas.");
+  if (!isAdminUser()) return toast("Apenas o Administrador pode conceder ou alterar moedas.");
   const member = (cachedUsersForAdmin || []).find(u => String(u.id) === String(userId));
   if (!member) return toast("Membro não encontrado.");
   document.getElementById("grantCoinsTargetIdInput").value = member.id || "";
@@ -11974,7 +11997,7 @@ function setGrantCoinsPreset(val) {
 }
 
 async function submitGrantCoinsModal() {
-  if (!isAdminOrModeratorUser()) return toast("Apenas administradores e moderadores podem conceder moedas.");
+  if (!isAdminUser()) return toast("Apenas o Administrador pode conceder moedas.");
   const targetId = String(document.getElementById("grantCoinsTargetIdInput")?.value || "").trim();
   const delta = parseInt(document.getElementById("grantCoinsAmountInput")?.value || "0", 10);
   const reason = String(document.getElementById("grantCoinsReasonInput")?.value || "").trim();
@@ -12009,7 +12032,7 @@ async function fetchAllActiveRoomsForMaintenance() {
 }
 
 async function adminCloseAllNonTeacherActiveRooms() {
-  if (!isAdminOrModeratorUser()) return toast("Apenas administradores e moderadores podem fechar todas as salas.");
+  if (!isAdminUser()) return toast("Apenas o Administrador pode fechar salas em massa.");
   toast("⏳ Fechando salas sem aula em andamento...");
   const rooms = await fetchAllActiveRoomsForMaintenance();
   if (!rooms.length) return toast("Nenhuma sala ativa encontrada.");
@@ -12055,7 +12078,7 @@ async function adminCloseAllNonTeacherActiveRooms() {
 }
 
 async function openEmergencyEndAllRoomsModal() {
-  if (!isAdminOrModeratorUser()) return toast("Apenas administradores e moderadores podem encerrar todas as salas.");
+  if (!isAdminUser()) return toast("Apenas o Administrador pode encerrar todas as salas em massa.");
   const modal = document.getElementById("emergencyEndAllRoomsModal");
   const summaryEl = document.getElementById("emergencyEndRoomsSummary");
   if (!modal) return;
@@ -12078,7 +12101,7 @@ function closeEmergencyEndAllRoomsModal() {
 }
 
 async function executeEmergencyEndAllRooms() {
-  if (!isAdminOrModeratorUser()) return toast("Acesso negado.");
+  if (!isAdminUser()) return toast("Apenas o Administrador pode encerrar todas as salas em massa.");
   const btn = document.getElementById("btnConfirmEmergencyEndAll");
   if (btn) { btn.disabled = true; btn.textContent = "⏳ Encerrando..."; }
 
@@ -12183,23 +12206,32 @@ async function executeEmergencyEndAllRooms() {
 }
 
 function openEditMemberModal(userId) {
-  if (!canAccessControlPanel()) return toast("Acesso negado.");
+  const isMaster = isAdminUser();
+  if (!isMaster && !hasModPrivilege("can_view_members", 3)) return toast("Acesso negado.");
   const member = (cachedUsersForAdmin || []).find(u => String(u.id) === String(userId));
   if (!member) return toast("Membro não encontrado.");
+  const normRole = normalizeCanonicalRole(member.role || "user");
+  if (!isMaster && (normRole !== "user" || member.is_super_master)) {
+    return toast("Moderadores Seniores podem editar apenas campos básicos de contas de Usuário comum.");
+  }
   document.getElementById("editMemberIdInput").value = member.id || "";
   document.getElementById("editMemberNameInput").value = member.full_name || "";
-  document.getElementById("editMemberEmailInput").value = member.email || "";
-  document.getElementById("editMemberPhoneInput").value = member.phone || "";
-  document.getElementById("editMemberBirthInput").value = member.birth_date || "";
+  const emEl = document.getElementById("editMemberEmailInput");
+  const phEl = document.getElementById("editMemberPhoneInput");
+  const bdEl = document.getElementById("editMemberBirthInput");
+  const subEl = document.getElementById("editMemberSubStatusSelect");
+  if (emEl) { emEl.value = member.email || ""; emEl.disabled = !isMaster; }
+  if (phEl) { phEl.value = member.phone || ""; phEl.disabled = !isMaster; }
+  if (bdEl) { bdEl.value = member.birth_date || ""; bdEl.disabled = !isMaster; }
+  if (subEl) { subEl.value = member.subscription_status || "active"; subEl.disabled = !isMaster; }
   const roleSel = document.getElementById("editMemberRoleSelect");
   if (roleSel) {
-    roleSel.value = member.role || "user";
-    roleSel.disabled = !isAdminUser();
+    roleSel.value = normRole;
+    roleSel.disabled = !isMaster;
   }
   document.getElementById("editMemberSchoolCieInput").value = member.school_cie || "";
   document.getElementById("editMemberSchoolNameInput").value = member.school_name || "";
   document.getElementById("editMemberStatusSelect").value = member.member_status || "active";
-  document.getElementById("editMemberSubStatusSelect").value = member.subscription_status || "active";
   document.getElementById("editMemberNotesInput").value = member.notes || "";
   document.getElementById("editMemberModal")?.classList.remove("hidden");
 }
@@ -12209,18 +12241,19 @@ function closeEditMemberModal() {
 }
 
 async function saveEditedMemberProfile() {
-  if (!canAccessControlPanel()) return toast("Acesso negado.");
+  const isMaster = isAdminUser();
+  if (!isMaster && !hasModPrivilege("can_view_members", 3)) return toast("Acesso negado.");
   const userId = String(document.getElementById("editMemberIdInput")?.value || "").trim();
   if (!userId) return toast("ID de membro inválido.");
   const fullName = String(document.getElementById("editMemberNameInput")?.value || "").trim();
-  const email = String(document.getElementById("editMemberEmailInput")?.value || "").trim().toLowerCase();
-  const phone = String(document.getElementById("editMemberPhoneInput")?.value || "").trim();
-  const birthDate = String(document.getElementById("editMemberBirthInput")?.value || "").trim();
+  const email = isMaster ? String(document.getElementById("editMemberEmailInput")?.value || "").trim().toLowerCase() : null;
+  const phone = isMaster ? String(document.getElementById("editMemberPhoneInput")?.value || "").trim() : null;
+  const birthDate = isMaster ? String(document.getElementById("editMemberBirthInput")?.value || "").trim() : null;
   const role = String(document.getElementById("editMemberRoleSelect")?.value || "user").trim();
   const schoolCie = String(document.getElementById("editMemberSchoolCieInput")?.value || "").trim().toUpperCase();
   const schoolName = String(document.getElementById("editMemberSchoolNameInput")?.value || "").trim();
   const memberStatus = String(document.getElementById("editMemberStatusSelect")?.value || "active").trim();
-  const subStatus = String(document.getElementById("editMemberSubStatusSelect")?.value || "active").trim();
+  const subStatus = isMaster ? String(document.getElementById("editMemberSubStatusSelect")?.value || "active").trim() : null;
   const notes = String(document.getElementById("editMemberNotesInput")?.value || "").trim();
 
   const rpcRes = await callSupabaseRpc("admin_update_member_profile", {
@@ -12229,27 +12262,28 @@ async function saveEditedMemberProfile() {
     p_email: email || null,
     p_phone: phone || null,
     p_birth_date: birthDate || null,
-    p_role: isAdminUser() ? role : null,
+    p_role: isMaster ? role : null,
     p_school_cie: schoolCie || null,
     p_school_name: schoolName || null,
     p_member_status: memberStatus || "active",
-    p_subscription_status: subStatus || "active",
+    p_subscription_status: subStatus || null,
     p_notes: notes || null
   });
 
   if (!rpcRes?.ok) {
     const reasonMap = {
       forbidden: "Sem permissão para alterar este cadastro.",
+      forbidden_target_role: "Moderadores Seniores podem editar apenas campos básicos de contas de Usuário comum.",
       missing_user_id: "ID do membro ausente.",
       member_not_found: "Membro não encontrado no banco de dados.",
       invalid_role: "Perfil/cargo inválido."
     };
-    toast(reasonMap[rpcRes?.reason] || rpcRes?.msg || "Falha ao atualizar os dados do membro.");
+    toast(reasonMap[rpcRes?.reason] || rpcRes?.message || rpcRes?.msg || "Falha ao atualizar os dados do membro.");
     return;
   }
 
   closeEditMemberModal();
-  if (canAccessControlPanel()) recordAdminAuditAction(`Editou cadastro de ${email || fullName || userId}`, "", null, "EDIT_MEMBER");
+  if (canAccessControlPanel()) recordAdminAuditAction(`Editou cadastro de ${fullName || userId}`, "", null, "EDIT_MEMBER");
   await refreshControlPanel();
   toast("💾 Cadastro do membro atualizado com sucesso.");
 }
@@ -12283,10 +12317,15 @@ async function refreshControlPanel(force = true) {
   document.getElementById("controlRoleBadge").textContent = ROLE_TITLES[role] || "Conta";
 
   const isMaster = isAdminUser();
-  const canRestorePermanent = isMaster || role === "moderator";
+  const canRestorePermanent = isMaster;
+  const canRestoreSoft = isMaster || hasModPrivilege("can_create_lock_trash_rooms", 3);
   document.getElementById("btnControlNukeAll")?.classList.toggle("hidden", !isMaster);
   document.getElementById("btnCtrlClearRanking")?.classList.toggle("hidden", !isMaster);
   document.getElementById("subTabFocusVisual")?.classList.toggle("hidden", !isMaster);
+  document.getElementById("adminOverviewMaintenanceCard")?.classList.toggle("hidden", !isMaster);
+  document.getElementById("adminBrandingStudioCard")?.classList.toggle("hidden", !isMaster);
+  document.getElementById("btnOnlineMassCloseRooms")?.classList.toggle("hidden", !isMaster);
+  document.getElementById("btnOnlineMassEndRooms")?.classList.toggle("hidden", !isMaster);
   if (document.getElementById("btnCtrlAddMod")) document.getElementById("btnCtrlAddMod").disabled = !isMaster;
   if (document.getElementById("btnCtrlToggleBot")) document.getElementById("btnCtrlToggleBot").disabled = !isMaster;
   document.getElementById("ctrlKpiBots").textContent = botTestAllowed ? "ATIVO" : "PAUSADO";
@@ -12299,13 +12338,15 @@ async function refreshControlPanel(force = true) {
   }
 
   let dbInvites = [];
-  try {
-    const invRes = await fetch(`${SUPABASE_URL}/rest/v1/role_invites?select=email,role,status&order=created_at.desc&limit=100`, { cache: "no-store", headers: getHeaders(false) });
-    if (invRes.ok) {
-      const rows = await invRes.json().catch(() => []);
-      if (Array.isArray(rows)) dbInvites = rows;
-    }
-  } catch (e) {}
+  if (isMaster) {
+    try {
+      const invRes = await fetch(`${SUPABASE_URL}/rest/v1/role_invites?select=email,role,status&order=created_at.desc&limit=100`, { cache: "no-store", headers: getHeaders(false) });
+      if (invRes.ok) {
+        const rows = await invRes.json().catch(() => []);
+        if (Array.isArray(rows)) dbInvites = rows;
+      }
+    } catch (e) {}
+  }
 
   const seenModEmails = new Set();
   const tagsHtml = [];
@@ -12313,38 +12354,47 @@ async function refreshControlPanel(force = true) {
     const cleanEm = String(em || "").trim().toLowerCase();
     if (!cleanEm || seenModEmails.has(cleanEm)) return;
     seenModEmails.add(cleanEm);
-    tagsHtml.push(`<span class="mod-chip">👮 ${escapeHtml(cleanEm)}${isMaster ? ` <button type="button" class="btn-danger btn-xs" onclick="controlRemoveModerator('${escapeJsSingle(cleanEm)}')">🗑️ Remover</button>` : ""}</span>`);
+    const modLvl = moderatorsLevelsByEmail[cleanEm] || "mod_pleno";
+    const modTitle = ROLE_TITLES[modLvl] || "Moderador Pleno";
+    tagsHtml.push(`<span class="mod-chip">🛡️ ${escapeHtml(modTitle)}: ${escapeHtml(cleanEm)}${isMaster ? ` <button type="button" class="btn-danger btn-xs" onclick="controlRemoveModerator('${escapeJsSingle(cleanEm)}')">🗑️ Remover</button>` : ""}</span>`);
   });
   dbInvites.forEach(inv => {
     const invEmail = String(inv.email || "").trim().toLowerCase();
-    if (!invEmail || (inv.role === "moderator" && seenModEmails.has(invEmail))) return;
-    tagsHtml.push(`<span class="mod-chip">🎟️ ${escapeHtml(ROLE_TITLES[inv.role] || inv.role)}: ${escapeHtml(invEmail)} (${inv.status === "accepted" ? "Aceito" : "Pendente"})${isMaster ? ` <button type="button" class="btn-danger btn-xs" onclick="controlRemoveModerator('${escapeJsSingle(invEmail)}')">🗑️ Remover</button>` : ""}</span>`);
+    const normInvRole = normalizeCanonicalRole(inv.role);
+    if (!invEmail || (["mod_junior", "mod_pleno", "mod_senior"].includes(normInvRole) && seenModEmails.has(invEmail))) return;
+    tagsHtml.push(`<span class="mod-chip">🎟️ ${escapeHtml(ROLE_TITLES[normInvRole] || inv.role)}: ${escapeHtml(invEmail)} (${inv.status === "accepted" ? "Aceito" : "Pendente"})${isMaster ? ` <button type="button" class="btn-danger btn-xs" onclick="controlRemoveModerator('${escapeJsSingle(invEmail)}')">🗑️ Remover</button>` : ""}</span>`);
   });
-  document.getElementById("ctrlModsTags").innerHTML = tagsHtml.join("") || `<span style="font-size:0.8rem; color:var(--text-muted);">Nenhum convite ativo.</span>`;
+  if (document.getElementById("ctrlModsTags")) {
+    document.getElementById("ctrlModsTags").innerHTML = tagsHtml.join("") || `<span style="font-size:0.8rem; color:var(--text-muted);">Nenhum convite ativo.</span>`;
+  }
 
-  try {
-    let uRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=${ADMIN_PROFILES_LIST_COLS}&order=updated_at.desc&limit=300`, { cache: "no-store", headers: getHeaders(false) });
-    if (uRes.status === 401 && authSession?.refresh_token) {
-      await ensureFreshAuthSession(true).catch(() => null);
-      uRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=${ADMIN_PROFILES_LIST_COLS}&order=updated_at.desc&limit=300`, { cache: "no-store", headers: getHeaders(false) });
-    }
-    if (uRes.status === 400) {
-      uRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=*&limit=300`, { cache: "no-store", headers: getHeaders(false) });
-    }
-    if (!uRes.ok) {
+  if (isMaster || hasModPrivilege("can_view_members", 3)) {
+    try {
+      let users = await callSupabaseRpc("admin_list_members_masked", { p_include_deleted: isMaster });
+      if (!Array.isArray(users) && isMaster) {
+        let uRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=${ADMIN_PROFILES_LIST_COLS}&order=updated_at.desc&limit=300`, { cache: "no-store", headers: getHeaders(false) });
+        if (uRes.status === 400) {
+          uRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=*&limit=300`, { cache: "no-store", headers: getHeaders(false) });
+        }
+        if (uRes.ok) users = await uRes.json().catch(() => []);
+      }
+      if (!Array.isArray(users)) {
+        cachedUsersForAdmin = [];
+        document.getElementById("ctrlKpiUsers").textContent = "---";
+        document.getElementById("ctrlUsersBody").innerHTML = `<tr><td colspan="5" style="text-align:center; color:#fda4af;">Não foi possível carregar contas.</td></tr>`;
+      } else {
+        cachedUsersForAdmin = users;
+        document.getElementById("ctrlKpiUsers").textContent = `${cachedUsersForAdmin.filter(u => !u.deleted_at).length}`;
+        renderAdminMembersTable();
+      }
+    } catch (e) {
       cachedUsersForAdmin = [];
-      document.getElementById("ctrlKpiUsers").textContent = "0";
-      document.getElementById("ctrlUsersBody").innerHTML = `<tr><td colspan="4" style="text-align:center; color:#fda4af;">Não foi possível carregar contas (${uRes.status}).</td></tr>`;
-    } else {
-      const users = await uRes.json().catch(() => []);
-      cachedUsersForAdmin = Array.isArray(users) ? users : [];
-      document.getElementById("ctrlKpiUsers").textContent = `${cachedUsersForAdmin.length}`;
-      renderAdminMembersTable();
+      document.getElementById("ctrlKpiUsers").textContent = "---";
+      document.getElementById("ctrlUsersBody").innerHTML = `<tr><td colspan="5" style="text-align:center; color:#fda4af;">Erro ao carregar contas cadastradas.</td></tr>`;
     }
-  } catch (e) {
+  } else {
     cachedUsersForAdmin = [];
-    document.getElementById("ctrlKpiUsers").textContent = "0";
-    document.getElementById("ctrlUsersBody").innerHTML = `<tr><td colspan="4" style="text-align:center; color:#fda4af;">Erro ao carregar contas cadastradas.</td></tr>`;
+    document.getElementById("ctrlKpiUsers").textContent = "🔒";
   }
 
   try {
@@ -12393,7 +12443,7 @@ async function refreshControlPanel(force = true) {
               label: r.state?.roomLabel || `Sala ${cleanPin}`,
               deletedAt: r.deleted_at || new Date().toISOString(),
               permanentDeleted: false,
-              canRestore: isWithin30Days(r.deleted_at) || canRestorePermanent
+              canRestore: canRestoreSoft && (isMaster || !isRoomProtectedSchoolForCurrentUser(r, r.state))
             });
             return;
           }
@@ -12535,19 +12585,20 @@ async function refreshControlPanel(force = true) {
       const schoolAndGeneralRooms = cachedRoomsForAdmin.filter(r => r.roomCategory === "school");
       document.getElementById("ctrlRoomsBody").innerHTML = schoolAndGeneralRooms.map(r => {
         const safePin = escapeJsSingle(r.pin);
+        const isProtectedForMod = isRoomProtectedSchoolForCurrentUser(r, r.rawState);
         return `
           <tr>
             <td><strong style="color:var(--gold);">${escapeHtml(r.pin)}</strong></td>
-            <td>${escapeHtml(r.label)}</td>
+            <td>${escapeHtml(r.label)}${isProtectedForMod ? ` <span class="mod-readonly-school-pill">🔒 Protegida (Somente Leitura)</span>` : ""}</td>
             <td>${escapeHtml(r.mode)}</td>
             <td><strong>${Number(r.playersCount || 0)}</strong></td>
             <td>${r.locked ? "Bloqueada/Fechada" : "Aberta"}</td>
             <td>
               <div class="mod-btn-row">
-                <button type="button" class="btn-primary btn-xs" onclick="inspectRoomInConsole('${safePin}', true)">👁️ Abrir</button>
-                <button type="button" class="btn-ghost btn-xs" onclick="openEditRoomRulesModal('${safePin}')">✏️ Editar</button>
-                ${canLockOrTesterAccessRoom() ? `<button type="button" class="btn-gold btn-xs" onclick="adminToggleLockRoom('${safePin}')">${r.locked ? "🔓 Liberar" : "🔐 Bloquear"}</button>` : ""}
+                <button type="button" class="btn-primary btn-xs" onclick="inspectRoomInConsole('${safePin}', true)">👁️ ${isProtectedForMod ? "Visualizar" : "Abrir"}</button>
                 ${isMaster ? `
+                  <button type="button" class="btn-ghost btn-xs" onclick="openEditRoomRulesModal('${safePin}')">✏️ Editar</button>
+                  <button type="button" class="btn-gold btn-xs" onclick="adminToggleLockRoom('${safePin}')">${r.locked ? "🔓 Liberar" : "🔐 Bloquear"}</button>
                   <button type="button" class="btn-danger btn-xs" onclick="adminSoftDeleteRoomMaster('${safePin}')">🗑️ Lixeira</button>
                   <button type="button" class="btn-danger btn-xs" onclick="adminPermanentDeleteRoom('${safePin}')">✕ Definitiva</button>
                 ` : ""}
@@ -12630,16 +12681,21 @@ async function controlAddModerator() {
   const chosenRole = String(document.getElementById("ctrlInviteRoleSelect")?.value || "operator").trim();
   if (!email || email.indexOf("@") <= 0) return toast("E-mail inválido.");
 
-  if (chosenRole === "moderator") {
+  const normRole = normalizeCanonicalRole(chosenRole);
+  const isModTier = normRole === "mod_junior" || normRole === "mod_pleno" || normRole === "mod_senior";
+
+  if (isModTier) {
     const modRes = await callSupabaseRpc("admin_manage_moderator", {
       p_email: email,
-      p_action: "add"
+      p_action: "add",
+      p_level: normRole
     });
     if (!modRes || modRes.ok !== true) {
       toast(modRes?.message || "Não foi possível adicionar o moderador no servidor.");
       return;
     }
     if (!moderatorsEmails.includes(email)) moderatorsEmails.push(email);
+    moderatorsLevelsByEmail[email] = normRole;
   } else if (moderatorsEmails.includes(email)) {
     const remRes = await callSupabaseRpc("admin_manage_moderator", {
       p_email: email,
@@ -12647,34 +12703,32 @@ async function controlAddModerator() {
     });
     if (remRes && remRes.ok === true) {
       moderatorsEmails = moderatorsEmails.filter(em => em !== email);
+      delete moderatorsLevelsByEmail[email];
     }
   }
 
-  const normRole = normalizeCanonicalRole(chosenRole);
-  if (normRole !== "moderator") {
-    const invRes = await callSupabaseRpc("admin_manage_role_invite", {
-      p_email: email,
-      p_role: normRole,
-      p_action: "upsert"
-    });
-    if (!invRes || invRes.ok !== true) {
-      toast(invRes?.message || "Não foi possível registrar o convite/permissão no servidor.");
-      return;
-    }
+  const invRes = await callSupabaseRpc("admin_manage_role_invite", {
+    p_email: email,
+    p_role: normRole,
+    p_action: "upsert"
+  });
+  if (!invRes || invRes.ok !== true) {
+    toast(invRes?.message || "Não foi possível registrar o convite/permissão no servidor.");
+    return;
   }
 
   recordAdminAuditAction(
-    chosenRole === "operator"
+    normRole === "operator"
       ? `Enviou convite de operador para ${email}`
-      : `Atualizou acesso de ${email} para ${ROLE_TITLES[chosenRole] || chosenRole}`,
+      : `Atualizou acesso de ${email} para ${ROLE_TITLES[normRole] || normRole}`,
     "",
     null,
-    chosenRole === "operator" ? "INVITE_OPERATOR" : "SET_ROLE"
+    normRole === "operator" ? "INVITE_OPERATOR" : "SET_ROLE"
   );
 
   if (inputEl) inputEl.value = "";
   await refreshControlPanel();
-  toast(chosenRole === "operator" ? `🎟️ Convite enviado para ${email}.` : `✅ Acesso de ${email} atualizado para ${ROLE_TITLES[chosenRole] || chosenRole}.`);
+  toast(normRole === "operator" ? `🎟️ Convite enviado para ${email}.` : `✅ Acesso de ${email} atualizado para ${ROLE_TITLES[normRole] || normRole}.`);
 }
 
 async function controlToggleBotFlag() {
@@ -12748,7 +12802,29 @@ async function loadGlobalRankingTable() {
     const res = await fetch(`${SUPABASE_URL}/rest/v1/global_leaderboard?select=*&order=pontos_totais.desc&limit=10`, { cache: "no-store", headers: { "apikey": SUPABASE_KEY } });
     const rows = res.ok ? await res.json().catch(() => []) : [];
     if (!Array.isArray(rows) || !rows.length) { tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Nenhuma pontuação registrada ainda.</td></tr>`; return; }
-    tbody.innerHTML = rows.map((r, i) => `<tr><td><strong>#${i + 1}</strong></td><td><strong>${escapeHtml(r.nome)}</strong></td><td>${escapeHtml(r.turma || "Geral")}</td><td style="color:var(--gold); font-weight:900;">${Number(r.pontos_totais || 0)}</td><td>${Number(r.total_palavras || 0)}</td><td>${Number(r.total_matematica || 0)}</td></tr>`).join("");
+
+    let byName = new Map();
+    try {
+      const namesLower = Array.from(new Set(rows.map(r => String(r.nome || "").trim().toLowerCase()).filter(Boolean)));
+      if (namesLower.length) {
+        const pubProfiles = await callSupabaseRpc("get_public_avatars_by_keys", { p_handles: [], p_names: namesLower });
+        if (Array.isArray(pubProfiles)) {
+          pubProfiles.forEach(p => {
+            const k = String(p.full_name || "").trim().toLowerCase();
+            if (k && !byName.has(k)) byName.set(k, p);
+          });
+        }
+      }
+    } catch (e) {}
+
+    tbody.innerHTML = rows.map((r, i) => {
+      const nm = String(r.nome || "Jogador").trim();
+      const meta = byName.get(nm.toLowerCase()) || null;
+      const avHtml = typeof renderUserAvatarHtml === "function" ? renderUserAvatarHtml(meta?.avatar_url || "", nm, "sz-sm") : "";
+      const shopBadge = typeof renderShopAvatarBadgeHtml === "function" ? renderShopAvatarBadgeHtml(meta?.shop_avatar_icon || "") : "";
+      const verObj = meta || { name: nm };
+      return `<tr><td><strong>#${i + 1}</strong></td><td><div class="csi-identity-inline">${avHtml}<strong>${escapeHtml(nm)}</strong>${renderVerifiedBadgeHtml(verObj)}${shopBadge}</div></td><td>${escapeHtml(r.turma || "Geral")}</td><td style="color:var(--gold); font-weight:900;">${Number(r.pontos_totais || 0)}</td><td>${Number(r.total_palavras || 0)}</td><td>${Number(r.total_matematica || 0)}</td></tr>`;
+    }).join("");
   } catch (e) {
     tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted);">Não foi possível carregar o ranking agora.</td></tr>`;
   }
@@ -12855,7 +12931,7 @@ async function toggleFocusLandscapeOrientation() {
 }
 
 async function adminQuickCreateServerRoom(kind = "online") {
-  if (!canAccessControlPanel()) return toast("Acesso negado.");
+  if (!isAdminUser() && !hasModPrivilege("can_create_lock_trash_rooms", 3)) return toast("Apenas Administradores ou Moderadores Seniores podem criar salas.");
   const isBot = kind === "bot";
   const greekNames = ["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta", "Omega", "Sigma", "Nova", "Prime"];
   const existingPins = new Set((cachedRoomsForAdmin || []).map(r => String(r.pin || "").toUpperCase()));
@@ -12993,63 +13069,16 @@ function applyEquippedShopCosmetics() {
   const cls = eqTheme?.payload?.className;
   if (cls) document.body.classList.add(cls);
 
-  const eqAvatar = getEquippedShopItemByCategory("avatar");
-  const eqFrame = getEquippedShopItemByCategory("frame");
-  const eqTitle = getEquippedShopItemByCategory("title");
-  const avatarEmoji = eqAvatar?.payload?.emoji || "";
-  const frameBorder = eqFrame?.payload?.border || "";
-  const frameGlow = eqFrame?.payload?.glow || frameBorder;
-  const titleLabel = eqTitle?.payload?.label || "";
-  const titleColor = eqTitle?.payload?.color || "#38bdf8";
-
-  // 1. Mobile drawer avatar
-  const drawerAvatar = document.getElementById("mobileDrawerAvatar");
-  if (drawerAvatar) {
-    if (avatarEmoji) drawerAvatar.textContent = avatarEmoji;
-    drawerAvatar.style.border = frameBorder ? `2px solid ${frameBorder}` : "";
-    drawerAvatar.style.boxShadow = frameBorder ? `0 0 10px ${frameGlow}` : "";
+  // Regra obrigatória v160: avatares da loja NUNCA substituem a foto de perfil do usuário
+  // e NUNCA ofuscam ou deslocam o selo de conta verificada; atuam apenas como selos discretos.
+  if (typeof syncUniversalHeaderAndDrawerAvatars === "function") {
+    syncUniversalHeaderAndDrawerAvatars();
   }
-
-  // 2. Top nav MEMBRO button: manter sempre no visual original
-  const navMemberBtn = document.getElementById("navMemberBtn");
-  if (navMemberBtn) {
-    navMemberBtn.style.borderColor = "";
-    navMemberBtn.style.boxShadow = "";
+  if (typeof syncMemberProfilePhotoSectionUi === "function") {
+    syncMemberProfilePhotoSectionUi();
   }
-
-  // 3. Public / Member profile avatar badge
-  const pubAvatar = document.getElementById("publicMemberAvatar");
-  if (pubAvatar && avatarEmoji) {
-    pubAvatar.textContent = avatarEmoji;
-    if (frameBorder) {
-      pubAvatar.style.border = `3px solid ${frameBorder}`;
-      pubAvatar.style.boxShadow = `0 0 14px ${frameGlow}`;
-    }
-  }
-
-  // 4. Member Area header + equipped title pill
-  let memberCosmeticBadge = document.getElementById("memberEquippedCosmeticBar");
-  const memberKpiCoins = document.getElementById("memberKpiCoins");
-  if (memberKpiCoins && !memberCosmeticBadge) {
-    const kpiStrip = memberKpiCoins.closest(".kpi-strip");
-    if (kpiStrip && kpiStrip.parentElement) {
-      memberCosmeticBadge = document.createElement("div");
-      memberCosmeticBadge.id = "memberEquippedCosmeticBar";
-      memberCosmeticBadge.style.cssText = "display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px;";
-      kpiStrip.parentElement.insertBefore(memberCosmeticBadge, kpiStrip);
-    }
-  }
-  if (memberCosmeticBadge) {
-    if (avatarEmoji || titleLabel || frameBorder) {
-      const avStyle = `width:44px; height:44px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:1.5rem; background:rgba(15,23,42,0.9); border:${frameBorder ? `2.5px solid ${frameBorder}` : "1.5px solid rgba(148,163,184,0.35)"}; box-shadow:${frameBorder ? `0 0 12px ${frameGlow}` : "none"};`;
-      memberCosmeticBadge.innerHTML = `
-        <span style="${avStyle}">${escapeHtml(avatarEmoji || "👤")}</span>
-        ${titleLabel ? `<span style="padding:4px 12px; border-radius:999px; font-size:0.78rem; font-weight:900; background:rgba(15,23,42,0.9); border:1.5px solid ${escapeHtml(titleColor)}; color:${escapeHtml(titleColor)};">🏷️ ${escapeHtml(titleLabel)}</span>` : ""}
-      `;
-    } else {
-      memberCosmeticBadge.innerHTML = "";
-    }
-  }
+  const legacyBar = document.getElementById("memberEquippedCosmeticBar");
+  if (legacyBar) legacyBar.innerHTML = "";
 }
 
 async function shopRpcCall(fnName, params = {}) {
@@ -13718,7 +13747,7 @@ async function openSuperMemberModal(userId) {
 
   setVal("smFullNameInput", u.full_name || "");
   setVal("smEmailInput", u.email || "");
-  setVal("smRoleSelect", u.role || "user");
+  setVal("smRoleSelect", normalizeCanonicalRole(u.role || "user"));
   setVal("smNewPasswordInput", "");
   setChk("smVerifiedChk", !!(u.is_verified || u.verified_account));
   setChk("smCanPublishChk", !!(u.can_publish_blog || u.can_publish_posts));
@@ -13749,6 +13778,19 @@ async function openSuperMemberModal(userId) {
   setChk("smPrivManageShop", !!privs.manage_shop);
   setChk("smPrivManageRooms", !!privs.manage_rooms);
   setChk("smPrivManageBlog", !!privs.manage_blog);
+
+  const modBool = (k) => (Object.prototype.hasOwnProperty.call(privs, k) ? privs[k] !== false : true);
+  setChk("smModPrivViewAudit", modBool("can_view_audit"));
+  setChk("smModPrivSendHints", modBool("can_send_hints"));
+  setChk("smModPrivModerateOnline", modBool("can_moderate_online_rooms"));
+  setChk("smModPrivEditStories", modBool("can_edit_stories"));
+  setChk("smModPrivDeleteComments", modBool("can_delete_comments"));
+  setChk("smModPrivCreateLockTrashRooms", modBool("can_create_lock_trash_rooms"));
+  setChk("smModPrivReviewSchools", modBool("can_review_schools"));
+  setChk("smModPrivViewMembers", modBool("can_view_members"));
+  if (typeof syncSuperMemberModPrivilegesVisibility === "function") {
+    syncSuperMemberModPrivilegesVisibility();
+  }
 
   const sel = document.getElementById("smGrantItemSelect");
   if (sel) {
@@ -13853,7 +13895,15 @@ async function saveSuperMemberAllChanges() {
     manage_members: !!document.getElementById("smPrivManageMembers")?.checked,
     manage_shop: !!document.getElementById("smPrivManageShop")?.checked,
     manage_rooms: !!document.getElementById("smPrivManageRooms")?.checked,
-    manage_blog: !!document.getElementById("smPrivManageBlog")?.checked
+    manage_blog: !!document.getElementById("smPrivManageBlog")?.checked,
+    can_view_audit: !!document.getElementById("smModPrivViewAudit")?.checked,
+    can_send_hints: !!document.getElementById("smModPrivSendHints")?.checked,
+    can_moderate_online_rooms: !!document.getElementById("smModPrivModerateOnline")?.checked,
+    can_edit_stories: !!document.getElementById("smModPrivEditStories")?.checked,
+    can_delete_comments: !!document.getElementById("smModPrivDeleteComments")?.checked,
+    can_create_lock_trash_rooms: !!document.getElementById("smModPrivCreateLockTrashRooms")?.checked,
+    can_review_schools: !!document.getElementById("smModPrivReviewSchools")?.checked,
+    can_view_members: !!document.getElementById("smModPrivViewMembers")?.checked
   };
 
   try {
@@ -14227,3 +14277,813 @@ async function adminResetAllMembersCoins() {
 window.toggleSelectAllAdminMembers = toggleSelectAllAdminMembers;
 window.adminResetSelectedMembersCoins = adminResetSelectedMembersCoins;
 window.adminResetAllMembersCoins = adminResetAllMembersCoins;
+
+
+
+// =============================================================================
+// MÓDULO v160: MODERAÇÃO GRANULAR, IDENTIDADE VISUAL 1-CLIQUE, FOTO UNIVERSAL,
+// SELOS DISCRETOS DA LOJA & PROTEÇÃO ANTI-DOWNLOAD COM MARCA D'ÁGUA AUTOMÁTICA
+// =============================================================================
+
+const PLATFORM_BRANDING_CACHE_KEY = "csi_platform_branding_v160";
+const PLATFORM_ALLOW_PHOTO_CACHE_KEY = "csi_allow_custom_photo_v160";
+const DEFAULT_BRAND_ICON_192 = "/icons/icon-192.png?v=160";
+const DEFAULT_BRAND_ICON_512 = "/icons/icon-512.png?v=160";
+const DEFAULT_BRAND_FAVICON_64 = "/icons/favicon-64.png?v=160";
+
+let allowCustomProfilePhoto = false;
+let platformBrandingConfig = {};
+let dynamicManifestBlobUrl = "";
+
+// -----------------------------------------------------------------------------
+// 1. PROTEÇÃO GLOBAL DE MÍDIA & MARCA D'ÁGUA DIAGONAL AUTOMÁTICA (ProtectedMedia)
+// -----------------------------------------------------------------------------
+const ProtectedMedia = (function () {
+  const SITE_WATERMARK_TITLE = "EDUCAÇÃO SP • CSI TORNEIO";
+  const SITE_WATERMARK_LEGAL = "DIREITOS RESERVADOS • PROIBIDA A REPRODUÇÃO E DISTRIBUIÇÃO";
+  const origToDataURL = HTMLCanvasElement.prototype.toDataURL;
+  const origToBlob = HTMLCanvasElement.prototype.toBlob;
+  let lastHoveredMediaEl = null;
+
+  function drawDiagonalWatermarkOnCtx(ctx, w, h) {
+    if (!ctx || w <= 0 || h <= 0) return;
+    ctx.save();
+    ctx.fillStyle = "rgba(2, 8, 23, 0.34)";
+    ctx.fillRect(0, 0, w, h);
+
+    const diag = Math.hypot(w, h);
+    const angle = -Math.atan2(h, w);
+    ctx.translate(w / 2, h / 2);
+    ctx.rotate(angle);
+
+    const mainFontPx = Math.max(12, Math.round(diag * 0.052));
+    const subFontPx = Math.max(10, Math.round(diag * 0.033));
+    const bandHeight = Math.max(38, Math.round(mainFontPx * 2.5));
+
+    ctx.fillStyle = "rgba(220, 38, 38, 0.78)";
+    ctx.fillRect(-diag, -bandHeight / 2, diag * 2, bandHeight);
+    ctx.strokeStyle = "rgba(250, 204, 21, 0.92)";
+    ctx.lineWidth = Math.max(1.5, diag * 0.004);
+    ctx.strokeRect(-diag, -bandHeight / 2, diag * 2, bandHeight);
+
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillStyle = "#ffffff";
+    ctx.font = `900 ${mainFontPx}px system-ui, -apple-system, Segoe UI, sans-serif`;
+    ctx.fillText(SITE_WATERMARK_TITLE, 0, -Math.round(subFontPx * 0.55));
+
+    ctx.fillStyle = "#fde047";
+    ctx.font = `800 ${subFontPx}px system-ui, -apple-system, Segoe UI, sans-serif`;
+    ctx.fillText(SITE_WATERMARK_LEGAL, 0, Math.round(mainFontPx * 0.52));
+
+    // Malha diagonal repetida cobrindo 100% da área da imagem
+    const tileFont = Math.max(9, Math.round(diag * 0.026));
+    const stepY = Math.max(44, Math.round(tileFont * 3.4));
+    ctx.font = `800 ${tileFont}px system-ui, -apple-system, Segoe UI, sans-serif`;
+    ctx.fillStyle = "rgba(255, 255, 255, 0.42)";
+    const fullStamp = `${SITE_WATERMARK_TITLE} — ${SITE_WATERMARK_LEGAL}`;
+    for (let y = -diag; y <= diag; y += stepY) {
+      if (Math.abs(y) < bandHeight * 0.85) continue;
+      ctx.fillText(fullStamp, 0, y);
+    }
+    ctx.restore();
+  }
+
+  function createWatermarkedCloneCanvas(sourceCanvas) {
+    const w = Math.max(1, sourceCanvas.width || 256);
+    const h = Math.max(1, sourceCanvas.height || 256);
+    const clone = document.createElement("canvas");
+    clone.width = w;
+    clone.height = h;
+    const ctx = clone.getContext("2d");
+    try {
+      ctx.drawImage(sourceCanvas, 0, 0, w, h);
+    } catch (e) {}
+    drawDiagonalWatermarkOnCtx(ctx, w, h);
+    return clone;
+  }
+
+  // Intercepta exportações via toDataURL / toBlob em qualquer canvas protegido
+  HTMLCanvasElement.prototype.toDataURL = function (...args) {
+    if (this && this.dataset && this.dataset.protectedMedia === "1" && this.dataset.internalExport !== "1") {
+      const wmCanvas = createWatermarkedCloneCanvas(this);
+      return origToDataURL.apply(wmCanvas, args);
+    }
+    return origToDataURL.apply(this, args);
+  };
+
+  if (typeof origToBlob === "function") {
+    HTMLCanvasElement.prototype.toBlob = function (callback, ...args) {
+      if (this && this.dataset && this.dataset.protectedMedia === "1" && this.dataset.internalExport !== "1") {
+        const wmCanvas = createWatermarkedCloneCanvas(this);
+        return origToBlob.call(wmCanvas, callback, ...args);
+      }
+      return origToBlob.call(this, callback, ...args);
+    };
+  }
+
+  function renderSourceOntoCanvas(canvas, src) {
+    if (!canvas || !src) return;
+    canvas.dataset.protectedMedia = "1";
+    const img = new Image();
+    if (/^https?:/i.test(src)) img.crossOrigin = "anonymous";
+    img.onload = () => {
+      const natW = Math.max(1, img.naturalWidth || img.width || 256);
+      const natH = Math.max(1, img.naturalHeight || img.height || 256);
+      const cap = 960;
+      const scale = Math.min(1, cap / Math.max(natW, natH));
+      canvas.width = Math.max(1, Math.round(natW * scale));
+      canvas.height = Math.max(1, Math.round(natH * scale));
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      }
+    };
+    img.src = src;
+  }
+
+  function upgradeImgToProtectedCanvas(imgEl) {
+    if (!imgEl || imgEl.dataset.protectedUpgraded === "1") return;
+    if (imgEl.hasAttribute("data-brand-logo")) {
+      // Mantém sincronização rápida, mas envolve em escudo e renderiza canvas espelhado se não estiver protegido
+      imgEl.draggable = false;
+    }
+    const src = imgEl.getAttribute("src") || "";
+    if (!src) return;
+    imgEl.dataset.protectedUpgraded = "1";
+    imgEl.draggable = false;
+
+    // Para imagens de conteúdo (capas de contos, blog, galerias), substitui <img> exposto por <canvas> blindado
+    const isContentImage = !imgEl.hasAttribute("data-brand-logo") && !imgEl.closest(".user-avatar-circle");
+    if (isContentImage) {
+      const wrap = document.createElement("div");
+      wrap.className = "protected-media-wrap";
+      wrap.style.cssText = imgEl.style.cssText || "width:100%;";
+      wrap.style.position = "relative";
+      const cvs = document.createElement("canvas");
+      cvs.className = "protected-media-canvas";
+      cvs.dataset.protectedMedia = "1";
+      cvs.style.cssText = "width:100%; height:100%; object-fit:cover; display:block; border-radius:inherit;";
+      if (imgEl.style.maxHeight) cvs.style.maxHeight = imgEl.style.maxHeight;
+      const shield = document.createElement("span");
+      shield.className = "protected-media-shield";
+      const clickAttr = imgEl.getAttribute("onclick");
+      if (clickAttr) {
+        shield.style.cursor = "pointer";
+        shield.setAttribute("onclick", clickAttr);
+      }
+      wrap.appendChild(cvs);
+      wrap.appendChild(shield);
+      if (imgEl.parentNode) {
+        imgEl.parentNode.replaceChild(wrap, imgEl);
+        renderSourceOntoCanvas(cvs, src);
+      }
+    }
+  }
+
+  function protectContainerImages(root = document) {
+    try {
+      const scope = root || document;
+      scope.querySelectorAll("#homeBlogFeedList img, #blogPostDetailContentBox img, .story-box img").forEach(upgradeImgToProtectedCanvas);
+      scope.querySelectorAll("img, canvas").forEach(el => {
+        el.draggable = false;
+      });
+    } catch (e) {}
+  }
+
+  function stampVisibleProtectionWarning(targetEl) {
+    const cvs = targetEl?.tagName === "CANVAS"
+      ? targetEl
+      : targetEl?.closest?.(".protected-media-wrap")?.querySelector?.("canvas");
+    if (cvs && cvs.dataset.protectedMedia === "1" && cvs.dataset.visiblyStamped !== "1") {
+      cvs.dataset.visiblyStamped = "1";
+      const ctx = cvs.getContext("2d");
+      drawDiagonalWatermarkOnCtx(ctx, cvs.width, cvs.height);
+    }
+  }
+
+  function isMediaElementOrWrapper(el) {
+    if (!el || !el.closest) return false;
+    return !!(
+      el.tagName === "IMG" ||
+      el.tagName === "CANVAS" ||
+      el.closest(".protected-media-wrap") ||
+      el.closest(".user-avatar-circle") ||
+      el.closest("#homeBlogFeedList") ||
+      el.closest("#blogPostDetailContentBox")
+    );
+  }
+
+  function initGlobalMediaGuards() {
+    document.addEventListener("mouseover", (ev) => {
+      lastHoveredMediaEl = isMediaElementOrWrapper(ev.target) ? ev.target : null;
+    }, { passive: true });
+
+    document.addEventListener("contextmenu", (ev) => {
+      if (isMediaElementOrWrapper(ev.target)) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        stampVisibleProtectionWarning(ev.target);
+        if (typeof toast === "function") {
+          toast("🛡️ Mídia protegida — Educação SP • CSI Torneio (Direitos Reservados).");
+        }
+      }
+    }, true);
+
+    document.addEventListener("dragstart", (ev) => {
+      if (isMediaElementOrWrapper(ev.target)) {
+        ev.preventDefault();
+        ev.stopPropagation();
+      }
+    }, true);
+
+    document.addEventListener("copy", (ev) => {
+      const sel = window.getSelection ? window.getSelection() : null;
+      const anchorEl = sel?.anchorNode?.nodeType === 1 ? sel.anchorNode : sel?.anchorNode?.parentElement;
+      if (isMediaElementOrWrapper(ev.target) || isMediaElementOrWrapper(anchorEl) || lastHoveredMediaEl) {
+        if (lastHoveredMediaEl) stampVisibleProtectionWarning(lastHoveredMediaEl);
+        if (ev.clipboardData && lastHoveredMediaEl) {
+          ev.preventDefault();
+          ev.clipboardData.setData("text/plain", `${SITE_WATERMARK_TITLE} — ${SITE_WATERMARK_LEGAL}`);
+          if (typeof toast === "function") {
+            toast("🛡️ Cópia de imagem bloqueada — conteúdo protegido por direitos autorais.");
+          }
+        }
+      }
+    }, true);
+
+    document.addEventListener("keydown", (ev) => {
+      const key = String(ev.key || "").toLowerCase();
+      const ctrl = ev.ctrlKey || ev.metaKey;
+      const focusedOnMedia = !!(lastHoveredMediaEl || isMediaElementOrWrapper(document.activeElement));
+      if (!ctrl) return;
+      if (key === "s" || (focusedOnMedia && (key === "u" || (ev.shiftKey && (key === "i" || key === "c"))))) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (lastHoveredMediaEl) stampVisibleProtectionWarning(lastHoveredMediaEl);
+        if (typeof toast === "function") {
+          toast("🛡️ Download/inspeção direta de mídia protegido nesta página.");
+        }
+      }
+    }, true);
+
+    if (typeof MutationObserver === "function" && document.body) {
+      const obs = new MutationObserver((mutations) => {
+        for (const m of mutations) {
+          if (m.addedNodes && m.addedNodes.length) {
+            m.addedNodes.forEach(node => {
+              if (node && node.nodeType === 1) protectContainerImages(node);
+            });
+          }
+        }
+      });
+      obs.observe(document.body, { childList: true, subtree: true });
+    }
+    protectContainerImages(document);
+  }
+
+  return {
+    WATERMARK_TEXT: `${SITE_WATERMARK_TITLE} — ${SITE_WATERMARK_LEGAL}`,
+    drawDiagonalWatermarkOnCtx,
+    createWatermarkedCloneCanvas,
+    renderSourceOntoCanvas,
+    protectContainerImages,
+    initGlobalMediaGuards
+  };
+})();
+window.ProtectedMedia = ProtectedMedia;
+ProtectedMedia.initGlobalMediaGuards();
+
+// -----------------------------------------------------------------------------
+// 2. EXIBIÇÃO UNIVERSAL DA FOTO DE PERFIL & SELOS DISCRETOS DA LOJA
+// -----------------------------------------------------------------------------
+function getSafeInitialsFromName(name) {
+  const clean = String(name || "").trim();
+  if (!clean) return "👤";
+  const parts = clean.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+  return clean.slice(0, 2).toUpperCase();
+}
+
+function isSafeRenderableAvatarUrl(rawUrl) {
+  const s = String(rawUrl || "").trim();
+  if (!s) return false;
+  return /^(data:image\/(png|jpeg|jpg|webp);base64,|https?:\/\/|\/icons\/|\/logos\/)/i.test(s);
+}
+
+function renderUserAvatarHtml(avatarUrl, fallbackName = "Usuário", sizeCls = "sz-sm", extraStyle = "") {
+  const initials = escapeHtml(getSafeInitialsFromName(fallbackName));
+  const cleanUrl = String(avatarUrl || "").trim();
+  const eqFrame = (authSession && currentProfile && cleanUrl && cleanUrl === String(currentProfile.avatar_url || "").trim() && typeof getEquippedShopItemByCategory === "function")
+    ? getEquippedShopItemByCategory("frame")
+    : null;
+  const frameStyle = eqFrame?.payload?.border ? `border-color:${escapeHtml(eqFrame.payload.border)};` : "";
+  if (isSafeRenderableAvatarUrl(cleanUrl)) {
+    return `<span class="user-avatar-circle ${escapeHtml(sizeCls)}" style="${frameStyle}${extraStyle}"><img src="${escapeHtml(cleanUrl)}" alt="" draggable="false" onerror="this.parentElement.textContent='${initials}'"><span class="protected-media-shield"></span></span>`;
+  }
+  return `<span class="user-avatar-circle ${escapeHtml(sizeCls)}" style="${frameStyle}${extraStyle}">${initials}</span>`;
+}
+
+function renderAvatarIntoElement(el, avatarUrl, fallbackName = "Usuário", borderColor = "") {
+  if (!el) return;
+  const initials = getSafeInitialsFromName(fallbackName);
+  const cleanUrl = String(avatarUrl || "").trim();
+  el.style.position = "relative";
+  el.style.overflow = "hidden";
+  if (borderColor) {
+    el.style.border = `2.5px solid ${borderColor}`;
+  } else {
+    el.style.border = "";
+  }
+  if (isSafeRenderableAvatarUrl(cleanUrl)) {
+    el.innerHTML = `<img src="${escapeHtml(cleanUrl)}" alt="" draggable="false" style="width:100%; height:100%; object-fit:cover; display:block; pointer-events:none;" onerror="this.parentElement.textContent='${escapeHtml(initials)}'"><span class="protected-media-shield"></span>`;
+  } else {
+    el.textContent = initials;
+  }
+}
+
+// Renderiza avatares comprados na loja EXCLUSIVAMENTE como selos/badges discretos
+function renderShopAvatarBadgeHtml(iconOrEmoji, titleText = "Emblema da Loja") {
+  const ic = String(iconOrEmoji || "").trim();
+  if (!ic) return "";
+  return `<span class="shop-avatar-badge" title="${escapeHtml(titleText)}">${escapeHtml(ic)}</span>`;
+}
+
+function syncUniversalHeaderAndDrawerAvatars() {
+  const isLogged = !!(authSession && authSession.access_token);
+  const displayName = isLogged
+    ? String(currentProfile?.full_name || currentProfile?.public_user_id || currentProfile?.email || authSession?.user?.email || "Conta").trim()
+    : "ENTRAR";
+  const avatarUrl = isLogged ? String(currentProfile?.avatar_url || "").trim() : "";
+  const isVer = !!(isLogged && (isAdminUser() || currentProfile?.verified_account));
+  const eqAvatar = isLogged && typeof getEquippedShopItemByCategory === "function" ? getEquippedShopItemByCategory("avatar") : null;
+  const eqFrame = isLogged && typeof getEquippedShopItemByCategory === "function" ? getEquippedShopItemByCategory("frame") : null;
+  const shopIcon = eqAvatar?.icon || eqAvatar?.payload?.emoji || "";
+
+  // 1. Menu lateral mobile
+  const drawerAvatar = document.getElementById("mobileDrawerAvatar");
+  const drawerLabel = document.getElementById("mobileDrawerUserLabel");
+  if (drawerAvatar) {
+    if (isLogged) {
+      renderAvatarIntoElement(drawerAvatar, avatarUrl, displayName, eqFrame?.payload?.border || "");
+    } else {
+      drawerAvatar.textContent = "👤";
+      drawerAvatar.style.border = "";
+    }
+  }
+  if (drawerLabel) {
+    if (isLogged) {
+      drawerLabel.innerHTML = `<span class="csi-identity-inline"><span>${escapeHtml(displayName)}</span>${isVer ? `<span class="csi-verified-primary">${VERIFIED_BADGE_SVG}</span>` : ""}${renderShopAvatarBadgeHtml(shopIcon)}</span>`;
+    } else {
+      drawerLabel.textContent = "ENTRAR";
+    }
+  }
+
+  // 2. Botão Membro na navbar superior
+  const navMemberBtn = document.getElementById("navMemberBtn");
+  if (navMemberBtn) {
+    if (isLogged) {
+      const shortName = displayName.length > 16 ? `${displayName.slice(0, 15)}…` : displayName;
+      navMemberBtn.innerHTML = `<span style="display:inline-flex; align-items:center; gap:6px;">${renderUserAvatarHtml(avatarUrl, displayName, "sz-xs")}<span>${escapeHtml(shortName)}</span>${isVer ? `<span class="csi-verified-primary">${VERIFIED_BADGE_SVG}</span>` : ""}${renderShopAvatarBadgeHtml(shopIcon)}</span>`;
+    } else {
+      navMemberBtn.textContent = "👤 Membro";
+    }
+  }
+}
+
+function syncMemberProfilePhotoSectionUi() {
+  const box = document.getElementById("memberCurrentAvatarBox");
+  const nameEl = document.getElementById("memberHeaderDisplayName");
+  const verEl = document.getElementById("memberHeaderVerifiedInline");
+  const badgesStrip = document.getElementById("memberEquippedShopBadgesStrip");
+  const uploadControls = document.getElementById("memberAvatarUploadControls");
+  const lockedNotice = document.getElementById("memberAvatarLockedNotice");
+  const removeBtn = document.getElementById("btnMemberRemoveAvatar");
+
+  const displayName = String(currentProfile?.full_name || currentProfile?.public_user_id || currentProfile?.email || "Jogador").trim();
+  const avatarUrl = String(currentProfile?.avatar_url || "").trim();
+  const eqFrame = typeof getEquippedShopItemByCategory === "function" ? getEquippedShopItemByCategory("frame") : null;
+  const eqAvatar = typeof getEquippedShopItemByCategory === "function" ? getEquippedShopItemByCategory("avatar") : null;
+  const eqTitle = typeof getEquippedShopItemByCategory === "function" ? getEquippedShopItemByCategory("title") : null;
+
+  if (box) renderAvatarIntoElement(box, avatarUrl, displayName, eqFrame?.payload?.border || "");
+  if (nameEl) nameEl.textContent = displayName;
+  if (verEl) {
+    verEl.innerHTML = (isAdminUser() || currentProfile?.verified_account)
+      ? `<span class="csi-verified-primary">${VERIFIED_BADGE_SVG}</span>`
+      : "";
+  }
+  if (badgesStrip) {
+    const parts = [];
+    const shopIcon = eqAvatar?.icon || eqAvatar?.payload?.emoji || "";
+    if (shopIcon) parts.push(renderShopAvatarBadgeHtml(shopIcon, eqAvatar?.name || "Avatar da Loja"));
+    if (eqTitle?.payload?.label) {
+      const col = eqTitle.payload.color || "#38bdf8";
+      parts.push(`<span class="shop-avatar-badge" style="border-color:${escapeHtml(col)}; color:${escapeHtml(col)};">🏷️ ${escapeHtml(eqTitle.payload.label)}</span>`);
+    }
+    badgesStrip.innerHTML = parts.join("");
+  }
+
+  const canChangePhoto = !!(isAdminUser() || allowCustomProfilePhoto);
+  uploadControls?.classList.toggle("hidden", !canChangePhoto);
+  lockedNotice?.classList.toggle("hidden", canChangePhoto);
+  removeBtn?.classList.toggle("hidden", !(canChangePhoto && avatarUrl));
+}
+
+async function handleMemberAvatarUpload(input) {
+  const file = input?.files?.[0];
+  if (input) input.value = "";
+  if (!file) return;
+  if (!authSession) return toast("Faça login primeiro.");
+  if (!isAdminUser() && !allowCustomProfilePhoto) {
+    return toast("🔒 A troca de foto de perfil está desativada pelo administrador.");
+  }
+  const dataUrl = await compressImageFileToDataUrl(file, 256, 0.84);
+  if (!dataUrl) return toast("Não foi possível processar a imagem.");
+  const res = await callSupabaseRpc("update_my_avatar_url", { p_avatar_url: dataUrl });
+  if (!res || !res.ok) {
+    return toast(res?.message || "Não foi possível atualizar sua foto de perfil.");
+  }
+  if (currentProfile) currentProfile.avatar_url = dataUrl;
+  syncUniversalHeaderAndDrawerAvatars();
+  syncMemberProfilePhotoSectionUi();
+  toast("📸 Foto de perfil atualizada em todo o site!");
+}
+
+async function removeMyMemberAvatar() {
+  if (!authSession) return;
+  if (!isAdminUser() && !allowCustomProfilePhoto) {
+    return toast("🔒 A alteração de foto de perfil está desativada pelo administrador.");
+  }
+  const res = await callSupabaseRpc("update_my_avatar_url", { p_avatar_url: "" });
+  if (!res || !res.ok) return toast(res?.message || "Não foi possível remover a foto.");
+  if (currentProfile) currentProfile.avatar_url = "";
+  syncUniversalHeaderAndDrawerAvatars();
+  syncMemberProfilePhotoSectionUi();
+  toast("🗑️ Foto de perfil removida.");
+}
+
+// -----------------------------------------------------------------------------
+// 3. IDENTIDADE VISUAL EM 1 CLIQUE & TOGGLE DE FOTO DE PERFIL (PAINEL DO ADMIN)
+// -----------------------------------------------------------------------------
+function resizeImageFileToSquarePngDataUrl(file, targetSize = 192) {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.dataset.internalExport = "1";
+        canvas.width = targetSize;
+        canvas.height = targetSize;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#01002A";
+        ctx.fillRect(0, 0, targetSize, targetSize);
+        const side = Math.min(img.width, img.height);
+        const sx = Math.max(0, Math.round((img.width - side) / 2));
+        const sy = Math.max(0, Math.round((img.height - side) / 2));
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, targetSize, targetSize);
+        resolve(canvas.toDataURL("image/png"));
+      };
+      img.onerror = () => resolve("");
+      img.src = String(reader.result || "");
+    };
+    reader.onerror = () => resolve("");
+    reader.readAsDataURL(file);
+  });
+}
+
+function dataUrlToUint8Array(dataUrl) {
+  const parts = String(dataUrl || "").split(",");
+  if (parts.length < 2) return null;
+  const bin = atob(parts[1]);
+  const arr = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+  return arr;
+}
+
+function applyBrandingToDomAndManifest(branding = {}) {
+  const logo192 = String(branding?.icon192 || branding?.logoUrl || "").trim() || DEFAULT_BRAND_ICON_192;
+  const logo512 = String(branding?.icon512 || branding?.logoUrl || "").trim() || DEFAULT_BRAND_ICON_512;
+  const fav64 = String(branding?.favicon64 || branding?.icon192 || branding?.logoUrl || "").trim() || DEFAULT_BRAND_FAVICON_64;
+
+  document.querySelectorAll("img[data-brand-logo='1']").forEach(img => {
+    img.src = logo192;
+  });
+  const f64 = document.getElementById("siteFavicon64");
+  const f192 = document.getElementById("siteFavicon192");
+  const f512 = document.getElementById("siteFavicon512");
+  const apple = document.getElementById("siteAppleTouchIcon");
+  if (f64) f64.href = fav64;
+  if (f192) f192.href = logo192;
+  if (f512) f512.href = logo512;
+  if (apple) apple.href = logo192;
+
+  const manifestLink = document.getElementById("siteManifestLink");
+  if (manifestLink && (branding?.logoUrl || branding?.icon192)) {
+    try {
+      const originBase = window.location.origin || "";
+      const absUrl = (u) => (/^(data:|https?:)/i.test(u) ? u : `${originBase}${u.startsWith("/") ? "" : "/"}${u}`);
+      const dynManifest = {
+        name: "CSI Torneio Morfológico & Matemático",
+        short_name: "CSI Torneio",
+        description: "Plataforma gamificada de investigação textual e desafios matemáticos ao vivo.",
+        start_url: `${originBase}/`,
+        display: "standalone",
+        orientation: "any",
+        background_color: "#01002A",
+        theme_color: "#020817",
+        icons: [
+          { src: absUrl(fav64), sizes: "64x64", type: "image/png", purpose: "any" },
+          { src: absUrl(logo192), sizes: "192x192", type: "image/png", purpose: "any maskable" },
+          { src: absUrl(logo512), sizes: "512x512", type: "image/png", purpose: "any maskable" }
+        ]
+      };
+      if (dynamicManifestBlobUrl) URL.revokeObjectURL(dynamicManifestBlobUrl);
+      const blob = new Blob([JSON.stringify(dynManifest)], { type: "application/manifest+json" });
+      dynamicManifestBlobUrl = URL.createObjectURL(blob);
+      manifestLink.href = dynamicManifestBlobUrl;
+    } catch (e) {}
+  } else if (manifestLink) {
+    manifestLink.href = "/manifest.json";
+  }
+}
+
+function syncAdminBrandingStudioUi() {
+  const toggleEl = document.getElementById("adminAllowCustomPhotoToggle");
+  const badgeEl = document.getElementById("adminAllowCustomPhotoBadge");
+  const statusEl = document.getElementById("adminBrandStatusMsg");
+  if (toggleEl) toggleEl.checked = !!allowCustomProfilePhoto;
+  if (badgeEl) {
+    badgeEl.textContent = allowCustomProfilePhoto ? "✅ LIBERADO" : "🔒 BLOQUEADO";
+    badgeEl.style.color = allowCustomProfilePhoto ? "#4ade80" : "#fda4af";
+  }
+  if (statusEl) {
+    if (platformBrandingConfig?.updatedAt) {
+      const dt = new Date(platformBrandingConfig.updatedAt).toLocaleString("pt-BR");
+      statusEl.textContent = `Identidade personalizada ativa (${platformBrandingConfig.storageMode === "bucket" ? "Supabase Storage" : "Base64 Otimizado"} • ${dt}).`;
+    } else {
+      statusEl.textContent = "Ativo: Mascote oficial sincronizada.";
+    }
+  }
+}
+
+function syncPlatformBrandingAndPhotoState(row) {
+  if (!row || typeof row !== "object") return;
+  if (typeof row.allow_custom_profile_photo === "boolean") {
+    allowCustomProfilePhoto = row.allow_custom_profile_photo;
+    try { localStorage.setItem(PLATFORM_ALLOW_PHOTO_CACHE_KEY, allowCustomProfilePhoto ? "1" : "0"); } catch (e) {}
+  }
+  if (row.branding_config && typeof row.branding_config === "object") {
+    platformBrandingConfig = row.branding_config;
+    try { localStorage.setItem(PLATFORM_BRANDING_CACHE_KEY, JSON.stringify(platformBrandingConfig)); } catch (e) {}
+    applyBrandingToDomAndManifest(platformBrandingConfig);
+  }
+  syncAdminBrandingStudioUi();
+  syncMemberProfilePhotoSectionUi();
+}
+
+function applyCachedBrandingFromStorage() {
+  try {
+    const savedPhotoFlag = localStorage.getItem(PLATFORM_ALLOW_PHOTO_CACHE_KEY);
+    if (savedPhotoFlag === "1" || savedPhotoFlag === "0") {
+      allowCustomProfilePhoto = savedPhotoFlag === "1";
+    }
+    const raw = localStorage.getItem(PLATFORM_BRANDING_CACHE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === "object") {
+        platformBrandingConfig = parsed;
+        applyBrandingToDomAndManifest(parsed);
+      }
+    }
+  } catch (e) {}
+}
+
+async function tryUploadPngDataUrlToBrandBucket(objectPath, pngDataUrl) {
+  if (!authSession?.access_token) return "";
+  try {
+    const bytes = dataUrlToUint8Array(pngDataUrl);
+    if (!bytes) return "";
+    const res = await fetch(`${SUPABASE_URL}/storage/v1/object/brand-assets/${objectPath}`, {
+      method: "POST",
+      headers: {
+        "apikey": SUPABASE_KEY,
+        "Authorization": `Bearer ${authSession.access_token}`,
+        "Content-Type": "image/png",
+        "x-upsert": "true"
+      },
+      body: bytes
+    });
+    if (!res.ok) return "";
+    return `${SUPABASE_URL}/storage/v1/object/public/brand-assets/${objectPath}?v=${Date.now()}`;
+  } catch (e) {
+    return "";
+  }
+}
+
+async function handleAdminOneClickBrandUpload(input) {
+  const file = input?.files?.[0];
+  if (input) input.value = "";
+  if (!file) return;
+  if (!isAdminUser()) return toast("Apenas o Administrador pode alterar a identidade visual do site.");
+
+  const btn = document.getElementById("btnAdminBrandOneClick");
+  if (btn) { btn.disabled = true; btn.textContent = "⏳ Atualizando logo, ícone e favicon..."; }
+
+  try {
+    const [png64, png192, png512] = await Promise.all([
+      resizeImageFileToSquarePngDataUrl(file, 64),
+      resizeImageFileToSquarePngDataUrl(file, 192),
+      resizeImageFileToSquarePngDataUrl(file, 512)
+    ]);
+    if (!png192) {
+      toast("Não foi possível processar a imagem enviada.");
+      return;
+    }
+
+    const stamp = Date.now();
+    const [pub64, pub192, pub512] = await Promise.all([
+      tryUploadPngDataUrlToBrandBucket(`official/favicon-64-${stamp}.png`, png64),
+      tryUploadPngDataUrlToBrandBucket(`official/icon-192-${stamp}.png`, png192),
+      tryUploadPngDataUrlToBrandBucket(`official/icon-512-${stamp}.png`, png512)
+    ]);
+
+    const useBucket = !!(pub192 && pub512);
+    const nextBranding = {
+      logoUrl: useBucket ? pub192 : png192,
+      favicon64: (useBucket && pub64) ? pub64 : png64,
+      icon192: useBucket ? pub192 : png192,
+      icon512: useBucket ? pub512 : png192,
+      storageMode: useBucket ? "bucket" : "base64",
+      updatedAt: new Date().toISOString()
+    };
+
+    const rpcRes = await callSupabaseRpc("admin_update_platform_config", {
+      p_bot_test_enabled: botTestAllowed,
+      p_focus_config: mergeFocusVisualDefaults(focusVisualConfig),
+      p_allow_custom_profile_photo: allowCustomProfilePhoto,
+      p_branding_config: nextBranding
+    });
+
+    if (!rpcRes || rpcRes.ok !== true) {
+      toast(rpcRes?.message || "Erro ao salvar identidade visual no servidor (rode o supabase.sql v160).");
+      return;
+    }
+
+    platformBrandingConfig = nextBranding;
+    try { localStorage.setItem(PLATFORM_BRANDING_CACHE_KEY, JSON.stringify(nextBranding)); } catch (e) {}
+    applyBrandingToDomAndManifest(nextBranding);
+    syncAdminBrandingStudioUi();
+    recordAdminAuditAction("Atualizou Identidade Visual em 1 Clique (Logo, Ícone e Favicon)", nextBranding.storageMode, null, "UPDATE_BRAND_IDENTITY");
+    toast("🎨 Identidade visual atualizada em tempo real em todo o site!");
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "⚡ Trocar Identidade Visual (1 Clique)"; }
+  }
+}
+
+async function adminResetDefaultBranding() {
+  if (!isAdminUser()) return toast("Apenas o Administrador pode restaurar a identidade visual.");
+  if (!confirm("Restaurar a mascote oficial padrão como logo, ícone e favicon?")) return;
+  const rpcRes = await callSupabaseRpc("admin_update_platform_config", {
+    p_bot_test_enabled: botTestAllowed,
+    p_focus_config: mergeFocusVisualDefaults(focusVisualConfig),
+    p_allow_custom_profile_photo: allowCustomProfilePhoto,
+    p_branding_config: {}
+  });
+  if (!rpcRes || rpcRes.ok !== true) {
+    return toast(rpcRes?.message || "Não foi possível restaurar a identidade padrão.");
+  }
+  platformBrandingConfig = {};
+  try { localStorage.removeItem(PLATFORM_BRANDING_CACHE_KEY); } catch (e) {}
+  applyBrandingToDomAndManifest({});
+  syncAdminBrandingStudioUi();
+  recordAdminAuditAction("Restaurou Identidade Visual padrão", "", null, "RESET_BRAND_IDENTITY");
+  toast("🔄 Identidade visual oficial restaurada!");
+}
+
+async function adminToggleAllowCustomProfilePhoto(enabled) {
+  if (!isAdminUser()) {
+    syncAdminBrandingStudioUi();
+    return toast("Apenas o Administrador pode alterar esta configuração.");
+  }
+  const nextVal = !!enabled;
+  const rpcRes = await callSupabaseRpc("admin_update_platform_config", {
+    p_bot_test_enabled: botTestAllowed,
+    p_focus_config: mergeFocusVisualDefaults(focusVisualConfig),
+    p_allow_custom_profile_photo: nextVal,
+    p_branding_config: platformBrandingConfig || {}
+  });
+  if (!rpcRes || rpcRes.ok !== true) {
+    syncAdminBrandingStudioUi();
+    return toast(rpcRes?.message || "Erro ao salvar configuração de foto de perfil.");
+  }
+  allowCustomProfilePhoto = nextVal;
+  try { localStorage.setItem(PLATFORM_ALLOW_PHOTO_CACHE_KEY, nextVal ? "1" : "0"); } catch (e) {}
+  syncAdminBrandingStudioUi();
+  syncMemberProfilePhotoSectionUi();
+  recordAdminAuditAction(
+    nextVal ? "Liberou troca de foto de perfil pelos usuários" : "Bloqueou troca de foto de perfil pelos usuários",
+    "",
+    null,
+    "TOGGLE_ALLOW_PROFILE_PHOTO"
+  );
+  toast(nextVal ? "📸 Troca de foto de perfil LIBERADA para os usuários!" : "🔒 Troca de foto de perfil BLOQUEADA para usuários comuns.");
+}
+
+// -----------------------------------------------------------------------------
+// 4. VISIBILIDADE DINÂMICA DE BOTÕES E CHAVES GRANULARES DE MODERAÇÃO
+// -----------------------------------------------------------------------------
+function syncAdminGranularActionButtonsVisibility(subKey = "") {
+  const isMaster = isAdminUser();
+  const canCreateRooms = isMaster || hasModPrivilege("can_create_lock_trash_rooms", 3);
+
+  document.getElementById("adminOverviewMaintenanceCard")?.classList.toggle("hidden", !isMaster);
+  document.getElementById("adminBrandingStudioCard")?.classList.toggle("hidden", !isMaster);
+  document.getElementById("btnOnlineMassCloseRooms")?.classList.toggle("hidden", !isMaster);
+  document.getElementById("btnOnlineMassEndRooms")?.classList.toggle("hidden", !isMaster);
+  document.getElementById("btnOnlineCreatePreset")?.classList.toggle("hidden", !canCreateRooms);
+
+  // Salas Escolares: criação/atribuição manual exclusiva do Admin
+  const assignCreateCard = document.querySelector("#adminPageRoomsAssign .card-teacher");
+  if (assignCreateCard) assignCreateCard.classList.toggle("hidden", !isMaster);
+  document.querySelectorAll("#adminPageRoomsAssign button[onclick*='openRoomCreatorPreset'], #adminPageSalasOffline button[onclick*='openRoomCreatorPreset']").forEach(btn => {
+    btn.classList.toggle("hidden", !canCreateRooms);
+  });
+
+  // Escolas: cadastro manual exclusivo do Admin; solicitações visíveis para Admin e Mod Sênior
+  if (subKey === "schools") {
+    document.getElementById("adminSchoolCreateCard")?.classList.toggle("hidden", !isMaster);
+  }
+
+  // Lixeira: lixeira de contas e lixeira definitiva exclusivas do Admin
+  const trashUsersCard = document.getElementById("ctrlTrashUsersBody")?.closest(".card");
+  const permRoomsCard = document.getElementById("ctrlPermTrashRoomsBody")?.closest(".card");
+  if (trashUsersCard) trashUsersCard.classList.toggle("hidden", !isMaster);
+  if (permRoomsCard) permRoomsCard.classList.toggle("hidden", !isMaster);
+
+  // Mensagens: broadcast global exclusivo do Admin
+  const broadcastCard = document.getElementById("adminNotifyTargetType")?.closest(".card");
+  if (broadcastCard) broadcastCard.classList.toggle("hidden", !isMaster);
+}
+
+function syncSuperMemberModPrivilegesVisibility() {
+  const selRole = normalizeCanonicalRole(document.getElementById("smRoleSelect")?.value || "user");
+  const box = document.getElementById("smModeratorGranularBox");
+  if (!box) return;
+  const lvl = getModLevel(selRole);
+  const isMod = lvl >= 1 && lvl <= 3;
+  box.classList.toggle("hidden", !isMod);
+  if (!isMod) return;
+
+  const setRowState = (id, minLvl) => {
+    const chk = document.getElementById(id);
+    if (!chk) return;
+    const allowedByTier = lvl >= minLvl;
+    chk.disabled = !allowedByTier;
+    const row = chk.closest(".mod-priv-switch-row");
+    if (row) row.style.opacity = allowedByTier ? "1" : "0.45";
+  };
+
+  setRowState("smModPrivViewAudit", 1);
+  setRowState("smModPrivSendHints", 1);
+  setRowState("smModPrivModerateOnline", 2);
+  setRowState("smModPrivEditStories", 2);
+  setRowState("smModPrivDeleteComments", 2);
+  setRowState("smModPrivCreateLockTrashRooms", 3);
+  setRowState("smModPrivReviewSchools", 3);
+  setRowState("smModPrivViewMembers", 3);
+}
+
+function resetSuperMemberModPrivilegesDefaults() {
+  const selRole = normalizeCanonicalRole(document.getElementById("smRoleSelect")?.value || "user");
+  const lvl = getModLevel(selRole);
+  const setChk = (id, v) => { const el = document.getElementById(id); if (el) el.checked = !!v; };
+  setChk("smModPrivViewAudit", lvl >= 1);
+  setChk("smModPrivSendHints", lvl >= 1);
+  setChk("smModPrivModerateOnline", lvl >= 2);
+  setChk("smModPrivEditStories", lvl >= 2);
+  setChk("smModPrivDeleteComments", lvl >= 2);
+  setChk("smModPrivCreateLockTrashRooms", lvl >= 3);
+  setChk("smModPrivReviewSchools", lvl >= 3);
+  setChk("smModPrivViewMembers", lvl >= 3);
+  syncSuperMemberModPrivilegesVisibility();
+}
+
+applyCachedBrandingFromStorage();
+syncUniversalHeaderAndDrawerAvatars();
+
+window.renderUserAvatarHtml = renderUserAvatarHtml;
+window.renderAvatarIntoElement = renderAvatarIntoElement;
+window.renderShopAvatarBadgeHtml = renderShopAvatarBadgeHtml;
+window.syncUniversalHeaderAndDrawerAvatars = syncUniversalHeaderAndDrawerAvatars;
+window.syncMemberProfilePhotoSectionUi = syncMemberProfilePhotoSectionUi;
+window.handleMemberAvatarUpload = handleMemberAvatarUpload;
+window.removeMyMemberAvatar = removeMyMemberAvatar;
+window.handleAdminOneClickBrandUpload = handleAdminOneClickBrandUpload;
+window.adminResetDefaultBranding = adminResetDefaultBranding;
+window.adminToggleAllowCustomProfilePhoto = adminToggleAllowCustomProfilePhoto;
+window.syncAdminGranularActionButtonsVisibility = syncAdminGranularActionButtonsVisibility;
+window.syncSuperMemberModPrivilegesVisibility = syncSuperMemberModPrivilegesVisibility;
+window.resetSuperMemberModPrivilegesDefaults = resetSuperMemberModPrivilegesDefaults;
