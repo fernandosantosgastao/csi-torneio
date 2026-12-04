@@ -6482,7 +6482,7 @@ function applyEventToLocalRoom(ev, opts = {}) {
         }
       }
     }
-        } else if (ev.event_type === "WORD_STOLEN") {
+      else if (ev.event_type === "WORD_STOLEN") {
       const wordKey = String(ev.word || "").trim().toUpperCase();
       const thiefName = String(ev.player_name || "").trim();
       const victimName = String(ev.victim_name || "").trim();
