@@ -1352,23 +1352,54 @@ async function checkPendingOperatorInviteForCurrentUser() {
 
 function closeAllNavDropdowns() {
   document.querySelectorAll(".nav-submenu-panel.open, .mobile-submenu-list.open").forEach(el => el.classList.remove("open"));
-  document.querySelectorAll(".nav-dropdown.open").forEach(el => el.classList.remove("open"));
+  document.querySelectorAll(".nav-dropdown.open").forEach(el => {
+    el.classList.remove("open");
+    el.querySelector(":scope > .nav-pill-btn")?.setAttribute("aria-expanded", "false");
+  });
+  document.getElementById("mobileDrawerUserBtn")?.setAttribute("aria-expanded", "false");
 }
 
 window.closeAllNavDropdowns = closeAllNavDropdowns;
 
-window.handleNavGroupClick = function(route, submenuId) {
+window.handleNavGroupClick = function(route, submenuId, ev) {
+  if (ev && typeof ev.stopPropagation === "function") {
+    ev.stopPropagation();
+  }
   const sub = submenuId ? document.getElementById(submenuId) : null;
   if (sub) {
     const wasOpen = sub.classList.contains("open");
     closeAllNavDropdowns();
     if (!wasOpen) {
       sub.classList.add("open");
-      sub.closest(".nav-dropdown")?.classList.add("open");
+      const parentDrop = sub.closest(".nav-dropdown");
+      if (parentDrop) {
+        parentDrop.classList.add("open");
+        parentDrop.querySelector(":scope > .nav-pill-btn")?.setAttribute("aria-expanded", "true");
+      }
+      if (submenuId === "subMobileUser") {
+        document.getElementById("mobileDrawerUserBtn")?.setAttribute("aria-expanded", "true");
+      }
     }
     return;
   }
   if (route) navigateToRoute(route);
+};
+
+window.openUserMenuDestination = async function(kind) {
+  closeAllNavDropdowns();
+  toggleMobileNavDrawer(true);
+  await navigateToRoute("/membro");
+  setTimeout(() => {
+    if (kind === "conta") {
+      const card = document.getElementById("memberAccountDataCard");
+      if (card) {
+        card.scrollIntoView({ behavior: "smooth", block: "start" });
+        document.getElementById("memberFullNameInput")?.focus({ preventScroll: true });
+      }
+    } else {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+  }, 80);
 };
 
 (function bindNavDropdownGlobalListeners() {
@@ -1377,14 +1408,15 @@ window.handleNavGroupClick = function(route, submenuId) {
   document.addEventListener("click", (e) => {
     const t = e.target;
     if (!t || !t.closest) return;
-    if (t.closest(".nav-dropdown")) {
+    if (t.closest("#mobileDrawerUserBtn")) return;
+    if (t.closest("#subMobileUser") || t.closest(".nav-dropdown")) {
       if (t.closest(".nav-submenu-panel .nav-pill-btn, .nav-submenu-panel .mobile-submenu-btn")) {
         closeAllNavDropdowns();
       }
       return;
     }
     closeAllNavDropdowns();
-  }, true);
+  }, false);
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       closeAllNavDropdowns();
@@ -1404,8 +1436,6 @@ function syncMenuRoleVisibility() {
   const canTeacher = canAccessTeacherGenerator();
   const allowGuestCode = canUseGuestCodeFlow();
 
-  const navLoginBtn = document.getElementById("navLoginBtn");
-  const navSignupBtn = document.getElementById("navSignupBtn");
   const navHomeBtn = document.getElementById("navHomeBtn");
   const navGroupSalasOnline = document.getElementById("navGroupSalasOnline");
   const navGroupSalasOffline = document.getElementById("navGroupSalasOffline");
@@ -1416,41 +1446,32 @@ function syncMenuRoleVisibility() {
   const navGroupTeacher = document.getElementById("navGroupTeacher");
   const navGroupAdmin = document.getElementById("navGroupAdmin");
   const navGroupMember = document.getElementById("navGroupMember");
-  const navGroupLogout = document.getElementById("navGroupLogout");
+
+  document.querySelectorAll(".user-auth-logged-in").forEach(el => el.classList.toggle("hidden", !isLogged));
+  document.querySelectorAll(".user-auth-logged-out").forEach(el => el.classList.toggle("hidden", isLogged));
+  navGroupMember?.classList.remove("hidden");
 
   if (!isLogged) {
-    navLoginBtn?.parentElement?.classList.remove("hidden");
-    navSignupBtn?.parentElement?.classList.remove("hidden");
     navHomeBtn?.parentElement?.classList.remove("hidden");
     navGroupSalasOnline?.classList.add("hidden");
     navGroupSalasOffline?.classList.remove("hidden");
     navGroupCodigoEscolar?.classList.remove("hidden");
     navGroupTeacher?.classList.add("hidden");
     navGroupAdmin?.classList.add("hidden");
-    navGroupMember?.classList.add("hidden");
-    navGroupLogout?.classList.add("hidden");
   } else if (isTeacherOnly) {
-    navLoginBtn?.parentElement?.classList.add("hidden");
-    navSignupBtn?.parentElement?.classList.add("hidden");
     navHomeBtn?.parentElement?.classList.add("hidden");
     navGroupSalasOnline?.classList.add("hidden");
     navGroupSalasOffline?.classList.add("hidden");
     navGroupCodigoEscolar?.classList.add("hidden");
     navGroupTeacher?.classList.remove("hidden");
     navGroupAdmin?.classList.add("hidden");
-    navGroupMember?.classList.remove("hidden");
-    navGroupLogout?.classList.remove("hidden");
   } else {
-    navLoginBtn?.parentElement?.classList.add("hidden");
-    navSignupBtn?.parentElement?.classList.add("hidden");
     navHomeBtn?.parentElement?.classList.remove("hidden");
     navGroupSalasOnline?.classList.remove("hidden");
     navGroupSalasOffline?.classList.remove("hidden");
     navGroupCodigoEscolar?.classList.add("hidden");
     navGroupTeacher?.classList.toggle("hidden", !canTeacher);
     navGroupAdmin?.classList.toggle("hidden", !canCtrl);
-    navGroupMember?.classList.remove("hidden");
-    navGroupLogout?.classList.remove("hidden");
   }
 
   document.getElementById("navGroupSalasOfflineItem")?.classList.toggle("hidden", isLogged && isTeacherOnly);
@@ -1493,12 +1514,14 @@ function syncMenuRoleVisibility() {
   const isComms = role === "comunicacao";
   const navCtrlBtn = document.getElementById("navControlPanelBtn");
   if (navCtrlBtn) {
-    navCtrlBtn.textContent = isComms ? "🦊 Estúdio de Comunicação ▾" : "🛡️ Painel de Controle ▾";
+    navCtrlBtn.innerHTML = isComms
+      ? `<span>🦊 Estúdio de Comunicação</span> <span class="csi-nav-user-caret">▾</span>`
+      : `<span>🛡️ Painel de Controle</span> <span class="csi-nav-user-caret">▾</span>`;
     navCtrlBtn.setAttribute(
       "onclick",
       isComms
-        ? "handleNavGroupClick('/painel-de-controle/publicacoes', 'subAdmin')"
-        : "handleNavGroupClick('/painel-de-controle', 'subAdmin')"
+        ? "handleNavGroupClick('/painel-de-controle/publicacoes', 'subAdmin', event)"
+        : "handleNavGroupClick('/painel-de-controle', 'subAdmin', event)"
     );
   }
   if (homeTopControlBtn) {
@@ -4119,7 +4142,7 @@ function syncFullscreenButtonLabel() {
   const btn = document.getElementById("btnFullscreenToggle");
   if (!btn) return;
   const nativeActive = !!(document.fullscreenElement || document.webkitFullscreenElement);
-  btn.textContent = (nativeActive || pseudoFullscreenActive) ? "🗗 Sair tela cheia" : "⛶ Tela cheia";
+  btn.textContent = (nativeActive || pseudoFullscreenActive) ? "🗗 SAIR" : "⛶ TELA CHEIA";
   syncPseudoFullscreenExitButton();
 }
 
@@ -15836,11 +15859,21 @@ function renderShopAvatarBadgeHtml(iconOrEmoji, titleText = "Emblema da Loja") {
   return `<span class="shop-avatar-badge" title="${escapeHtml(titleText)}">${escapeHtml(ic)}</span>`;
 }
 
+function extractFirstNameForNav(rawName) {
+  const clean = String(rawName || "").trim().replace(/^@+/, "");
+  if (!clean) return "CONTA";
+  const withoutDomain = clean.includes("@") ? clean.split("@")[0] : clean;
+  const firstToken = withoutDomain.trim().split(/[\s._-]+/).filter(Boolean)[0] || withoutDomain.trim();
+  const upper = firstToken.toUpperCase();
+  return upper.length > 14 ? `${upper.slice(0, 13)}…` : upper;
+}
+
 function syncUniversalHeaderAndDrawerAvatars() {
   const isLogged = !!(authSession && authSession.access_token);
   const displayName = isLogged
     ? String(currentProfile?.full_name || currentProfile?.public_user_id || currentProfile?.email || authSession?.user?.email || "Conta").trim()
     : "ENTRAR";
+  const firstName = isLogged ? extractFirstNameForNav(displayName) : "ENTRAR";
   const avatarUrl = isLogged ? String(currentProfile?.avatar_url || "").trim() : "";
   const myVerBadgeHtml = isLogged ? renderCurrentUserVerificationBadgeHtml(16) : "";
   const eqAvatar = isLogged && typeof getEquippedShopItemByCategory === "function" ? getEquippedShopItemByCategory("avatar") : null;
@@ -15849,7 +15882,7 @@ function syncUniversalHeaderAndDrawerAvatars() {
 
   document.getElementById("mobileSubAdminBadgesBtn")?.classList.toggle("hidden", !(typeof isAdminUser === "function" && isAdminUser()));
 
-  // 1. Menu lateral mobile
+  // 1. Cabeçalho do menu lateral mobile (único ponto de usuário no mobile)
   const drawerAvatar = document.getElementById("mobileDrawerAvatar");
   const drawerLabel = document.getElementById("mobileDrawerUserLabel");
   if (drawerAvatar) {
@@ -15862,20 +15895,19 @@ function syncUniversalHeaderAndDrawerAvatars() {
   }
   if (drawerLabel) {
     if (isLogged) {
-      drawerLabel.innerHTML = `<span class="csi-identity-inline"><span>${escapeHtml(displayName)}</span>${myVerBadgeHtml}${renderShopAvatarBadgeHtml(shopIcon)}</span>`;
+      drawerLabel.innerHTML = `<span class="csi-nav-user-inline"><span class="csi-nav-first-name">${escapeHtml(firstName)}</span>${myVerBadgeHtml}${renderShopAvatarBadgeHtml(shopIcon)}<span class="csi-nav-user-caret">▾</span></span>`;
     } else {
-      drawerLabel.textContent = "ENTRAR";
+      drawerLabel.innerHTML = `<span class="csi-nav-user-inline"><span class="csi-nav-first-name">ENTRAR</span><span class="csi-nav-user-caret">▾</span></span>`;
     }
   }
 
-  // 2. Botão Membro na navbar superior
+  // 2. Botão do usuário na barra superior desktop (canto direito)
   const navMemberBtn = document.getElementById("navMemberBtn");
   if (navMemberBtn) {
     if (isLogged) {
-      const shortName = displayName.length > 16 ? `${displayName.slice(0, 15)}…` : displayName;
-      navMemberBtn.innerHTML = `<span style="display:inline-flex; align-items:center; gap:6px;">${renderUserAvatarHtml(avatarUrl, displayName, "sz-xs")}<span>${escapeHtml(shortName)}</span>${myVerBadgeHtml}${renderShopAvatarBadgeHtml(shopIcon)}</span>`;
+      navMemberBtn.innerHTML = `<span class="csi-nav-user-inline" style="gap:6px;">${renderUserAvatarHtml(avatarUrl, displayName, "sz-xs")}<span class="csi-nav-first-name">${escapeHtml(firstName)}</span>${myVerBadgeHtml}${renderShopAvatarBadgeHtml(shopIcon)}<span class="csi-nav-user-caret">▾</span></span>`;
     } else {
-      navMemberBtn.textContent = "👤 Membro";
+      navMemberBtn.innerHTML = `<span class="csi-nav-user-inline" style="gap:6px;"><span>👤</span><span class="csi-nav-first-name">ENTRAR</span><span class="csi-nav-user-caret">▾</span></span>`;
     }
   }
 }

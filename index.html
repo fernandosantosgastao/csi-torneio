@@ -1939,14 +1939,22 @@
       font-size: 0.82rem;
     }
   </style>
-  <style id="csiNavV168">
+  <style id="csiNavV169">
     /* =====================================================================
-       MENU v168 — Desktop: barra única com submenus (dropdown)
-                    Tablet/Mobile: logo + hambúrguer com gaveta e acordeões
+       MENU v169 — Desktop: barra única com submenus clicáveis (azul + teal)
+                    Tablet/Mobile: gaveta nítida acima do backdrop + menu único do usuário
        ===================================================================== */
     #csiTopHeader {
-      overflow: visible;
+      overflow: visible !important;
       gap: 12px;
+      z-index: 260 !important;
+      background: #020824 !important;
+      border-bottom: 1px solid rgba(56, 189, 248, 0.22);
+    }
+
+    .mobile-nav-backdrop {
+      z-index: 240 !important;
+      background: rgba(1, 4, 18, 0.62) !important;
     }
 
     .csi-brand-block {
@@ -1990,6 +1998,62 @@
       text-overflow: ellipsis;
     }
 
+    .csi-fullscreen-btn {
+      background: #facc15 !important;
+      border: 1px solid #fde047 !important;
+      color: #07193d !important;
+      font-weight: 900 !important;
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      border-radius: 8px !important;
+      padding: 6px 11px !important;
+      font-size: 0.72rem !important;
+      white-space: nowrap;
+      box-shadow: 0 2px 10px rgba(250, 204, 21, 0.22);
+    }
+
+    .csi-fullscreen-btn:hover {
+      background: #fde047 !important;
+      color: #020617 !important;
+    }
+
+    .csi-nav-user-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      flex-wrap: nowrap !important;
+      white-space: nowrap !important;
+      min-width: 0;
+    }
+
+    .csi-nav-user-inline .csi-nav-first-name {
+      font-weight: 900;
+      letter-spacing: 0.5px;
+      color: #ffffff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .csi-nav-user-inline .csi-verified-badge {
+      margin-left: 1px !important;
+      vertical-align: middle !important;
+      flex-shrink: 0 !important;
+    }
+
+    .csi-nav-user-caret {
+      font-size: 0.78rem;
+      opacity: 0.9;
+      margin-left: 2px;
+      flex-shrink: 0;
+      transition: transform 0.18s ease;
+    }
+
+    .nav-dropdown.open > .nav-pill-btn .csi-nav-user-caret,
+    .mobile-drawer-user-btn[aria-expanded="true"] .csi-nav-user-caret {
+      transform: rotate(180deg);
+    }
+
     .nav-submenu-panel {
       display: none;
     }
@@ -2004,13 +2068,44 @@
       width: 100%;
     }
 
+    .nav-submenu-panel .nav-group-item.hidden {
+      display: none !important;
+    }
+
+    /* Submenu do Usuário em Teal (#07596e) igual ao modelo visual */
+    .user-submenu-teal {
+      background: #07596e !important;
+    }
+
+    .user-submenu-teal .nav-pill-btn {
+      color: #ffffff !important;
+      font-weight: 900 !important;
+      text-transform: uppercase !important;
+      letter-spacing: 0.6px !important;
+    }
+
+    .user-submenu-teal .nav-pill-btn:hover {
+      background: rgba(255, 255, 255, 0.14) !important;
+      color: #fde047 !important;
+    }
+
+    .user-submenu-teal .nav-pill-btn.user-logout-item {
+      color: #ff4d6d !important;
+    }
+
+    .user-submenu-teal .nav-pill-btn.user-logout-item:hover {
+      background: rgba(255, 77, 109, 0.16) !important;
+      color: #ff758f !important;
+    }
+
     /* ---------------------- DESKTOP (>= 1025px) ---------------------- */
     @media (min-width: 1025px) {
       #csiTopHeader .nav-pills {
         display: contents;
       }
 
-      #csiTopHeader .mobile-drawer-head {
+      #csiTopHeader .mobile-drawer-head,
+      #csiTopHeader #subMobileUser {
         display: none !important;
       }
 
@@ -2019,8 +2114,10 @@
         margin-left: auto;
       }
 
-      #csiTopHeader .nav-group-user { order: 95; }
-      #csiTopHeader .nav-group-logout { order: 96; }
+      #csiTopHeader #navGroupMember {
+        order: 98;
+        display: inline-flex !important;
+      }
 
       #csiTopHeader > .nav-pills > .nav-group-item,
       #csiTopHeader > .nav-group-item {
@@ -2028,45 +2125,42 @@
       }
 
       #csiTopHeader .nav-pills > .nav-group-item > .nav-pill-btn {
-        padding: 8px 4px;
+        padding: 8px 5px;
         font-size: 0.74rem;
         letter-spacing: 0.5px;
       }
 
-      #csiTopHeader .nav-group-user > .nav-pill-btn {
-        text-transform: none;
-        letter-spacing: 0.2px;
-        font-size: 0.78rem;
-        max-width: 190px;
-        overflow: hidden;
-        text-overflow: ellipsis;
+      #csiTopHeader #navGroupMember > .nav-pill-btn {
+        text-transform: uppercase;
+        letter-spacing: 0.4px;
+        font-size: 0.76rem;
+        padding: 6px 8px;
+        border-radius: 10px;
       }
 
       .nav-dropdown > .nav-submenu-panel {
         position: absolute;
-        top: 100%;
+        top: calc(100% + 6px);
         left: 0;
-        min-width: 215px;
-        max-height: min(72vh, 520px);
+        min-width: 210px;
+        max-height: min(74vh, 520px);
         overflow-y: auto;
         padding: 6px;
-        background: #06173d;
-        border: 1px solid rgba(56, 189, 248, 0.38);
-        border-radius: 12px;
-        box-shadow: 0 18px 42px rgba(2, 6, 23, 0.85);
-        z-index: 260;
+        background: #002a6b;
+        border: 1px solid rgba(56, 189, 248, 0.4);
+        border-radius: 10px;
+        box-shadow: 0 18px 42px rgba(2, 6, 23, 0.88);
+        z-index: 280;
+      }
+
+      .nav-dropdown > .nav-submenu-panel.user-submenu-teal {
+        min-width: 185px;
+        border-color: rgba(45, 212, 191, 0.42);
       }
 
       .nav-dropdown.nav-dropdown-right > .nav-submenu-panel {
         left: auto;
         right: 0;
-      }
-
-      @media (hover: hover) {
-        .nav-dropdown:hover > .nav-submenu-panel {
-          display: flex;
-          flex-direction: column;
-        }
       }
 
       .nav-dropdown > .nav-pill-btn {
@@ -2080,54 +2174,50 @@
         text-align: left;
         padding: 9px 12px;
         font-size: 0.76rem;
-        letter-spacing: 0.3px;
-        text-transform: none;
+        letter-spacing: 0.4px;
+        text-transform: uppercase;
         border: none;
-        border-radius: 8px;
+        border-radius: 7px;
         background: transparent;
-        color: #e2e8f0;
-        font-weight: 700;
+        color: #f8fafc;
+        font-weight: 800;
       }
 
       .nav-submenu-panel .nav-pill-btn:hover,
       .nav-submenu-panel .mobile-submenu-btn:hover {
-        background: rgba(56, 189, 248, 0.16);
+        background: rgba(56, 189, 248, 0.2);
         color: #facc15;
       }
 
       .nav-submenu-panel .nav-pill-btn.active {
-        background: rgba(250, 204, 21, 0.16);
+        background: rgba(250, 204, 21, 0.2);
         color: #facc15;
       }
     }
 
-    /* Destaque do item pai quando algum filho está ativo */
-    .nav-dropdown:has(.nav-submenu-panel .nav-pill-btn.active) > .nav-pill-btn,
-    .nav-dropdown.open > .nav-pill-btn {
+    /* Destaque do item pai quando algum filho está ativo ou aberto */
+    .nav-dropdown:has(.nav-submenu-panel .nav-pill-btn.active):not(#navGroupMember) > .nav-pill-btn,
+    .nav-dropdown.open:not(#navGroupMember) > .nav-pill-btn {
       color: #facc15;
     }
 
     @media (min-width: 1025px) {
-      .nav-dropdown:has(.nav-submenu-panel .nav-pill-btn.active) > .nav-pill-btn {
+      .nav-dropdown:has(.nav-submenu-panel .nav-pill-btn.active):not(#navGroupMember) > .nav-pill-btn {
         border-bottom-color: #facc15;
       }
     }
 
-    /* Esconde o grupo "Salas"/"Ranking" quando nenhum item interno está visível */
-    .nav-dropdown:not(:has(.nav-submenu-panel .nav-group-item:not(.hidden))):not(#navGroupAdmin) {
+    /* Esconde "Salas"/"Ranking" apenas se nenhum item interno estiver visível */
+    .nav-dropdown:not(:has(.nav-submenu-panel .nav-group-item:not(.hidden))):not(#navGroupAdmin):not(#navGroupMember) {
       display: none;
     }
 
-    /* Telas médias: compacta para nunca sobrepor */
-    @media (min-width: 1025px) and (max-width: 1280px) {
-      #csiTopHeader { gap: 8px; padding-left: 12px; padding-right: 12px; }
+    /* Telas médias desktop: compacta sem sobrepor */
+    @media (min-width: 1025px) and (max-width: 1260px) {
+      #csiTopHeader { gap: 7px; padding-left: 12px; padding-right: 12px; }
       .csi-brand-text small { display: none; }
-      #csiTopHeader .nav-pills > .nav-group-item > .nav-pill-btn { font-size: 0.7rem; letter-spacing: 0.2px; }
-      .csi-fullscreen-btn { font-size: 0 !important; padding: 7px 10px !important; }
-      .csi-fullscreen-btn::before { content: "⛶"; font-size: 1rem; }
-      #navLogoutBtn { font-size: 0 !important; }
-      #navLogoutBtn::before { content: "🚪"; font-size: 1.05rem; }
-      #csiTopHeader .nav-group-user > .nav-pill-btn { max-width: 130px; }
+      #csiTopHeader .nav-pills > .nav-group-item > .nav-pill-btn { font-size: 0.69rem; letter-spacing: 0.2px; }
+      .csi-fullscreen-btn { padding: 6px 8px !important; font-size: 0.66rem !important; }
     }
 
     /* ----------------- TABLET + MOBILE (<= 1024px) ----------------- */
@@ -2142,11 +2232,16 @@
         justify-content: flex-start;
       }
 
+      /* Oculta o item duplicado do usuário na lista inferior do mobile */
+      #csiTopHeader #navGroupMember {
+        display: none !important;
+      }
+
       .mobile-menu-toggle {
         display: inline-flex;
         order: 100;
-        min-width: 42px;
-        min-height: 40px;
+        min-width: 40px;
+        min-height: 38px;
         margin-left: 2px;
       }
 
@@ -2159,27 +2254,18 @@
         order: 50;
         margin-left: auto;
         gap: 6px;
-        flex-shrink: 1;
+        flex-shrink: 0;
         min-width: 0;
       }
 
       .csi-fullscreen-btn {
-        background: #facc15 !important;
-        border-color: #facc15 !important;
-        color: #07193d !important;
-        font-weight: 900 !important;
-        font-size: 0 !important;
-        padding: 7px 10px !important;
-        min-height: 34px;
-      }
-
-      .csi-fullscreen-btn::before {
-        content: "⛶";
-        font-size: 1rem;
+        padding: 6px 9px !important;
+        font-size: 0.65rem !important;
+        min-height: 32px;
       }
 
       #systemHealthPill {
-        font-size: 0.68rem;
+        font-size: 0.66rem;
         padding: 4px 8px;
       }
 
@@ -2190,7 +2276,7 @@
         right: 0;
         bottom: 0;
         left: auto;
-        width: min(86vw, 340px);
+        width: min(84vw, 330px);
         height: 100vh;
         height: 100dvh;
         flex-direction: column;
@@ -2200,42 +2286,75 @@
         gap: 0;
         padding: 0 0 28px 0;
         overflow-y: auto;
-        background: #030a24;
-        border-left: 1px solid rgba(56, 189, 248, 0.28);
+        background: #020b2e !important;
+        border-left: 1px solid rgba(56, 189, 248, 0.32);
         border-right: none;
-        box-shadow: -16px 0 40px rgba(2, 6, 23, 0.9);
-        z-index: 160;
+        box-shadow: -16px 0 42px rgba(0, 0, 0, 0.85);
+        z-index: 270 !important;
         transform: translateX(108%);
         visibility: hidden;
-        transition: transform 0.26s ease, visibility 0s linear 0.26s;
+        pointer-events: auto;
+        transition: transform 0.25s ease, visibility 0s linear 0.25s;
       }
 
       #csiTopHeader .nav-pills.mobile-open {
         transform: translateX(0);
         visibility: visible;
-        transition: transform 0.26s ease, visibility 0s;
-      }
-
-      .mobile-nav-backdrop {
-        z-index: 150;
+        transition: transform 0.25s ease, visibility 0s;
       }
 
       #csiTopHeader .mobile-drawer-head {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 10px;
-        padding: calc(14px + env(safe-area-inset-top, 0px)) 14px 14px 16px;
-        background: #01062a;
-        border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+        gap: 8px;
+        padding: calc(12px + env(safe-area-inset-top, 0px)) 14px 12px 14px;
+        background: #010726;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.2);
         position: sticky;
         top: 0;
-        z-index: 2;
+        z-index: 5;
+      }
+
+      .mobile-drawer-user-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 9px;
+        background: transparent;
+        border: none;
+        padding: 4px 6px 4px 2px;
+        border-radius: 10px;
+        color: #ffffff;
+        cursor: pointer;
+        min-width: 0;
+        flex: 1 1 auto;
+        text-align: left;
+        touch-action: manipulation;
+      }
+
+      .mobile-drawer-user-btn:active,
+      .mobile-drawer-user-btn[aria-expanded="true"] {
+        background: rgba(56, 189, 248, 0.12);
       }
 
       .mobile-drawer-close {
-        color: #f43f5e;
-        font-size: 1.5rem;
+        color: #ff2e63 !important;
+        font-size: 1.55rem;
+        line-height: 1;
+        padding: 4px 6px;
+        flex-shrink: 0;
+      }
+
+      #subMobileUser {
+        width: 100%;
+        padding: 4px 0;
+        border-bottom: 1px solid rgba(45, 212, 191, 0.3);
+      }
+
+      #subMobileUser .nav-pill-btn {
+        padding: 12px 20px !important;
+        font-size: 0.78rem !important;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08) !important;
       }
 
       #csiTopHeader .nav-pills .nav-group-item {
@@ -2245,31 +2364,36 @@
         flex-shrink: 0;
       }
 
-      #csiTopHeader .nav-pills .nav-pill-btn,
-      #csiTopHeader .nav-pills .mobile-submenu-btn {
+      #csiTopHeader .nav-pills .nav-group-item.hidden {
+        display: none !important;
+      }
+
+      #csiTopHeader .nav-pills > .nav-group-item > .nav-pill-btn {
         width: 100%;
         justify-content: space-between;
         text-align: left;
         padding: 14px 18px;
         font-size: 0.8rem;
+        font-weight: 800;
         letter-spacing: 0.7px;
         border: none;
-        border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+        border-bottom: 1px solid rgba(148, 163, 184, 0.12);
         border-radius: 0;
         background: transparent;
-        color: #f1f5f9;
+        color: #ffffff;
+        touch-action: manipulation;
       }
 
-      #csiTopHeader .nav-pills .nav-pill-btn.active {
-        background: #facc15;
-        color: #07193d;
-        border-bottom-color: #facc15;
+      #csiTopHeader .nav-pills > .nav-group-item > .nav-pill-btn.active {
+        background: #facc15 !important;
+        color: #07193d !important;
+        border-bottom-color: #facc15 !important;
       }
 
       .nav-dropdown:has(.nav-submenu-panel .nav-pill-btn.active) > .nav-pill-btn,
       .nav-dropdown.open > .nav-pill-btn {
-        color: #facc15;
-        background: rgba(250, 204, 21, 0.08);
+        color: #facc15 !important;
+        background: rgba(250, 204, 21, 0.1) !important;
       }
 
       .nav-dropdown > .nav-submenu-panel {
@@ -2277,43 +2401,40 @@
         width: 100%;
         max-height: none;
         overflow: visible;
-        padding: 0;
-        background: #002a6b;
+        padding: 4px 0;
+        background: #002a6b !important;
         border: none;
+        border-bottom: 1px solid rgba(56, 189, 248, 0.22);
         border-radius: 0;
         box-shadow: none;
       }
 
-      .nav-submenu-panel .nav-pill-btn,
-      .nav-submenu-panel .mobile-submenu-btn {
+      .nav-dropdown > .nav-submenu-panel .nav-pill-btn,
+      .nav-dropdown > .nav-submenu-panel .mobile-submenu-btn {
+        width: 100%;
         padding: 12px 18px 12px 34px !important;
         font-size: 0.76rem !important;
-        letter-spacing: 0.3px !important;
-        text-transform: none !important;
-        color: #e0f2fe !important;
+        letter-spacing: 0.4px !important;
+        text-transform: uppercase !important;
+        color: #f8fafc !important;
         background: transparent !important;
-        font-weight: 700;
+        border: none !important;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.08) !important;
+        font-weight: 800;
         justify-content: flex-start !important;
+        text-align: left;
+        touch-action: manipulation;
       }
 
-      .nav-submenu-panel .nav-pill-btn.active {
-        background: rgba(250, 204, 21, 0.2) !important;
+      .nav-dropdown > .nav-submenu-panel .nav-pill-btn.active {
+        background: rgba(250, 204, 21, 0.22) !important;
         color: #facc15 !important;
       }
 
-      .nav-submenu-panel .nav-pill-btn:hover,
-      .nav-submenu-panel .mobile-submenu-btn:hover {
-        background: rgba(56, 189, 248, 0.2) !important;
+      .nav-dropdown > .nav-submenu-panel .nav-pill-btn:active,
+      .nav-dropdown > .nav-submenu-panel .mobile-submenu-btn:active {
+        background: rgba(56, 189, 248, 0.25) !important;
         color: #facc15 !important;
-      }
-
-      #csiTopHeader .nav-group-user > .nav-pill-btn,
-      #csiTopHeader .nav-group-logout > .nav-pill-btn {
-        text-transform: none;
-      }
-
-      #navLogoutBtn {
-        color: #fda4af;
       }
 
       body.nav-drawer-open {
@@ -2323,7 +2444,13 @@
 
     @media (max-width: 420px) {
       .csi-brand-text small { display: none; }
-      #systemHealthPill { font-size: 0.62rem; padding: 3px 6px; }
+      #systemHealthPill { font-size: 0.6rem; padding: 3px 6px; }
+      .csi-fullscreen-btn { font-size: 0.6rem !important; padding: 5px 7px !important; }
+    }
+
+    @media (max-width: 350px) {
+      .csi-fullscreen-btn { font-size: 0 !important; padding: 5px 8px !important; }
+      .csi-fullscreen-btn::before { content: "⛶"; font-size: 0.92rem; }
     }
   </style>
 </head>
@@ -2335,11 +2462,11 @@
   const SUPABASE_KEY = "sb_publishable_XvY-BRmqI19BNPevoPUMLQ_UZoGHnam";
   (function () {
     try {
-      if (localStorage.getItem("csi_sw_clean_v168") !== "1" && "caches" in window) {
-        localStorage.setItem("csi_sw_clean_v168", "1");
+      if (localStorage.getItem("csi_sw_clean_v169") !== "1" && "caches" in window) {
+        localStorage.setItem("csi_sw_clean_v169", "1");
         caches.keys().then(function (keys) {
           keys.forEach(function (k) {
-            if (k && k.indexOf("v168") === -1) caches.delete(k);
+            if (k && k.indexOf("v169") === -1) caches.delete(k);
           });
         }).catch(function () {});
       }
@@ -2391,19 +2518,29 @@
 
   <nav class="nav-pills" id="mainNavPills" aria-label="Menu principal">
     <div class="mobile-drawer-head">
-      <div class="mobile-drawer-user">
+      <button type="button" class="mobile-drawer-user-btn" id="mobileDrawerUserBtn" onclick="handleNavGroupClick(null, 'subMobileUser', event)" aria-haspopup="true" aria-expanded="false">
         <span class="mobile-drawer-avatar" id="mobileDrawerAvatar">👤</span>
-        <span class="mobile-drawer-name" id="mobileDrawerUserLabel">ENTRAR</span>
-      </div>
+        <span class="mobile-drawer-name" id="mobileDrawerUserLabel"><span class="csi-nav-user-inline"><span class="csi-nav-first-name">ENTRAR</span><span class="csi-nav-user-caret">▾</span></span></span>
+      </button>
       <button type="button" class="mobile-drawer-close" onclick="event.stopPropagation(); toggleMobileNavDrawer(true);" aria-label="Fechar menu">✕</button>
     </div>
 
-    <div class="nav-group-item">
-      <button type="button" class="nav-pill-btn" id="navLoginBtn" onclick="navigateToRoute('/entrar')">🔐 Entrar</button>
-    </div>
-
-    <div class="nav-group-item">
-      <button type="button" class="nav-pill-btn" id="navSignupBtn" onclick="navigateToRoute('/cadastro')">🪪 Cadastre-se</button>
+    <div class="nav-submenu-panel user-submenu-teal" id="subMobileUser">
+      <div class="nav-group-item user-auth-logged-in hidden">
+        <button type="button" class="nav-pill-btn" onclick="openUserMenuDestination('conta')">CONTA</button>
+      </div>
+      <div class="nav-group-item user-auth-logged-in hidden">
+        <button type="button" class="nav-pill-btn" onclick="openUserMenuDestination('membros')">MEMBROS</button>
+      </div>
+      <div class="nav-group-item user-auth-logged-in hidden">
+        <button type="button" class="nav-pill-btn user-logout-item" id="mobileUserLogoutBtn" onclick="logoutAccountSession()">SAIR</button>
+      </div>
+      <div class="nav-group-item user-auth-logged-out">
+        <button type="button" class="nav-pill-btn" id="mobileUserLoginBtn" onclick="navigateToRoute('/entrar')">🔐 ENTRAR</button>
+      </div>
+      <div class="nav-group-item user-auth-logged-out">
+        <button type="button" class="nav-pill-btn" id="mobileUserSignupBtn" onclick="navigateToRoute('/cadastro')">🪪 CADASTRE-SE</button>
+      </div>
     </div>
 
     <div class="nav-group-item">
@@ -2411,16 +2548,16 @@
     </div>
 
     <div class="nav-group-item nav-dropdown" id="navDropSalas">
-      <button type="button" class="nav-pill-btn" id="navSalasMenuBtn" onclick="handleNavGroupClick(null, 'subSalas')" aria-haspopup="true">🎮 Salas ▾</button>
+      <button type="button" class="nav-pill-btn" id="navSalasMenuBtn" onclick="handleNavGroupClick(null, 'subSalas', event)" aria-haspopup="true"><span>🎮 Salas</span> <span class="csi-nav-user-caret">▾</span></button>
       <div class="nav-submenu-panel" id="subSalas">
-        <div class="nav-group-item" id="navGroupSalasOnline">
-          <button type="button" class="nav-pill-btn" id="navSalasHubBtn" onclick="navigateToRoute('/salas')">🎮 Central de Salas</button>
-        </div>
         <div class="nav-group-item" id="navGroupSalasOfflineItem">
           <button type="button" class="nav-pill-btn" id="navSalasOfflineBtn" onclick="navigateToRoute('/salas/salas-offiline')">🤖 Offline</button>
         </div>
         <div class="nav-group-item" id="navGroupSalasOffline">
           <button type="button" class="nav-pill-btn" id="navSalasOnlineBtn" onclick="navigateToRoute('/salas/salas-online')">🌐 Online</button>
+        </div>
+        <div class="nav-group-item" id="navGroupSalasOnline">
+          <button type="button" class="nav-pill-btn" id="navSalasHubBtn" onclick="navigateToRoute('/salas')">🎮 Central de Salas</button>
         </div>
         <div class="nav-group-item" id="navGroupCodigoEscolar">
           <button type="button" class="nav-pill-btn" id="navCodigoEscolarBtn" onclick="navigateToRoute('/salas/salas-escolares')">🏫 Código de Acesso</button>
@@ -2437,9 +2574,10 @@
     </div>
 
     <div class="nav-group-item nav-dropdown hidden" id="navGroupAdmin">
-      <button type="button" class="nav-pill-btn admin-pill" id="navControlPanelBtn" onclick="handleNavGroupClick('/painel-de-controle', 'subAdmin')" aria-haspopup="true">🛡️ Painel de Controle ▾</button>
+      <button type="button" class="nav-pill-btn admin-pill" id="navControlPanelBtn" onclick="handleNavGroupClick('/painel-de-controle', 'subAdmin', event)" aria-haspopup="true"><span>🛡️ Painel de Controle</span> <span class="csi-nav-user-caret">▾</span></button>
       <div class="nav-submenu-panel mobile-submenu-list" id="subAdmin">
         <button type="button" class="mobile-submenu-btn" data-subkey="overview" onclick="navigateToRoute('/painel-de-controle')">📊 Visão Geral</button>
+        <button type="button" class="mobile-submenu-btn hidden" id="mobileSubAdminBadgesBtn" data-subkey="badges" onclick="navigateToRoute('/painel-de-controle/selos')">☑️ Selos de Verificação</button>
         <button type="button" class="mobile-submenu-btn" data-subkey="rooms_assign" onclick="navigateToRoute('/painel-de-controle/salas')">🏫 Salas</button>
         <button type="button" class="mobile-submenu-btn" data-subkey="salas_online" onclick="navigateToRoute('/painel-de-controle/salas/salas-online')">🌐 Salas Online (24h)</button>
         <button type="button" class="mobile-submenu-btn" data-subkey="salas_offline" onclick="navigateToRoute('/painel-de-controle/salas/salas-offiline')">🤖 Salas Offline</button>
@@ -2450,7 +2588,6 @@
         <button type="button" class="mobile-submenu-btn" data-subkey="shop" onclick="navigateToRoute('/painel-de-controle/loja')">🛒 Loja</button>
         <button type="button" class="mobile-submenu-btn" data-subkey="schools" onclick="navigateToRoute('/painel-de-controle/escolas')">🏛️ Escolas</button>
         <button type="button" class="mobile-submenu-btn" data-subkey="roles_invites" onclick="navigateToRoute('/painel-de-controle/cargos-e-convites')">👥 Membros e Cargos</button>
-        <button type="button" class="mobile-submenu-btn hidden" id="mobileSubAdminBadgesBtn" data-subkey="badges" onclick="navigateToRoute('/painel-de-controle/selos')">☑️ Selos de Verificação</button>
         <button type="button" class="mobile-submenu-btn" data-subkey="servers_tests" onclick="navigateToRoute('/painel-de-controle/servidores-e-testes')">🛠️ Servidores e Diagnóstico</button>
         <button type="button" class="mobile-submenu-btn" data-subkey="messages" onclick="navigateToRoute('/painel-de-controle/mensagens')">💬 Mensagens</button>
         <button type="button" class="mobile-submenu-btn" data-subkey="history" onclick="navigateToRoute('/painel-de-controle/historico')">🕒 Histórico</button>
@@ -2459,7 +2596,7 @@
     </div>
 
     <div class="nav-group-item nav-dropdown nav-dropdown-right" id="navGroupRanking">
-      <button type="button" class="nav-pill-btn" id="navRankingMenuBtn" onclick="handleNavGroupClick(null, 'subRanking')" aria-haspopup="true">⭐ Ranking ▾</button>
+      <button type="button" class="nav-pill-btn" id="navRankingMenuBtn" onclick="handleNavGroupClick(null, 'subRanking', event)" aria-haspopup="true"><span>⭐ Ranking</span> <span class="csi-nav-user-caret">▾</span></button>
       <div class="nav-submenu-panel" id="subRanking">
         <div class="nav-group-item">
           <button type="button" class="nav-pill-btn" id="navRankingOnlineBtn" onclick="navigateToRoute('/ranking-online')">🌐 Ranking Online</button>
@@ -2470,19 +2607,32 @@
       </div>
     </div>
 
-    <div class="nav-group-item nav-group-user hidden" id="navGroupMember">
-      <button type="button" class="nav-pill-btn" id="navMemberBtn" onclick="navigateToRoute('/membro')">👤 Membro</button>
-    </div>
-
-    <div class="nav-group-item nav-group-logout hidden" id="navGroupLogout">
-      <button type="button" class="nav-pill-btn" id="navLogoutBtn" title="Sair da conta" onclick="logoutAccountSession()">🚪 Sair da conta</button>
+    <div class="nav-group-item nav-dropdown nav-dropdown-right nav-group-user" id="navGroupMember">
+      <button type="button" class="nav-pill-btn" id="navMemberBtn" onclick="handleNavGroupClick(null, 'subDesktopUser', event)" aria-haspopup="true" aria-expanded="false">👤 ENTRAR ▾</button>
+      <div class="nav-submenu-panel user-submenu-teal" id="subDesktopUser">
+        <div class="nav-group-item user-auth-logged-in hidden">
+          <button type="button" class="nav-pill-btn" onclick="openUserMenuDestination('conta')">CONTA</button>
+        </div>
+        <div class="nav-group-item user-auth-logged-in hidden">
+          <button type="button" class="nav-pill-btn" onclick="openUserMenuDestination('membros')">MEMBROS</button>
+        </div>
+        <div class="nav-group-item user-auth-logged-in hidden" id="navGroupLogout">
+          <button type="button" class="nav-pill-btn user-logout-item" id="navLogoutBtn" title="Sair da conta" onclick="logoutAccountSession()">SAIR</button>
+        </div>
+        <div class="nav-group-item user-auth-logged-out">
+          <button type="button" class="nav-pill-btn" id="navLoginBtn" onclick="navigateToRoute('/entrar')">🔐 ENTRAR</button>
+        </div>
+        <div class="nav-group-item user-auth-logged-out">
+          <button type="button" class="nav-pill-btn" id="navSignupBtn" onclick="navigateToRoute('/cadastro')">🪪 CADASTRE-SE</button>
+        </div>
+      </div>
     </div>
   </nav>
 
   <div class="header-actions">
     <button type="button" class="online-counter-pill hidden" id="headerOnlineCounterBtn" onclick="openOnlineBreakdownModal()" title="Usuários online">👥 <span id="headerOnlineCount">0</span> online</button>
     <div class="single-status-pill" id="systemHealthPill" title="Status de conexão">🟢 ONLINE</div>
-    <button type="button" class="btn-ghost btn-sm csi-fullscreen-btn" id="btnFullscreenToggle" onclick="toggleFullscreenMode()" title="Tela cheia">⛶ Tela cheia</button>
+    <button type="button" class="btn-ghost btn-sm csi-fullscreen-btn" id="btnFullscreenToggle" onclick="toggleFullscreenMode()" title="Tela cheia">⛶ TELA CHEIA</button>
     <button type="button" class="btn-ghost btn-sm hidden" id="btnLeaveActiveRoom" onclick="leaveCurrentMatchToHub()">🚪 Sair da sala</button>
   </div>
 </header>
@@ -2917,7 +3067,7 @@
         </div>
 
         <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap:16px; margin-top:16px;">
-          <div class="card" style="background:rgba(8,20,46,0.72);">
+          <div class="card" id="memberAccountDataCard" style="background:rgba(8,20,46,0.72);">
             <h3 style="margin:0 0 10px 0; color:var(--accent);">✏️ Dados da Conta</h3>
             <form onsubmit="event.preventDefault(); saveMemberProfileSettings();">
               <div class="form-group">
@@ -5458,7 +5608,7 @@
 
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", function () {
-        navigator.serviceWorker.register("/sw.js?v=168", { updateViaCache: "none" }).then(function (reg) {
+        navigator.serviceWorker.register("/sw.js?v=169", { updateViaCache: "none" }).then(function (reg) {
           try { reg.update(); } catch (e) {}
         }).catch(function () {});
       });
@@ -5788,6 +5938,6 @@
   </div>
 </div>
 
-<script src="/app.js?v=168"></script>
+<script src="/app.js?v=169"></script>
 </body>
 </html>
