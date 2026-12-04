@@ -6474,6 +6474,60 @@ function applyEventToLocalRoom(ev, opts = {}) {
         }
       }
     }
+        } else if (ev.event_type === "WORD_STOLEN") {
+      const wordKey = String(ev.word || "").trim().toUpperCase();
+      const thiefName = String(ev.player_name || "").trim();
+      const victimName = String(ev.victim_name || "").trim();
+      const pts = Math.max(0, Number(ev.points || 0));
+
+      if (wordKey && activeRoomState?.claimedWords?.[wordKey]) {
+        activeRoomState.claimedWords[wordKey] = {
+          ...activeRoomState.claimedWords[wordKey],
+          by: thiefName || pl.name,
+          stolenFrom: victimName
+        };
+      }
+      if (Array.isArray(activeRoomState?.players)) {
+        const thiefPl = activeRoomState.players.find(
+          (p) => String(p?.name || p?.nick || "").trim() === (thiefName || pl.name)
+        );
+        const victimPl = activeRoomState.players.find(
+          (p) => String(p?.name || p?.nick || "").trim() === victimName
+        );
+        if (victimPl && pts > 0) {
+          victimPl.score = Math.max(0, Number(victimPl.score || 0) - pts);
+          victimPl.stageScore = Math.max(0, Number(victimPl.stageScore || 0) - pts);
+        }
+        if (thiefPl && pts > 0) {
+          thiefPl.score = Number(thiefPl.score || 0) + pts;
+          thiefPl.stageScore = Number(thiefPl.stageScore || 0) + pts;
+        }
+      }
+      if (typeof renderArenaBoard === "function") renderArenaBoard(true);
+      if (typeof renderScoreboard === "function") renderScoreboard();
+      if (wordKey) {
+        toast(`🏴‍☠️ ${thiefName || pl.name} roubou "${wordKey}" de ${victimName || "outro jogador"}!`);
+      }
+    } else if (ev.event_type === "WORD_LOCK_30S") {
+      const lockUntil = Number(ev.lock_until_ms || (Date.now() + Number(ev.duration_seconds || 30) * 1000));
+      const lockBy = String(ev.player_name || pl.name || "").trim();
+      activeRoomState.wordLockUntilMs = lockUntil;
+      activeRoomState.wordLockBy = lockBy;
+      if (lockBy && lockBy !== String(activePlayerNick || "").trim()) {
+        const secsLeft = Math.max(1, Math.ceil((lockUntil - Date.now()) / 1000));
+        toast(`🔒 ${lockBy} bloqueou palavras por ${secsLeft}s!`);
+      }
+    } else if (ev.event_type === "MATH_DOUBT") {
+      const doubtUntil = Number(ev.doubt_until_ms || (Date.now() + Number(ev.duration_seconds || 12) * 1000));
+      const doubtBy = String(ev.player_name || pl.name || "").trim();
+      activeRoomState.mathDoubtUntilMs = doubtUntil;
+      activeRoomState.mathDoubtBy = doubtBy;
+      if (doubtBy && doubtBy !== String(activePlayerNick || "").trim()) {
+        const secsLeft = Math.max(1, Math.ceil((doubtUntil - Date.now()) / 1000));
+        toast(`❓ ${doubtBy} ativou Matemática da Dúvida por ${secsLeft}s!`);
+      }
+    }
+
   }
 
   if (ev.event_type === "ADMIN_START_MATCH") {
