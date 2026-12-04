@@ -6536,8 +6536,6 @@ function applyEventToLocalRoom(ev, opts = {}) {
       }
     }
 
-  }
-
   if (ev.event_type === "ADMIN_START_MATCH") {
     if (!isReplay) {
       activeRoomState.started = true;
