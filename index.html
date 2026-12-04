@@ -2443,6 +2443,18 @@
         </div>
       </div>
 
+      <div class="card hidden" id="memberMyBadgeSelectorCard" style="margin-bottom:16px; background:linear-gradient(145deg, rgba(14,28,62,0.94), rgba(6,14,34,0.98)); border:1.5px solid rgba(250,204,21,0.48);">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+          <div>
+            <span class="brand-pill" style="background:rgba(250,204,21,0.16); color:#fde047; border-color:rgba(250,204,21,0.45);">👑 SELO AO LADO DO NOME</span>
+            <h3 style="margin:5px 0 2px 0; font-size:1.05rem; color:#f8fafc;">☑️ Escolher Qual Selo de Verificação Aparece ao Lado do Meu Nome</h3>
+            <p style="margin:0; font-size:0.8rem; color:#94a3b8;">Toque em qualquer selo abaixo para ativá-lo imediatamente na barra superior, perfil, rankings, salas e publicações.</p>
+          </div>
+          <button type="button" class="btn-purple btn-xs" onclick="navigateToRoute('/painel-de-controle/selos')">⚙️ Criar / Editar Selos SVG</button>
+        </div>
+        <div id="memberMyBadgeVisualGrid" class="badge-picker-grid"></div>
+      </div>
+
       <div class="kpi-strip">
           <div class="kpi-box"><div style="font-size:0.74rem; color:var(--text-muted); font-weight:800;">PONTOS OFFLINE</div><div class="kpi-num" id="memberKpiPoints" style="color:var(--gold);">0</div></div>
           <div class="kpi-box"><div style="font-size:0.74rem; color:var(--text-muted); font-weight:800;">NÍVEL OFFLINE</div><div class="kpi-num" id="memberKpiLevel">1</div></div>
@@ -2953,6 +2965,20 @@
             <button type="button" class="btn-danger btn-sm" onclick="openEmergencyEndAllRoomsModal()" title="Expulsa todos os jogadores de todas as salas para manutenção e permite recompensar com moedas">🚨 Encerrar Salas (Manutenção)</button>
           </div>
         </div>
+      </div>
+
+      <div class="card hidden" id="adminOverviewMyBadgeQuickCard" style="margin-bottom:16px; border:1.5px solid rgba(250,204,21,0.48); background:linear-gradient(145deg, rgba(14,28,62,0.95), rgba(6,14,34,0.98));">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:8px;">
+          <div>
+            <span class="brand-pill" style="background:rgba(250,204,21,0.18); color:#fde047; border-color:rgba(250,204,21,0.45);">☑️ SELO DE VERIFICAÇÃO ATIVO</span>
+            <h3 style="margin:5px 0 2px 0; font-size:1.04rem; color:#f8fafc;">Escolher Qual Selo Aparece ao Lado do Nome</h3>
+            <p style="margin:0; font-size:0.8rem; color:#cbd5e1;">Clique em um selo para aplicar na sua conta agora ou abra o painel completo para escolher o selo de qualquer usuário.</p>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" class="btn-gold btn-sm" onclick="navigateAdminSubRoute('/painel-de-controle/selos')">☑️ Painel Completo de Selos &amp; Contas</button>
+          </div>
+        </div>
+        <div id="overviewSelfBadgeVisualGrid" class="badge-picker-grid"></div>
       </div>
 
       <div class="card hidden" id="adminBrandingStudioCard" style="margin-bottom:16px; border:1.5px solid rgba(56,189,248,0.48); background:linear-gradient(145deg, rgba(10,24,56,0.95), rgba(5,12,28,0.98));">
@@ -4209,6 +4235,38 @@
 
     <div id="adminPageBadges" class="admin-subpage hidden">
       <div style="display:flex; flex-direction:column; gap:18px;">
+        <div class="card card-teacher" style="border:1.5px solid rgba(56,189,248,0.52); background:linear-gradient(160deg, rgba(12,26,58,0.96), rgba(5,12,30,0.99));">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
+            <div>
+              <span class="brand-pill" style="background:rgba(56,189,248,0.18); color:#7dd3fc; border-color:rgba(56,189,248,0.45);">🎯 ESCOLHA RÁPIDA EM 1 CLIQUE</span>
+              <h2 style="margin:6px 0 2px 0; font-size:1.38rem;">☑️ Escolher Qual Selo Aparece ao Lado do Nome</h2>
+              <p style="margin:0; font-size:0.84rem; color:#94a3b8;">Selecione abaixo o selo que aparece ao lado do <strong>seu nome</strong> ou escolha diretamente o selo de <strong>qualquer usuário cadastrado</strong>.</p>
+            </div>
+            <button type="button" class="btn-ghost btn-sm" onclick="refreshBadgeAssignmentDirectory()">🔄 Atualizar Contas</button>
+          </div>
+
+          <div style="padding:14px; border-radius:14px; background:rgba(5,14,34,0.82); border:1px solid rgba(250,204,21,0.38); margin-bottom:14px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+              <div style="font-weight:900; color:#fde047; font-size:0.94rem;">👑 Meu Selo ao Lado do Nome:</div>
+              <div class="csi-identity-inline" style="padding:4px 12px; border-radius:999px; background:rgba(15,23,42,0.92); border:1px solid rgba(148,163,184,0.28);">
+                <strong id="adminSelfBadgePreviewName" style="color:#f8fafc; font-size:0.92rem;">Minha Conta</strong>
+                <span id="adminSelfBadgePreviewInline"></span>
+              </div>
+            </div>
+            <div id="adminSelfBadgeVisualGrid" class="badge-picker-grid"></div>
+          </div>
+
+          <div style="padding:14px; border-radius:14px; background:rgba(5,14,34,0.78); border:1px solid rgba(56,189,248,0.3);">
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
+              <div style="font-weight:900; color:#7dd3fc; font-size:0.94rem;">👥 Escolher Selo por Usuário (Troca Instantânea)</div>
+              <input type="text" id="badgeQuickAssignSearchInput" oninput="renderAdminBadgeUsersAssignTable()" placeholder="🔎 Filtrar usuário por nome, @id, e-mail ou cargo..." style="max-width:340px; width:100%;">
+            </div>
+            <div id="badgeQuickAssignUsersList" style="display:flex; flex-direction:column; gap:8px; max-height:360px; overflow-y:auto;">
+              <div style="color:var(--text-muted); font-size:0.84rem;">Carregando lista de usuários...</div>
+            </div>
+          </div>
+        </div>
+
         <div class="card card-teacher" style="border:1.5px solid rgba(250,204,21,0.48); background:linear-gradient(160deg, rgba(14,28,62,0.95), rgba(6,14,34,0.98));">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
             <div>
@@ -5274,6 +5332,6 @@
   </div>
 </div>
 
-<script src="/app.js?v=162"></script>
+<script src="/app.js?v=163"></script>
 </body>
 </html>
