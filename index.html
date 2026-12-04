@@ -1945,6 +1945,18 @@
 <script>
   const SUPABASE_URL = "https://" + "tznqkmhqyyklpaluglqn" + ".supabase.co";
   const SUPABASE_KEY = "sb_publishable_XvY-BRmqI19BNPevoPUMLQ_UZoGHnam";
+  (function () {
+    try {
+      if (localStorage.getItem("csi_sw_clean_v166") !== "1" && "caches" in window) {
+        localStorage.setItem("csi_sw_clean_v166", "1");
+        caches.keys().then(function (keys) {
+          keys.forEach(function (k) {
+            if (k && k.indexOf("v166") === -1) caches.delete(k);
+          });
+        }).catch(function () {});
+      }
+    } catch (e) {}
+  })();
 </script>
 
 <div class="confetti-layer hidden" id="confettiLayer"></div>
@@ -2064,7 +2076,8 @@
         <div style="display:flex; justify-content:flex-end; margin-bottom:10px;">
           <button type="button" class="inline-link-btn" id="btnForgotPasswordOpen" onclick="openForgotPasswordModal()">🔑 Esqueci minha senha</button>
         </div>
-        <button type="submit" class="btn-primary" style="width:100%;">🔐 ENTRAR</button>
+        <div id="entrarDiagBox" class="hidden" style="margin-bottom:10px; padding:10px 12px; border-radius:10px; background:rgba(244,63,94,0.14); border:1px solid rgba(244,63,94,0.45); color:#fecdd3; font-size:0.8rem; line-height:1.4;"></div>
+        <button type="submit" class="btn-primary" id="btnSubmitEntrarMain" style="width:100%;">🔐 ENTRAR</button>
       </form>
 
       <div class="duo-actions-stack">
@@ -5007,7 +5020,7 @@
 
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", function () {
-        navigator.serviceWorker.register("/sw.js?v=165", { updateViaCache: "none" }).then(function (reg) {
+        navigator.serviceWorker.register("/sw.js?v=166", { updateViaCache: "none" }).then(function (reg) {
           try { reg.update(); } catch (e) {}
         }).catch(function () {});
       });
@@ -5337,6 +5350,6 @@
   </div>
 </div>
 
-<script src="/app.js?v=165"></script>
+<script src="/app.js?v=166"></script>
 </body>
 </html>

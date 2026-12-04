@@ -2036,8 +2036,15 @@ function translateSupabaseAuthErrorPtBr(errObj, status = 400) {
   const code = String(errObj?.error_code || errObj?.code || "").toLowerCase();
   const rawMsg = String(errObj?.message || errObj?.msg || errObj?.error_description || errObj?.error || "").trim();
   const low = rawMsg.toLowerCase();
-  if (errObj?.offline || status === 503 || low.includes("failed to fetch") || low.includes("networkerror")) {
-    return "Sem conexão com o servidor de autenticação. Verifique sua internet.";
+  if (status === 540 || low.includes("paused") || low.includes("project is paused")) {
+    return "O projeto Supabase está PAUSADO ou restrito por cota. Acesse o painel do Supabase e clique em Restore/Unpause.";
+  }
+  if (status === 401 && (low.includes("apikey") || low.includes("invalid api key"))) {
+    return `Chave pública SUPABASE_KEY inválida ou revogada no Supabase (HTTP 401: ${rawMsg}).`;
+  }
+  if (errObj?.offline || status === 0 || status === 503 || low.includes("failed to fetch") || low.includes("networkerror")) {
+    const detail = rawMsg ? ` [${rawMsg}]` : "";
+    return `Falha de conexão com tznqkmhqyyklpaluglqn.supabase.co (HTTP ${status || "rede"}${detail}). Verifique no painel do Supabase se o projeto não está pausado/acima da cota de Egress ou limpe os dados do site no ícone ao lado da URL.`;
   }
   if (code === "email_not_confirmed" || low.includes("email not confirmed")) {
     return "E-mail ainda não confirmado no Supabase. Execute fix_login_contas_auth.sql no SQL Editor para liberar todas as contas.";
@@ -2046,19 +2053,56 @@ function translateSupabaseAuthErrorPtBr(errObj, status = 400) {
     return "Esta conta está bloqueada pela administração.";
   }
   if (status >= 500 || low.includes("database error")) {
-    return "Erro interno em auth.users no Supabase. Execute o arquivo fix_login_contas_auth.sql no SQL Editor do Supabase.";
+    return `Erro interno em auth.users no Supabase (HTTP ${status}: ${rawMsg || "schema"}). Execute fix_login_contas_auth.sql no SQL Editor.`;
   }
   if (code === "invalid_credentials" || low.includes("invalid login credentials")) {
-    return "E-mail ou senha incorretos. Use o botão 👁️ para conferir a senha ou execute fix_login_contas_auth.sql caso a conta tenha sido criada via SQL.";
+    return "E-mail ou senha incorretos no banco. Use o botão 👁️ para conferir a senha ou rode SELECT public.sql_force_reset_password('seu@email.com', 'NovaSenha123'); no SQL Editor.";
   }
-  return rawMsg || "E-mail ou senha incorretos.";
+  return rawMsg ? `${rawMsg} (HTTP ${status})` : `E-mail ou senha incorretos (HTTP ${status}).`;
+}
+
+function xhrPasswordGrantFallback(email, password) {
+  return new Promise((resolve) => {
+    try {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", `${SUPABASE_URL}/auth/v1/token?grant_type=password`, true);
+      xhr.timeout = 12000;
+      xhr.setRequestHeader("apikey", SUPABASE_KEY);
+      xhr.setRequestHeader("Content-Type", "application/json");
+      xhr.onload = function () {
+        let data = {};
+        try { data = JSON.parse(xhr.responseText || "{}"); } catch (e) {}
+        if (xhr.status >= 200 && xhr.status < 300 && data?.access_token) {
+          resolve({
+            ok: true,
+            session: {
+              access_token: data.access_token,
+              refresh_token: data.refresh_token || "",
+              expires_at: data.expires_at || 0,
+              user: data.user
+            }
+          });
+        } else {
+          resolve({ ok: false, status: xhr.status || 400, errorObj: data });
+        }
+      };
+      xhr.onerror = function () {
+        resolve({ ok: false, status: 0, errorObj: { message: "XHR Network/CORS Error", offline: true } });
+      };
+      xhr.ontimeout = function () {
+        resolve({ ok: false, status: 0, errorObj: { message: "Timeout 12s", offline: true } });
+      };
+      xhr.send(JSON.stringify({ email, password }));
+    } catch (e) {
+      resolve({ ok: false, status: 0, errorObj: { message: e?.message || "XHR Exception", offline: true } });
+    }
+  });
 }
 
 async function attemptPasswordGrantRequest(email, password) {
   try {
     const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
       method: "POST",
-      cache: "no-store",
       headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" },
       body: JSON.stringify({ email, password })
     });
@@ -2074,9 +2118,12 @@ async function attemptPasswordGrantRequest(email, password) {
         }
       };
     }
+    if (res.status === 503 && data?.offline) {
+      return await xhrPasswordGrantFallback(email, password);
+    }
     return { ok: false, status: res.status, errorObj: data };
   } catch (err) {
-    return { ok: false, status: 0, errorObj: { message: err?.message || "Failed to fetch", offline: true } };
+    return await xhrPasswordGrantFallback(email, password);
   }
 }
 
@@ -2107,35 +2154,47 @@ async function authenticateEmailPasswordUnified(rawEmail, rawPassword) {
 }
 
 async function submitEntrarPage() {
-  const email = String(document.getElementById("entrarEmailInput")?.value || "").trim().toLowerCase();
-  const password = String(document.getElementById("entrarSenhaInput")?.value || "");
-  const authRes = await authenticateEmailPasswordUnified(email, password);
-  if (!authRes.ok) {
-    return toast(authRes.message);
-  }
+  const diagEl = document.getElementById("entrarDiagBox");
+  if (diagEl) { diagEl.textContent = ""; diagEl.classList.add("hidden"); }
+  const btn = document.getElementById("btnSubmitEntrarMain");
+  if (btn) { btn.disabled = true; btn.textContent = "⏳ Autenticando..."; }
+  try {
+    const email = String(document.getElementById("entrarEmailInput")?.value || "").trim().toLowerCase();
+    const password = String(document.getElementById("entrarSenhaInput")?.value || "");
+    const authRes = await authenticateEmailPasswordUnified(email, password);
+    if (!authRes.ok) {
+      if (diagEl) {
+        diagEl.textContent = `⚠️ ${authRes.message}`;
+        diagEl.classList.remove("hidden");
+      }
+      return toast(authRes.message);
+    }
 
-  authSession = {
-    access_token: authRes.session.access_token,
-    refresh_token: authRes.session.refresh_token || "",
-    expires_at: authRes.session.expires_at || 0,
-    user: authRes.session.user
-  };
-  localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(authSession));
-  syncSupabaseClientAuth();
-  await loadSessionAndProfile();
-  await loadPlatformState();
-  await checkPendingOperatorInviteForCurrentUser();
+    authSession = {
+      access_token: authRes.session.access_token,
+      refresh_token: authRes.session.refresh_token || "",
+      expires_at: authRes.session.expires_at || 0,
+      user: authRes.session.user
+    };
+    localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(authSession));
+    syncSupabaseClientAuth();
+    await loadSessionAndProfile();
+    await loadPlatformState();
+    await checkPendingOperatorInviteForCurrentUser();
 
-  if (isTeacherOnlyUser()) {
-    toast("Login de professor realizado. Acesso exclusivo ao Portal do Professor.");
-    await navigateToRoute("/portal-do-professor");
+    if (isTeacherOnlyUser()) {
+      toast("Login de professor realizado. Acesso exclusivo ao Portal do Professor.");
+      await navigateToRoute("/portal-do-professor");
+      await checkAndDisplayPendingNotifications();
+      return;
+    }
+
+    toast("Login realizado com sucesso.");
+    await navigateToRoute("/");
     await checkAndDisplayPendingNotifications();
-    return;
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = "🔐 ENTRAR"; }
   }
-
-  toast("Login realizado com sucesso.");
-  await navigateToRoute("/");
-  await checkAndDisplayPendingNotifications();
 }
 
 let cachedPublicSchoolsForSignup = [];

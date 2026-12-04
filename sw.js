@@ -3,7 +3,7 @@
 // Salve este arquivo na raiz pública (mesma pasta de index.html e app.js).
 // =============================================================================
 
-const CACHE_VERSION = "csi-torneio-offline-v165";
+const CACHE_VERSION = "csi-torneio-offline-v166";
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -14,7 +14,7 @@ const CORE_ASSETS = [
   "/privacidade.html",
   "/qrcode.min.js",
   "/jsQR.min.js",
-  "/app.js?v=165",
+  "/app.js?v=166",
   "/app.js",
   "/style.css?v=136",
   "/style.css",
@@ -182,7 +182,8 @@ async function handleNavigationRequest(request) {
     : (isStandalonePrivacyPage ? "/privacidade.html" : "");
 
   try {
-    const networkRes = await fetchWithTimeout(request, 4500);
+    const navReq = new Request(request.url, { cache: "no-cache", credentials: "same-origin" });
+    const networkRes = await fetchWithTimeout(navReq, 4500);
     if (networkRes && networkRes.ok) {
       if (standaloneCacheKey) {
         const runtimeCache = await caches.open(RUNTIME_CACHE);
@@ -215,7 +216,8 @@ async function handleSameOriginCodeAsset(request, url) {
     : RUNTIME_CACHE;
 
   try {
-    const networkRes = await fetchWithTimeout(request, 4500);
+    const navReq = new Request(request.url, { cache: "no-cache", credentials: "same-origin" });
+    const networkRes = await fetchWithTimeout(navReq, 4500);
     if (networkRes && networkRes.ok) {
       const cache = await caches.open(targetCacheName);
       cache.put(request, networkRes.clone()).catch(() => {});
@@ -289,7 +291,8 @@ async function handleExternalCdnScript(request) {
   if (cached) return cached;
 
   try {
-    const networkRes = await fetchWithTimeout(request, 4500);
+    const navReq = new Request(request.url, { cache: "no-cache", credentials: "same-origin" });
+    const networkRes = await fetchWithTimeout(navReq, 4500);
     if (networkRes && (networkRes.ok || networkRes.type === "opaque")) {
       const runtime = await caches.open(RUNTIME_CACHE);
       runtime.put(request, networkRes.clone()).catch(() => {});
@@ -350,18 +353,8 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (request.method !== "GET") {
-    return;
-  }
-
-  if (url.pathname.startsWith("/auth/v1/")) {
-    return;
-  }
-
-  if (isSupabaseApiRequest(url)) {
-    event.respondWith(
-      fetch(request).catch(() => offlineJsonResponse("offline"))
-    );
+  // Nunca interceptar requisições externas (Supabase Auth/REST/Realtime/CDN) nem métodos POST/PUT/PATCH/DELETE
+  if (url.origin !== self.location.origin || request.method !== "GET") {
     return;
   }
 
