@@ -1350,20 +1350,51 @@ async function checkPendingOperatorInviteForCurrentUser() {
   } catch (e) {}
 }
 
+function closeAllNavDropdowns() {
+  document.querySelectorAll(".nav-submenu-panel.open, .mobile-submenu-list.open").forEach(el => el.classList.remove("open"));
+  document.querySelectorAll(".nav-dropdown.open").forEach(el => el.classList.remove("open"));
+}
+
+window.closeAllNavDropdowns = closeAllNavDropdowns;
+
 window.handleNavGroupClick = function(route, submenuId) {
-  if (window.innerWidth <= 860 && submenuId) {
-    const sub = document.getElementById(submenuId);
-    if (sub) {
-      const wasOpen = sub.classList.contains("open");
-      document.querySelectorAll(".mobile-submenu-list").forEach(el => el.classList.remove("open"));
-      if (!wasOpen) {
-        sub.classList.add("open");
-        return;
-      }
+  const sub = submenuId ? document.getElementById(submenuId) : null;
+  if (sub) {
+    const wasOpen = sub.classList.contains("open");
+    closeAllNavDropdowns();
+    if (!wasOpen) {
+      sub.classList.add("open");
+      sub.closest(".nav-dropdown")?.classList.add("open");
     }
+    return;
   }
-  navigateToRoute(route);
+  if (route) navigateToRoute(route);
 };
+
+(function bindNavDropdownGlobalListeners() {
+  if (window.__csiNavListenersBound) return;
+  window.__csiNavListenersBound = true;
+  document.addEventListener("click", (e) => {
+    const t = e.target;
+    if (!t || !t.closest) return;
+    if (t.closest(".nav-dropdown")) {
+      if (t.closest(".nav-submenu-panel .nav-pill-btn, .nav-submenu-panel .mobile-submenu-btn")) {
+        closeAllNavDropdowns();
+      }
+      return;
+    }
+    closeAllNavDropdowns();
+  }, true);
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      closeAllNavDropdowns();
+      toggleMobileNavDrawer(true);
+    }
+  });
+  window.addEventListener("resize", () => {
+    if (window.innerWidth > 1024) toggleMobileNavDrawer(true);
+  });
+})();
 
 function syncMenuRoleVisibility() {
   const isLogged = !!(authSession && authSession.access_token);
@@ -1421,6 +1452,13 @@ function syncMenuRoleVisibility() {
     navGroupMember?.classList.remove("hidden");
     navGroupLogout?.classList.remove("hidden");
   }
+
+  document.getElementById("navGroupSalasOfflineItem")?.classList.toggle("hidden", isLogged && isTeacherOnly);
+  document.querySelectorAll("#subAdmin .mobile-submenu-btn[data-subkey]").forEach(btn => {
+    const key = btn.getAttribute("data-subkey");
+    const allowed = isLogged && typeof canAccessAdminSubRoute === "function" ? canAccessAdminSubRoute(key) : false;
+    btn.classList.toggle("hidden", !allowed);
+  });
 
   const homeTopLoginBtn = document.getElementById("homeTopLoginBtn");
   const homeTopSignupBtn = document.getElementById("homeTopSignupBtn");
@@ -1824,7 +1862,10 @@ function showRouteSection(route) {
   document.getElementById("navLoginBtn")?.classList.toggle("active", route === "/entrar");
   document.getElementById("navSignupBtn")?.classList.toggle("active", route === "/cadastro");
   document.getElementById("navHomeBtn")?.classList.toggle("active", route === "/");
-  document.getElementById("navSalasHubBtn")?.classList.toggle("active", salasInfo?.kind === "salas_hub" || salasInfo?.kind === "offline_solo" || salasInfo?.kind === "offline_bot");
+  document.getElementById("navSalasHubBtn")?.classList.toggle("active", salasInfo?.kind === "salas_hub");
+  document.getElementById("navSalasOfflineBtn")?.classList.toggle("active", salasInfo?.kind === "offline_solo" || salasInfo?.kind === "offline_bot");
+  document.getElementById("navRankingOnlineBtn")?.classList.toggle("active", route === "/ranking-online");
+  document.getElementById("navRankingOfflineBtn")?.classList.toggle("active", route === "/ranking-offline");
   document.getElementById("navSalasOnlineBtn")?.classList.toggle("active", salasInfo?.kind === "online_24h" || salasInfo?.kind === "room_arena_24h");
   document.getElementById("navCodigoEscolarBtn")?.classList.toggle("active", salasInfo?.kind === "escolares" || salasInfo?.kind === "room_arena_escolar");
   document.getElementById("navShopBtn")?.classList.toggle("active", route === "/loja");
@@ -2056,7 +2097,7 @@ function translateSupabaseAuthErrorPtBr(errObj, status = 400) {
     return "O projeto tznqkmhqyyklpaluglqn no Supabase está PAUSADO ou indisponível na origem. Abra supabase.com/dashboard -> clique no seu projeto -> clique em Restore / Unpause Project (e confira em Project Settings > API se a URL do projeto ainda é tznqkmhqyyklpaluglqn.supabase.co).";
   }
   if (code === "proxy_not_deployed") {
-    return "Sua rede/operadora bloqueou o acesso direto a *.supabase.co (Timeout). Suba também a pasta functions/_middleware.js no GitHub para ativar o túnel automático em educacaosp.org/api-sb, ou mude o DNS do Wi-Fi/Windows para 1.1.1.1 / 8.8.8.8.";
+    return "Seu navegador não consegue falar direto com o Supabase (certificado interceptado pela rede/antivírus) e o túnel educacaosp.org/api-sb ainda não foi publicado (HTTP 404/405). Suba no GitHub a pasta functions/api-sb/ (arquivo [[path]].js) e o arquivo _routes.json, aguarde o deploy da Cloudflare e tente de novo.";
   }
   if (status === 401 && (low.includes("apikey") || low.includes("invalid api key"))) {
     return `Chave pública SUPABASE_KEY inválida ou revogada no Supabase (HTTP 401: ${rawMsg}).`;
@@ -2091,7 +2132,7 @@ async function postPasswordGrantWithTimeout(baseUrl, email, password, timeoutMs 
       signal: controller ? controller.signal : undefined
     });
     const ct = String(res.headers?.get("content-type") || "").toLowerCase();
-    if (ct.includes("text/html")) {
+    if (ct.includes("text/html") || res.status === 404 || res.status === 405) {
       return { ok: false, networkFailed: false, proxyMissing: true, status: 404, errorObj: { code: "proxy_not_deployed", message: "Proxy /api-sb não implantado" } };
     }
     const data = await res.json().catch(() => ({}));
@@ -4282,9 +4323,20 @@ async function generateUniqueSixDigitRoomPin() {
 
 function toggleMobileNavDrawer(forceClose = false) {
   const nav = document.getElementById("mainNavPills"), backdrop = document.getElementById("mobileNavBackdrop");
+  const toggleBtn = document.getElementById("btnMobileMenuToggle");
   if (!nav) return;
-  if (forceClose) { nav.classList.remove("mobile-open"); backdrop?.classList.remove("open"); }
-  else { const open = nav.classList.toggle("mobile-open"); backdrop?.classList.toggle("open", open); }
+  let open = false;
+  if (forceClose) {
+    nav.classList.remove("mobile-open");
+    backdrop?.classList.remove("open");
+  } else {
+    open = nav.classList.toggle("mobile-open");
+    backdrop?.classList.toggle("open", open);
+  }
+  if (!open && typeof closeAllNavDropdowns === "function") closeAllNavDropdowns();
+  document.body.classList.toggle("nav-drawer-open", open);
+  toggleBtn?.setAttribute("aria-expanded", open ? "true" : "false");
+  if (toggleBtn) toggleBtn.textContent = open ? "✕" : "☰";
 }
 
 function saveActiveMatchContext(extra = {}) {

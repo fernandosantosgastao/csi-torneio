@@ -1939,6 +1939,393 @@
       font-size: 0.82rem;
     }
   </style>
+  <style id="csiNavV168">
+    /* =====================================================================
+       MENU v168 — Desktop: barra única com submenus (dropdown)
+                    Tablet/Mobile: logo + hambúrguer com gaveta e acordeões
+       ===================================================================== */
+    #csiTopHeader {
+      overflow: visible;
+      gap: 12px;
+    }
+
+    .csi-brand-block {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      cursor: pointer;
+      flex-shrink: 0;
+      min-width: 0;
+    }
+
+    .csi-brand-logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      border: 1px solid rgba(250, 204, 21, 0.55);
+      flex-shrink: 0;
+    }
+
+    .csi-brand-text {
+      display: flex;
+      flex-direction: column;
+      line-height: 1.1;
+      min-width: 0;
+    }
+
+    .csi-brand-text strong {
+      font-size: 0.82rem;
+      font-weight: 900;
+      letter-spacing: 0.6px;
+      color: #f8fafc;
+      white-space: nowrap;
+    }
+
+    .csi-brand-text small {
+      font-size: 0.6rem;
+      font-weight: 700;
+      color: #7dd3fc;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .nav-submenu-panel {
+      display: none;
+    }
+
+    .nav-submenu-panel.open {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .nav-submenu-panel .nav-group-item {
+      display: flex;
+      width: 100%;
+    }
+
+    /* ---------------------- DESKTOP (>= 1025px) ---------------------- */
+    @media (min-width: 1025px) {
+      #csiTopHeader .nav-pills {
+        display: contents;
+      }
+
+      #csiTopHeader .mobile-drawer-head {
+        display: none !important;
+      }
+
+      #csiTopHeader .header-actions {
+        order: 90;
+        margin-left: auto;
+      }
+
+      #csiTopHeader .nav-group-user { order: 95; }
+      #csiTopHeader .nav-group-logout { order: 96; }
+
+      #csiTopHeader > .nav-pills > .nav-group-item,
+      #csiTopHeader > .nav-group-item {
+        flex-shrink: 0;
+      }
+
+      #csiTopHeader .nav-pills > .nav-group-item > .nav-pill-btn {
+        padding: 8px 4px;
+        font-size: 0.74rem;
+        letter-spacing: 0.5px;
+      }
+
+      #csiTopHeader .nav-group-user > .nav-pill-btn {
+        text-transform: none;
+        letter-spacing: 0.2px;
+        font-size: 0.78rem;
+        max-width: 190px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .nav-dropdown > .nav-submenu-panel {
+        position: absolute;
+        top: 100%;
+        left: 0;
+        min-width: 215px;
+        max-height: min(72vh, 520px);
+        overflow-y: auto;
+        padding: 6px;
+        background: #06173d;
+        border: 1px solid rgba(56, 189, 248, 0.38);
+        border-radius: 12px;
+        box-shadow: 0 18px 42px rgba(2, 6, 23, 0.85);
+        z-index: 260;
+      }
+
+      .nav-dropdown.nav-dropdown-right > .nav-submenu-panel {
+        left: auto;
+        right: 0;
+      }
+
+      @media (hover: hover) {
+        .nav-dropdown:hover > .nav-submenu-panel {
+          display: flex;
+          flex-direction: column;
+        }
+      }
+
+      .nav-dropdown > .nav-pill-btn {
+        position: relative;
+      }
+
+      .nav-submenu-panel .nav-pill-btn,
+      .nav-submenu-panel .mobile-submenu-btn {
+        width: 100%;
+        justify-content: flex-start;
+        text-align: left;
+        padding: 9px 12px;
+        font-size: 0.76rem;
+        letter-spacing: 0.3px;
+        text-transform: none;
+        border: none;
+        border-radius: 8px;
+        background: transparent;
+        color: #e2e8f0;
+        font-weight: 700;
+      }
+
+      .nav-submenu-panel .nav-pill-btn:hover,
+      .nav-submenu-panel .mobile-submenu-btn:hover {
+        background: rgba(56, 189, 248, 0.16);
+        color: #facc15;
+      }
+
+      .nav-submenu-panel .nav-pill-btn.active {
+        background: rgba(250, 204, 21, 0.16);
+        color: #facc15;
+      }
+    }
+
+    /* Destaque do item pai quando algum filho está ativo */
+    .nav-dropdown:has(.nav-submenu-panel .nav-pill-btn.active) > .nav-pill-btn,
+    .nav-dropdown.open > .nav-pill-btn {
+      color: #facc15;
+    }
+
+    @media (min-width: 1025px) {
+      .nav-dropdown:has(.nav-submenu-panel .nav-pill-btn.active) > .nav-pill-btn {
+        border-bottom-color: #facc15;
+      }
+    }
+
+    /* Esconde o grupo "Salas"/"Ranking" quando nenhum item interno está visível */
+    .nav-dropdown:not(:has(.nav-submenu-panel .nav-group-item:not(.hidden))):not(#navGroupAdmin) {
+      display: none;
+    }
+
+    /* Telas médias: compacta para nunca sobrepor */
+    @media (min-width: 1025px) and (max-width: 1280px) {
+      #csiTopHeader { gap: 8px; padding-left: 12px; padding-right: 12px; }
+      .csi-brand-text small { display: none; }
+      #csiTopHeader .nav-pills > .nav-group-item > .nav-pill-btn { font-size: 0.7rem; letter-spacing: 0.2px; }
+      .csi-fullscreen-btn { font-size: 0 !important; padding: 7px 10px !important; }
+      .csi-fullscreen-btn::before { content: "⛶"; font-size: 1rem; }
+      #navLogoutBtn { font-size: 0 !important; }
+      #navLogoutBtn::before { content: "🚪"; font-size: 1.05rem; }
+      #csiTopHeader .nav-group-user > .nav-pill-btn { max-width: 130px; }
+    }
+
+    /* ----------------- TABLET + MOBILE (<= 1024px) ----------------- */
+    @media (max-width: 1024px) {
+      body:not(.auth-standalone-active) .container {
+        padding-top: 66px !important;
+      }
+
+      #csiTopHeader {
+        padding: calc(8px + env(safe-area-inset-top, 0px)) calc(12px + env(safe-area-inset-right, 0px)) 8px calc(12px + env(safe-area-inset-left, 0px));
+        gap: 8px;
+        justify-content: flex-start;
+      }
+
+      .mobile-menu-toggle {
+        display: inline-flex;
+        order: 100;
+        min-width: 42px;
+        min-height: 40px;
+        margin-left: 2px;
+      }
+
+      .csi-brand-block {
+        flex: 1 1 auto;
+        order: 1;
+      }
+
+      #csiTopHeader .header-actions {
+        order: 50;
+        margin-left: auto;
+        gap: 6px;
+        flex-shrink: 1;
+        min-width: 0;
+      }
+
+      .csi-fullscreen-btn {
+        background: #facc15 !important;
+        border-color: #facc15 !important;
+        color: #07193d !important;
+        font-weight: 900 !important;
+        font-size: 0 !important;
+        padding: 7px 10px !important;
+        min-height: 34px;
+      }
+
+      .csi-fullscreen-btn::before {
+        content: "⛶";
+        font-size: 1rem;
+      }
+
+      #systemHealthPill {
+        font-size: 0.68rem;
+        padding: 4px 8px;
+      }
+
+      #csiTopHeader .nav-pills {
+        display: flex;
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        left: auto;
+        width: min(86vw, 340px);
+        height: 100vh;
+        height: 100dvh;
+        flex-direction: column;
+        align-items: stretch;
+        justify-content: flex-start;
+        flex-wrap: nowrap;
+        gap: 0;
+        padding: 0 0 28px 0;
+        overflow-y: auto;
+        background: #030a24;
+        border-left: 1px solid rgba(56, 189, 248, 0.28);
+        border-right: none;
+        box-shadow: -16px 0 40px rgba(2, 6, 23, 0.9);
+        z-index: 160;
+        transform: translateX(108%);
+        visibility: hidden;
+        transition: transform 0.26s ease, visibility 0s linear 0.26s;
+      }
+
+      #csiTopHeader .nav-pills.mobile-open {
+        transform: translateX(0);
+        visibility: visible;
+        transition: transform 0.26s ease, visibility 0s;
+      }
+
+      .mobile-nav-backdrop {
+        z-index: 150;
+      }
+
+      #csiTopHeader .mobile-drawer-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: calc(14px + env(safe-area-inset-top, 0px)) 14px 14px 16px;
+        background: #01062a;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+        position: sticky;
+        top: 0;
+        z-index: 2;
+      }
+
+      .mobile-drawer-close {
+        color: #f43f5e;
+        font-size: 1.5rem;
+      }
+
+      #csiTopHeader .nav-pills .nav-group-item {
+        display: flex;
+        flex-direction: column;
+        width: 100%;
+        flex-shrink: 0;
+      }
+
+      #csiTopHeader .nav-pills .nav-pill-btn,
+      #csiTopHeader .nav-pills .mobile-submenu-btn {
+        width: 100%;
+        justify-content: space-between;
+        text-align: left;
+        padding: 14px 18px;
+        font-size: 0.8rem;
+        letter-spacing: 0.7px;
+        border: none;
+        border-bottom: 1px solid rgba(148, 163, 184, 0.1);
+        border-radius: 0;
+        background: transparent;
+        color: #f1f5f9;
+      }
+
+      #csiTopHeader .nav-pills .nav-pill-btn.active {
+        background: #facc15;
+        color: #07193d;
+        border-bottom-color: #facc15;
+      }
+
+      .nav-dropdown:has(.nav-submenu-panel .nav-pill-btn.active) > .nav-pill-btn,
+      .nav-dropdown.open > .nav-pill-btn {
+        color: #facc15;
+        background: rgba(250, 204, 21, 0.08);
+      }
+
+      .nav-dropdown > .nav-submenu-panel {
+        position: static;
+        width: 100%;
+        max-height: none;
+        overflow: visible;
+        padding: 0;
+        background: #002a6b;
+        border: none;
+        border-radius: 0;
+        box-shadow: none;
+      }
+
+      .nav-submenu-panel .nav-pill-btn,
+      .nav-submenu-panel .mobile-submenu-btn {
+        padding: 12px 18px 12px 34px !important;
+        font-size: 0.76rem !important;
+        letter-spacing: 0.3px !important;
+        text-transform: none !important;
+        color: #e0f2fe !important;
+        background: transparent !important;
+        font-weight: 700;
+        justify-content: flex-start !important;
+      }
+
+      .nav-submenu-panel .nav-pill-btn.active {
+        background: rgba(250, 204, 21, 0.2) !important;
+        color: #facc15 !important;
+      }
+
+      .nav-submenu-panel .nav-pill-btn:hover,
+      .nav-submenu-panel .mobile-submenu-btn:hover {
+        background: rgba(56, 189, 248, 0.2) !important;
+        color: #facc15 !important;
+      }
+
+      #csiTopHeader .nav-group-user > .nav-pill-btn,
+      #csiTopHeader .nav-group-logout > .nav-pill-btn {
+        text-transform: none;
+      }
+
+      #navLogoutBtn {
+        color: #fda4af;
+      }
+
+      body.nav-drawer-open {
+        overflow: hidden;
+      }
+    }
+
+    @media (max-width: 420px) {
+      .csi-brand-text small { display: none; }
+      #systemHealthPill { font-size: 0.62rem; padding: 3px 6px; }
+    }
+  </style>
 </head>
 <body>
 
@@ -1948,11 +2335,11 @@
   const SUPABASE_KEY = "sb_publishable_XvY-BRmqI19BNPevoPUMLQ_UZoGHnam";
   (function () {
     try {
-      if (localStorage.getItem("csi_sw_clean_v167") !== "1" && "caches" in window) {
-        localStorage.setItem("csi_sw_clean_v167", "1");
+      if (localStorage.getItem("csi_sw_clean_v168") !== "1" && "caches" in window) {
+        localStorage.setItem("csi_sw_clean_v168", "1");
         caches.keys().then(function (keys) {
           keys.forEach(function (k) {
-            if (k && k.indexOf("v167") === -1) caches.delete(k);
+            if (k && k.indexOf("v168") === -1) caches.delete(k);
           });
         }).catch(function () {});
       }
@@ -1988,14 +2375,21 @@
 <div class="mobile-nav-backdrop" id="mobileNavBackdrop" onclick="toggleMobileNavDrawer(true)"></div>
 <div class="toast-stack-container" id="toastStackContainer" aria-live="polite"></div>
 
-<header>
-  <button type="button" class="mobile-menu-toggle" id="btnMobileMenuToggle" onclick="event.stopPropagation(); toggleMobileNavDrawer();" aria-label="Abrir menu">☰</button>
-  <div class="protected-media-wrap" style="width:32px; height:32px; border-radius:9px; border:1px solid rgba(250,204,21,0.55); margin-right:6px; cursor:pointer;" onclick="navigateToRoute('/')" title="Educação SP • CSI Torneio">
-    <img src="/icons/icon-192.png?v=160" data-brand-logo="1" alt="Logo CSI" style="width:32px; height:32px; object-fit:cover; border-radius:9px;">
-    <span class="protected-media-shield"></span>
+<header id="csiTopHeader">
+  <button type="button" class="mobile-menu-toggle" id="btnMobileMenuToggle" onclick="event.stopPropagation(); toggleMobileNavDrawer();" aria-label="Abrir menu" aria-controls="mainNavPills" aria-expanded="false">☰</button>
+
+  <div class="csi-brand-block" onclick="navigateToRoute('/')" title="Educação SP • CSI Torneio" role="link" tabindex="0">
+    <div class="protected-media-wrap csi-brand-logo">
+      <img src="/icons/icon-192.png?v=160" data-brand-logo="1" alt="Logo CSI" style="width:34px; height:34px; object-fit:cover; border-radius:9px;">
+      <span class="protected-media-shield"></span>
+    </div>
+    <div class="csi-brand-text">
+      <strong>CSI TORNEIO</strong>
+      <small>Português &amp; Matemática</small>
+    </div>
   </div>
 
-  <nav class="nav-pills" id="mainNavPills" style="flex:1 1 auto; min-width:0;" onclick="event.stopPropagation()">
+  <nav class="nav-pills" id="mainNavPills" aria-label="Menu principal">
     <div class="mobile-drawer-head">
       <div class="mobile-drawer-user">
         <span class="mobile-drawer-avatar" id="mobileDrawerAvatar">👤</span>
@@ -2005,27 +2399,33 @@
     </div>
 
     <div class="nav-group-item">
-      <button type="button" class="nav-pill-btn" id="navLoginBtn" onclick="navigateToRoute('/entrar')">🔐 ENTRAR</button>
+      <button type="button" class="nav-pill-btn" id="navLoginBtn" onclick="navigateToRoute('/entrar')">🔐 Entrar</button>
     </div>
 
     <div class="nav-group-item">
-      <button type="button" class="nav-pill-btn" id="navSignupBtn" onclick="navigateToRoute('/cadastro')">🪪 CADASTRE-SE</button>
+      <button type="button" class="nav-pill-btn" id="navSignupBtn" onclick="navigateToRoute('/cadastro')">🪪 Cadastre-se</button>
     </div>
 
     <div class="nav-group-item">
       <button type="button" class="nav-pill-btn active" id="navHomeBtn" onclick="navigateToRoute('/')">🏠 Início</button>
     </div>
 
-    <div class="nav-group-item" id="navGroupSalasOnline">
-      <button type="button" class="nav-pill-btn" id="navSalasHubBtn" onclick="navigateToRoute('/salas')">🎮 Salas</button>
-    </div>
-
-    <div class="nav-group-item" id="navGroupSalasOffline">
-      <button type="button" class="nav-pill-btn" id="navSalasOnlineBtn" onclick="navigateToRoute('/salas/salas-online')">🌐 Salas Online</button>
-    </div>
-
-    <div class="nav-group-item" id="navGroupCodigoEscolar">
-      <button type="button" class="nav-pill-btn" id="navCodigoEscolarBtn" onclick="navigateToRoute('/salas/salas-escolares')">🏫 Entrar com Código</button>
+    <div class="nav-group-item nav-dropdown" id="navDropSalas">
+      <button type="button" class="nav-pill-btn" id="navSalasMenuBtn" onclick="handleNavGroupClick(null, 'subSalas')" aria-haspopup="true">🎮 Salas ▾</button>
+      <div class="nav-submenu-panel" id="subSalas">
+        <div class="nav-group-item" id="navGroupSalasOnline">
+          <button type="button" class="nav-pill-btn" id="navSalasHubBtn" onclick="navigateToRoute('/salas')">🎮 Central de Salas</button>
+        </div>
+        <div class="nav-group-item" id="navGroupSalasOfflineItem">
+          <button type="button" class="nav-pill-btn" id="navSalasOfflineBtn" onclick="navigateToRoute('/salas/salas-offiline')">🤖 Offline</button>
+        </div>
+        <div class="nav-group-item" id="navGroupSalasOffline">
+          <button type="button" class="nav-pill-btn" id="navSalasOnlineBtn" onclick="navigateToRoute('/salas/salas-online')">🌐 Online</button>
+        </div>
+        <div class="nav-group-item" id="navGroupCodigoEscolar">
+          <button type="button" class="nav-pill-btn" id="navCodigoEscolarBtn" onclick="navigateToRoute('/salas/salas-escolares')">🏫 Código de Acesso</button>
+        </div>
+      </div>
     </div>
 
     <div class="nav-group-item" id="navGroupShop">
@@ -2036,40 +2436,53 @@
       <button type="button" class="nav-pill-btn" id="navCreateClassBtn" onclick="navigateToRoute('/portal-do-professor')">🧑‍🏫 Portal do Professor</button>
     </div>
 
-    <div class="nav-group-item hidden" id="navGroupAdmin">
-      <button type="button" class="nav-pill-btn admin-pill" id="navControlPanelBtn" onclick="handleNavGroupClick('/painel-de-controle', 'subAdmin')">🛡️ Painel de Controle ▾</button>
-      <div class="mobile-submenu-list" id="subAdmin">
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle')">📊 VISÃO GERAL</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/salas')">🏫 SALAS</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/salas/salas-online')">🌐 SALAS ONLINE (24H)</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/salas/salas-offiline')">🤖 SALAS OFFLINE</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/gerar-salas/criador-de-salas')">➕ CRIADOR DE SALAS</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/contos')">📚 CONTOS E PALAVRAS</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/modo-foco')">🎯 MODO FOCO &amp; TABULEIRO</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/publicacoes')">📝 PUBLICAÇÕES / BLOG</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/escolas')">🏛️ ESCOLAS</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/cargos-e-convites')">👥 MEMBROS E CARGOS</button>
-        <button type="button" class="mobile-submenu-btn hidden" id="mobileSubAdminBadgesBtn" onclick="navigateToRoute('/painel-de-controle/selos')">☑️ SELOS DE VERIFICAÇÃO</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/servidores-e-testes')">🛠️ SERVIDORES E DIAGNÓSTICO</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/mensagens')">💬 MENSAGENS</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/historico')">🕒 HISTÓRICO</button>
-        <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/lixeira')">🗑️ LIXEIRA</button>
+    <div class="nav-group-item nav-dropdown hidden" id="navGroupAdmin">
+      <button type="button" class="nav-pill-btn admin-pill" id="navControlPanelBtn" onclick="handleNavGroupClick('/painel-de-controle', 'subAdmin')" aria-haspopup="true">🛡️ Painel de Controle ▾</button>
+      <div class="nav-submenu-panel mobile-submenu-list" id="subAdmin">
+        <button type="button" class="mobile-submenu-btn" data-subkey="overview" onclick="navigateToRoute('/painel-de-controle')">📊 Visão Geral</button>
+        <button type="button" class="mobile-submenu-btn" data-subkey="rooms_assign" onclick="navigateToRoute('/painel-de-controle/salas')">🏫 Salas</button>
+        <button type="button" class="mobile-submenu-btn" data-subkey="salas_online" onclick="navigateToRoute('/painel-de-controle/salas/salas-online')">🌐 Salas Online (24h)</button>
+        <button type="button" class="mobile-submenu-btn" data-subkey="salas_offline" onclick="navigateToRoute('/painel-de-controle/salas/salas-offiline')">🤖 Salas Offline</button>
+        <button type="button" class="mobile-submenu-btn" data-subkey="room_creator" onclick="navigateToRoute('/painel-de-controle/gerar-salas/criador-de-salas')">➕ Criador de Salas</button>
+        <button type="button" class="mobile-submenu-btn" data-subkey="stories" onclick="navigateToRoute('/painel-de-controle/contos')">📚 Contos e Palavras</button>
+        <button type="button" class="mobile-submenu-btn" data-subkey="focus_visual" onclick="navigateToRoute('/painel-de-controle/modo-foco')">🎯 Modo Foco &amp; Tabuleiro</button>
+        <button type="button" class="mobile-submenu-btn" data-subkey="blog_posts" onclick="navigateToRoute('/painel-de-controle/publicacoes')">📝 Publicações / Blog</button>
+        <button type="button" class="mobile-submenu-btn" data-subkey="shop" onclick="navigateToRoute('/painel-de-controle/loja')">🛒 Loja</button>
+        <button type="button" class="mobile-submenu-btn" data-subkey="schools" onclick="navigateToRoute('/painel-de-controle/escolas')">🏛️ Escolas</button>
+        <button type="button" class="mobile-submenu-btn" data-subkey="roles_invites" onclick="navigateToRoute('/painel-de-controle/cargos-e-convites')">👥 Membros e Cargos</button>
+        <button type="button" class="mobile-submenu-btn hidden" id="mobileSubAdminBadgesBtn" data-subkey="badges" onclick="navigateToRoute('/painel-de-controle/selos')">☑️ Selos de Verificação</button>
+        <button type="button" class="mobile-submenu-btn" data-subkey="servers_tests" onclick="navigateToRoute('/painel-de-controle/servidores-e-testes')">🛠️ Servidores e Diagnóstico</button>
+        <button type="button" class="mobile-submenu-btn" data-subkey="messages" onclick="navigateToRoute('/painel-de-controle/mensagens')">💬 Mensagens</button>
+        <button type="button" class="mobile-submenu-btn" data-subkey="history" onclick="navigateToRoute('/painel-de-controle/historico')">🕒 Histórico</button>
+        <button type="button" class="mobile-submenu-btn" data-subkey="trash" onclick="navigateToRoute('/painel-de-controle/lixeira')">🗑️ Lixeira</button>
       </div>
     </div>
 
-    <div class="nav-group-item hidden" id="navGroupMember">
+    <div class="nav-group-item nav-dropdown nav-dropdown-right" id="navGroupRanking">
+      <button type="button" class="nav-pill-btn" id="navRankingMenuBtn" onclick="handleNavGroupClick(null, 'subRanking')" aria-haspopup="true">⭐ Ranking ▾</button>
+      <div class="nav-submenu-panel" id="subRanking">
+        <div class="nav-group-item">
+          <button type="button" class="nav-pill-btn" id="navRankingOnlineBtn" onclick="navigateToRoute('/ranking-online')">🌐 Ranking Online</button>
+        </div>
+        <div class="nav-group-item">
+          <button type="button" class="nav-pill-btn" id="navRankingOfflineBtn" onclick="navigateToRoute('/ranking-offline')">🤖 Ranking Offline</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="nav-group-item nav-group-user hidden" id="navGroupMember">
       <button type="button" class="nav-pill-btn" id="navMemberBtn" onclick="navigateToRoute('/membro')">👤 Membro</button>
     </div>
 
-    <div class="nav-group-item hidden" id="navGroupLogout">
-      <button type="button" class="nav-pill-btn" id="navLogoutBtn" onclick="logoutAccountSession()">🚪 Sair da conta</button>
+    <div class="nav-group-item nav-group-logout hidden" id="navGroupLogout">
+      <button type="button" class="nav-pill-btn" id="navLogoutBtn" title="Sair da conta" onclick="logoutAccountSession()">🚪 Sair da conta</button>
     </div>
   </nav>
 
   <div class="header-actions">
     <button type="button" class="online-counter-pill hidden" id="headerOnlineCounterBtn" onclick="openOnlineBreakdownModal()" title="Usuários online">👥 <span id="headerOnlineCount">0</span> online</button>
     <div class="single-status-pill" id="systemHealthPill" title="Status de conexão">🟢 ONLINE</div>
-    <button type="button" class="btn-ghost btn-sm" id="btnFullscreenToggle" onclick="toggleFullscreenMode()" title="Tela cheia">⛶ Tela cheia</button>
+    <button type="button" class="btn-ghost btn-sm csi-fullscreen-btn" id="btnFullscreenToggle" onclick="toggleFullscreenMode()" title="Tela cheia">⛶ Tela cheia</button>
     <button type="button" class="btn-ghost btn-sm hidden" id="btnLeaveActiveRoom" onclick="leaveCurrentMatchToHub()">🚪 Sair da sala</button>
   </div>
 </header>
@@ -5045,7 +5458,7 @@
 
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", function () {
-        navigator.serviceWorker.register("/sw.js?v=167", { updateViaCache: "none" }).then(function (reg) {
+        navigator.serviceWorker.register("/sw.js?v=168", { updateViaCache: "none" }).then(function (reg) {
           try { reg.update(); } catch (e) {}
         }).catch(function () {});
       });
@@ -5375,6 +5788,6 @@
   </div>
 </div>
 
-<script src="/app.js?v=167"></script>
+<script src="/app.js?v=168"></script>
 </body>
 </html>
