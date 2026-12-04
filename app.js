@@ -6735,7 +6735,6 @@ function applyEventToLocalRoom(ev, opts = {}) {
       }
     } catch (e) {}
   }
-}
 
 function showStudentHintBanner(hintText) {
   const banner = document.getElementById("arenaTeacherHintBanner"), txtEl = document.getElementById("arenaTeacherHintText");
