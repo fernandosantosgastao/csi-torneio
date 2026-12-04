@@ -13360,6 +13360,84 @@ async function useShopPowerup(itemId) {
     } else if (effect === "shield") {
       shopShieldActive = true;
       toast("🛡️ Escudo de Erro ativado para a próxima tentativa!");
+        } else if (effect === "steal_word") {
+      if (!activeRoomState || !activeRoomState.claimedWords || typeof activeRoomState.claimedWords !== "object") {
+        toast("Nenhuma palavra reivindicada disponível para roubar agora.");
+        return false;
+      }
+      const myNick = String(activePlayerNick || "").trim();
+      const entries = Object.entries(activeRoomState.claimedWords).filter(
+        ([, info]) => info && info.by && String(info.by).trim() !== myNick
+      );
+      if (entries.length === 0) {
+        toast("Nenhuma palavra de outro jogador encontrada para roubar.");
+        return false;
+      }
+      const [stolenWord, stolenInfo] = entries[entries.length - 1];
+      const victimNick = String(stolenInfo.by).trim();
+      const ptsTransferred = Number(stolenInfo.points || stolenInfo.pts || 0);
+
+      activeRoomState.claimedWords[stolenWord] = {
+        ...stolenInfo,
+        by: myNick,
+        stolenFrom: victimNick
+      };
+
+      if (typeof publishRoomEvent === "function" && activeRoomPin) {
+        await publishRoomEvent({
+          room_pin: activeRoomPin,
+          event_type: "WORD_STOLEN",
+          player_key: playerKey,
+          player_name: myNick,
+          word: stolenWord,
+          victim_name: victimNick,
+          points: ptsTransferred
+        });
+      }
+      if (typeof renderArenaBoard === "function") renderArenaBoard(true);
+      toast(`Você roubou a palavra "${stolenWord}" de ${victimNick}!`);
+    } else if (effect === "lock_round_30s") {
+      const lockSecs = Number(item?.payload?.durationSeconds || 30);
+      const myNick = String(activePlayerNick || "").trim();
+      const lockUntil = Date.now() + lockSecs * 1000;
+
+      if (activeRoomState) {
+        activeRoomState.wordLockUntilMs = lockUntil;
+        activeRoomState.wordLockBy = myNick;
+      }
+      if (typeof publishRoomEvent === "function" && activeRoomPin) {
+        await publishRoomEvent({
+          room_pin: activeRoomPin,
+          event_type: "WORD_LOCK_30S",
+          player_key: playerKey,
+          player_name: myNick,
+          duration_seconds: lockSecs,
+          lock_until_ms: lockUntil
+        });
+      }
+      toast(`Palavra bloqueada por ${lockSecs}s para os outros jogadores!`);
+    } else if (effect === "math_doubt") {
+      const doubtSecs = Number(item?.payload?.durationSeconds || 12);
+      const myNick = String(activePlayerNick || "").trim();
+      const doubtUntil = Date.now() + doubtSecs * 1000;
+
+      if (activeRoomState) {
+        activeRoomState.mathDoubtUntilMs = doubtUntil;
+        activeRoomState.mathDoubtBy = myNick;
+      }
+      if (typeof publishRoomEvent === "function" && activeRoomPin) {
+        await publishRoomEvent({
+          room_pin: activeRoomPin,
+          event_type: "MATH_DOUBT",
+          player_key: playerKey,
+          player_name: myNick,
+          duration_seconds: doubtSecs,
+          doubt_until_ms: doubtUntil
+        });
+      }
+      toast(`Matemática da Dúvida ativada por ${doubtSecs}s!`);
+    }
+
     }
     return true;
   } catch (err) {
