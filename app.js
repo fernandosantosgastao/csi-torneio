@@ -4619,24 +4619,120 @@ function renderVerificationBadgeById(badgeId, fallbackToDefault = false, sizePx 
   return `<span class="csi-verified-primary" title="${escapeHtml(tooltip)}" aria-label="${escapeHtml(tooltip)}">${safeSvg}</span>`;
 }
 
-function getCurrentUserEffectiveBadgeId() {
-  if (!authSession) return "";
-  const explicit = String(currentProfile?.verified_badge_id || "").trim().toLowerCase();
-  if (explicit && verificationBadgesById.has(explicit)) return explicit;
-  if (currentProfile?.verified_account) return "verified_pink";
-  const uid = String(authSession?.user?.id || "");
+const GLOBAL_MAX_VISIBLE_BADGES_CACHE_KEY = "csi_global_max_visible_badges";
+let globalMaxVisibleBadges = (() => {
   try {
-    if (uid && localStorage.getItem(`csi_hide_own_badge_${uid}`) === "1") return "";
+    const raw = localStorage.getItem(GLOBAL_MAX_VISIBLE_BADGES_CACHE_KEY);
+    if (raw !== null && raw !== "") {
+      const n = parseInt(raw, 10);
+      if (Number.isFinite(n) && n >= 0) return Math.min(99, n);
+    }
   } catch (e) {}
-  if (typeof isAdminUser === "function" && isAdminUser()) return "admin_gold";
-  if (typeof isComunicacaoUser === "function" && isComunicacaoUser()) return "comunicacao_oficial";
-  return "";
+  return 3;
+})();
+
+let verifiedBadgeInfoByUserId = new Map();
+let verifiedBadgeInfoByEmail = new Map();
+let verifiedBadgeInfoByHandle = new Map();
+let verifiedBadgeInfoByName = new Map();
+
+function normalizeBadgeIdsList(rawList, fallbackSingle = "") {
+  const seen = new Set();
+  const out = [];
+  const pushOne = (val) => {
+    const clean = String(val || "").trim().toLowerCase();
+    if (!clean || clean === "none" || clean === "null" || clean === "nenhum" || seen.has(clean)) return;
+    if (verificationBadgesById.has(clean) || /^[a-z0-9][a-z0-9_-]{1,62}$/.test(clean)) {
+      seen.add(clean);
+      out.push(clean);
+    }
+  };
+
+  if (Array.isArray(rawList)) {
+    rawList.forEach(pushOne);
+  } else if (typeof rawList === "string" && rawList.trim()) {
+    const trimmed = rawList.trim();
+    if (trimmed.startsWith("[")) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) parsed.forEach(pushOne);
+      } catch (e) {}
+    } else {
+      trimmed.split(",").forEach(pushOne);
+    }
+  }
+  if (!out.length && fallbackSingle) {
+    pushOne(fallbackSingle);
+  }
+  return out;
+}
+
+function normalizeMaxVisibleBadgesVal(rawVal) {
+  if (rawVal === null || rawVal === undefined || rawVal === "") return null;
+  const n = typeof rawVal === "number" ? rawVal : parseInt(String(rawVal), 10);
+  if (!Number.isFinite(n) || n < 0) return null;
+  return Math.min(99, Math.floor(n));
+}
+
+function getEffectiveMaxVisibleCount(maxVisibleOverride = null) {
+  const norm = normalizeMaxVisibleBadgesVal(maxVisibleOverride);
+  if (norm !== null) return norm;
+  return Math.max(0, Math.min(99, Number.isFinite(globalMaxVisibleBadges) ? globalMaxVisibleBadges : 3));
+}
+
+function extractObjectVerificationBadgesInfo(obj) {
+  if (!obj || typeof obj !== "object") return { badgeIds: [], maxVisible: null };
+  const privs = (obj.custom_privileges && typeof obj.custom_privileges === "object") ? obj.custom_privileges : null;
+  const rawArr = obj.verified_badge_ids ?? obj.verifiedBadgeIds ?? obj.author_badge_ids ?? privs?.verified_badge_ids ?? null;
+  const rawSingle = obj.verified_badge_id || obj.verifiedBadgeId || obj.author_badge_id || "";
+  let badgeIds = normalizeBadgeIdsList(rawArr, rawSingle);
+  if (!badgeIds.length && (obj.verified_account || obj.verifiedAccount || obj.is_verified || obj.author_verified)) {
+    badgeIds = ["verified_pink"];
+  }
+  const rawMax = obj.max_visible_badges ?? obj.maxVisibleBadges ?? obj.author_max_badges ?? privs?.max_visible_badges ?? null;
+  return {
+    badgeIds,
+    maxVisible: normalizeMaxVisibleBadgesVal(rawMax)
+  };
+}
+
+function renderVerificationBadgesListHtml(badgeIds, maxVisible = null, sizePx = 16) {
+  const list = normalizeBadgeIdsList(badgeIds);
+  if (!list.length) return "";
+  const limit = getEffectiveMaxVisibleCount(maxVisible);
+  if (limit <= 0) return "";
+  const visibleIds = list.slice(0, limit);
+  const rendered = visibleIds
+    .map((id, idx) => renderVerificationBadgeById(id, idx === 0, sizePx))
+    .filter(Boolean);
+  if (!rendered.length) return "";
+  return `<span class="csi-verified-badges-group">${rendered.join("")}</span>`;
+}
+
+function getCurrentUserEffectiveBadgesInfo() {
+  if (!authSession) return { badgeIds: [], maxVisible: null };
+  const uid = String(authSession?.user?.id || "");
+  const info = extractObjectVerificationBadgesInfo(currentProfile || {});
+  if (info.badgeIds.length) {
+    return info;
+  }
+  let hiddenByAdmin = false;
+  try {
+    if (uid && localStorage.getItem(`csi_hide_own_badge_${uid}`) === "1") hiddenByAdmin = true;
+  } catch (e) {}
+  if (hiddenByAdmin) return { badgeIds: [], maxVisible: info.maxVisible };
+  if (typeof isAdminUser === "function" && isAdminUser()) return { badgeIds: ["admin_gold"], maxVisible: info.maxVisible };
+  if (typeof isComunicacaoUser === "function" && isComunicacaoUser()) return { badgeIds: ["comunicacao_oficial"], maxVisible: info.maxVisible };
+  return { badgeIds: [], maxVisible: info.maxVisible };
+}
+
+function getCurrentUserEffectiveBadgeId() {
+  return getCurrentUserEffectiveBadgesInfo().badgeIds[0] || "";
 }
 
 function renderCurrentUserVerificationBadgeHtml(sizePx = 16) {
-  const bId = getCurrentUserEffectiveBadgeId();
-  if (!bId) return "";
-  return renderVerificationBadgeById(bId, true, sizePx);
+  const info = getCurrentUserEffectiveBadgesInfo();
+  return renderVerificationBadgesListHtml(info.badgeIds, info.maxVisible, sizePx);
 }
 
 async function loadVerifiedAccountsDirectory() {
@@ -4650,71 +4746,95 @@ async function loadVerifiedAccountsDirectory() {
       verifiedBadgeByEmail = new Map();
       verifiedBadgeByHandle = new Map();
       verifiedBadgeByName = new Map();
+      verifiedBadgeInfoByUserId = new Map();
+      verifiedBadgeInfoByEmail = new Map();
+      verifiedBadgeInfoByHandle = new Map();
+      verifiedBadgeInfoByName = new Map();
+
+      if (rows[0] && rows[0].global_max_visible_badges !== undefined && rows[0].global_max_visible_badges !== null) {
+        const gMax = normalizeMaxVisibleBadgesVal(rows[0].global_max_visible_badges);
+        if (gMax !== null) {
+          globalMaxVisibleBadges = gMax;
+          try { localStorage.setItem(GLOBAL_MAX_VISIBLE_BADGES_CACHE_KEY, String(gMax)); } catch (e) {}
+        }
+      }
+
       rows.forEach(r => {
         if (!r) return;
-        const bId = String(r.verified_badge_id || "verified_pink").trim().toLowerCase() || "verified_pink";
+        const info = extractObjectVerificationBadgesInfo(r);
+        if (!info.badgeIds.length) info.badgeIds = ["verified_pink"];
+        const primaryId = info.badgeIds[0] || "verified_pink";
         const uid = String(r.id || "").trim();
         const nm = String(r.full_name || "").trim().toLowerCase();
         const em = String(r.email || "").trim().toLowerCase();
         const hd = String(r.public_user_id || "").replace(/^@+/, "").trim().toLowerCase();
-        if (uid) verifiedBadgeByUserId.set(uid, bId);
-        if (em) { verifiedAccountEmailsSet.add(em); verifiedBadgeByEmail.set(em, bId); }
-        if (hd) verifiedBadgeByHandle.set(hd, bId);
-        if (nm) { verifiedAccountNamesSet.add(nm); if (!verifiedBadgeByName.has(nm)) verifiedBadgeByName.set(nm, bId); }
+        if (uid) { verifiedBadgeByUserId.set(uid, primaryId); verifiedBadgeInfoByUserId.set(uid, info); }
+        if (em) { verifiedAccountEmailsSet.add(em); verifiedBadgeByEmail.set(em, primaryId); verifiedBadgeInfoByEmail.set(em, info); }
+        if (hd) { verifiedBadgeByHandle.set(hd, primaryId); verifiedBadgeInfoByHandle.set(hd, info); }
+        if (nm) {
+          verifiedAccountNamesSet.add(nm);
+          if (!verifiedBadgeByName.has(nm)) verifiedBadgeByName.set(nm, primaryId);
+          if (!verifiedBadgeInfoByName.has(nm)) verifiedBadgeInfoByName.set(nm, info);
+        }
       });
     }
   } catch (e) {}
 }
 
-function resolveVerificationBadgeIdForTarget(nameOrObj, maybeEmail = "") {
+function resolveVerificationBadgesForTarget(nameOrObj, maybeEmail = "") {
   if (nameOrObj && typeof nameOrObj === "object") {
-    const directBadge = String(nameOrObj.verified_badge_id || nameOrObj.verifiedBadgeId || nameOrObj.author_badge_id || "").trim().toLowerCase();
-    if (directBadge && verificationBadgesById.has(directBadge)) return directBadge;
-
     const uid = String(nameOrObj.id || nameOrObj.user_id || nameOrObj.userId || nameOrObj.author_id || "").trim();
-    if (uid && verifiedBadgeByUserId.has(uid)) return verifiedBadgeByUserId.get(uid);
     if (uid && authSession?.user?.id && uid === String(authSession.user.id)) {
-      const selfBadge = getCurrentUserEffectiveBadgeId();
-      if (selfBadge) return selfBadge;
+      const selfInfo = getCurrentUserEffectiveBadgesInfo();
+      if (selfInfo.badgeIds.length) return selfInfo;
     }
+
+    const directInfo = extractObjectVerificationBadgesInfo(nameOrObj);
+    const hasExplicitArr = Array.isArray(nameOrObj.verified_badge_ids) || Array.isArray(nameOrObj.verifiedBadgeIds) || Array.isArray(nameOrObj.author_badge_ids);
+    if (hasExplicitArr && directInfo.badgeIds.length) {
+      return directInfo;
+    }
+
+    if (uid && verifiedBadgeInfoByUserId.has(uid)) return verifiedBadgeInfoByUserId.get(uid);
 
     const hd = String(nameOrObj.public_user_id || nameOrObj.publicUserId || nameOrObj.author_handle || "").replace(/^@+/, "").trim().toLowerCase();
-    if (hd && verifiedBadgeByHandle.has(hd)) return verifiedBadgeByHandle.get(hd);
+    if (hd && verifiedBadgeInfoByHandle.has(hd)) return verifiedBadgeInfoByHandle.get(hd);
 
     const em = String(nameOrObj.email || maybeEmail || "").trim().toLowerCase();
-    if (em && verifiedBadgeByEmail.has(em)) return verifiedBadgeByEmail.get(em);
+    if (em && verifiedBadgeInfoByEmail.has(em)) return verifiedBadgeInfoByEmail.get(em);
 
     const nm = String(nameOrObj.name || nameOrObj.full_name || nameOrObj.player_name || nameOrObj.author_name || "").trim().toLowerCase();
-    if (nm && verifiedBadgeByName.has(nm)) return verifiedBadgeByName.get(nm);
-
     if (nm && currentProfile && nm === String(currentProfile.full_name || "").trim().toLowerCase()) {
-      const selfBadge = getCurrentUserEffectiveBadgeId();
-      if (selfBadge) return selfBadge;
+      const selfInfo = getCurrentUserEffectiveBadgesInfo();
+      if (selfInfo.badgeIds.length) return selfInfo;
     }
+    if (nm && verifiedBadgeInfoByName.has(nm)) return verifiedBadgeInfoByName.get(nm);
 
-    if (nameOrObj.verified_account || nameOrObj.verifiedAccount || nameOrObj.is_verified || nameOrObj.author_verified) {
-      return directBadge || "verified_pink";
-    }
-    return "";
+    return directInfo;
   }
 
   const nm = String(nameOrObj || "").trim().toLowerCase();
   const em = String(maybeEmail || "").trim().toLowerCase();
-  if (em && verifiedBadgeByEmail.has(em)) return verifiedBadgeByEmail.get(em);
-  if (nm && verifiedBadgeByName.has(nm)) return verifiedBadgeByName.get(nm);
+  if (em && verifiedBadgeInfoByEmail.has(em)) return verifiedBadgeInfoByEmail.get(em);
   if (nm && currentProfile && nm === String(currentProfile.full_name || "").trim().toLowerCase()) {
-    return getCurrentUserEffectiveBadgeId();
+    return getCurrentUserEffectiveBadgesInfo();
   }
-  return "";
+  if (nm && verifiedBadgeInfoByName.has(nm)) return verifiedBadgeInfoByName.get(nm);
+  return { badgeIds: [], maxVisible: null };
+}
+
+function resolveVerificationBadgeIdForTarget(nameOrObj, maybeEmail = "") {
+  return resolveVerificationBadgesForTarget(nameOrObj, maybeEmail).badgeIds[0] || "";
 }
 
 function isVerifiedIdentity(nameOrObj, maybeEmail = "") {
-  return !!resolveVerificationBadgeIdForTarget(nameOrObj, maybeEmail);
+  const info = resolveVerificationBadgesForTarget(nameOrObj, maybeEmail);
+  return info.badgeIds.length > 0;
 }
 
-function renderVerifiedBadgeHtml(nameOrObj, maybeEmail = "") {
-  const bId = resolveVerificationBadgeIdForTarget(nameOrObj, maybeEmail);
-  return bId ? renderVerificationBadgeById(bId, true, 16) : "";
+function renderVerifiedBadgeHtml(nameOrObj, maybeEmail = "", sizePx = 16) {
+  const info = resolveVerificationBadgesForTarget(nameOrObj, maybeEmail);
+  return renderVerificationBadgesListHtml(info.badgeIds, info.maxVisible, sizePx);
 }
 
 function getOfflineStoryProgressKey(pin = activeRoomPin) {
@@ -6720,13 +6840,20 @@ function renderPublicMemberProfileData() {
     }
   }
   const verifiedPrimary = renderVerifiedBadgeHtml(p);
+  const pubAllBadgesInfo = resolveVerificationBadgesForTarget(p);
+  const pubGrantedVerPills = pubAllBadgesInfo.badgeIds.map(id => {
+    const bMeta = verificationBadgesById.get(id);
+    if (!bMeta) return "";
+    const miniSvg = sanitizeVerificationBadgeSvg(bMeta.svg_markup, { sizePx: 13, tooltipText: formatVerificationBadgeTooltip(bMeta) });
+    return `<span class="shop-avatar-badge" title="${escapeHtml(formatVerificationBadgeTooltip(bMeta))}" style="border-color:${escapeHtml(bMeta.color || "#38bdf8")}; color:#f8fafc;">${miniSvg}<span>${escapeHtml(bMeta.label)}</span></span>`;
+  }).filter(Boolean).join("");
   const discreetShopAvatar = eqAvatarObj && typeof renderShopAvatarBadgeHtml === "function"
     ? renderShopAvatarBadgeHtml(eqAvatarObj.icon || eqAvatarObj.payload?.emoji || "", eqAvatarObj.name || "Selo da Loja")
     : "";
   const discreetTitlePill = eqTitleObj?.payload?.label
     ? `<span class="shop-avatar-badge" style="border-color:${escapeHtml(eqTitleObj.payload.color || "#38bdf8")}; color:${escapeHtml(eqTitleObj.payload.color || "#38bdf8")};">🏷️ ${escapeHtml(eqTitleObj.payload.label)}</span>`
     : "";
-  document.getElementById("publicMemberName").innerHTML = `<span class="csi-identity-inline"><span>${escapeHtml(p.full_name || p.public_user_id)}</span>${verifiedPrimary}${discreetShopAvatar}${discreetTitlePill}</span>`;
+  document.getElementById("publicMemberName").innerHTML = `<span class="csi-identity-inline"><span>${escapeHtml(p.full_name || p.public_user_id)}</span>${verifiedPrimary}${discreetShopAvatar}${discreetTitlePill}</span>${pubGrantedVerPills ? `<div style="display:flex; flex-wrap:wrap; gap:5px; margin-top:6px;">${pubGrantedVerPills}</div>` : ""}`;
   document.getElementById("publicMemberHandle").textContent = `@${p.public_user_id || ""}`;
 
   document.getElementById("publicMemberFollowersKpi").textContent = String(Number(activePublicMemberData.followers_count || 0));
@@ -11031,14 +11158,15 @@ function renderBlogAuthorHeaderHtml(post) {
     : "";
   const handle = String(post.author_handle || "_eiytah_feeh").replace(/^@+/, "");
   const dt = post.created_at ? new Date(post.created_at).toLocaleString("pt-BR") : "";
-  const resolvedPostBadgeId = resolveVerificationBadgeIdForTarget({
+  const postVerifiedHtml = renderVerifiedBadgeHtml({
     author_id: post.author_id,
     author_handle: handle,
     author_name: post.author_name,
     author_badge_id: post.author_badge_id,
+    author_badge_ids: post.author_badge_ids,
+    author_max_badges: post.author_max_badges,
     author_verified: post.author_verified !== false
-  });
-  const postVerifiedHtml = resolvedPostBadgeId ? renderVerificationBadgeById(resolvedPostBadgeId, true, 16) : "";
+  }, "", 16);
   return `
     <div style="display:flex; align-items:center; gap:12px;">
       ${avatarHtml}
@@ -12579,12 +12707,14 @@ function renderAdminMembersTable() {
     const avHtml = typeof renderUserAvatarHtml === "function" ? renderUserAvatarHtml(u.avatar_url || "", u.full_name || "U", "sz-sm") : "";
     const shopBadge = typeof renderShopAvatarBadgeHtml === "function" ? renderShopAvatarBadgeHtml(u.shop_avatar_icon || "") : "";
     const maskedTag = u.pii_masked ? ` <span style="font-size:0.68rem; color:#7dd3fc;">(LGPD)</span>` : "";
-    const userBadgeId = String(u.verified_badge_id || (isVerified ? "verified_pink" : "")).trim().toLowerCase();
-    const userBadgeMeta = userBadgeId ? verificationBadgesById.get(userBadgeId) : null;
-    const memberVerifiedSvgHtml = userBadgeId ? renderVerificationBadgeById(userBadgeId, true, 16) : "";
-    const badgeLabelPill = userBadgeMeta
-      ? `<span title="${escapeHtml(formatVerificationBadgeTooltip(userBadgeMeta))}" style="background:rgba(15,23,42,0.85); color:${escapeHtml(userBadgeMeta.color || "#38bdf8")}; border:1px solid ${escapeHtml(userBadgeMeta.color || "#38bdf8")}; font-size:0.66rem; font-weight:800; padding:1px 7px; border-radius:999px;">☑️ ${escapeHtml(userBadgeMeta.label)}</span>`
-      : "";
+    const userBadgesInfo = extractObjectVerificationBadgesInfo(u);
+    const userBadgeIds = userBadgesInfo.badgeIds;
+    const memberVerifiedSvgHtml = renderVerificationBadgesListHtml(userBadgeIds, userBadgesInfo.maxVisible, 16);
+    const badgeLabelPill = userBadgeIds.map((bId, idx) => {
+      const bMeta = verificationBadgesById.get(bId);
+      if (!bMeta) return "";
+      return `<span title="${escapeHtml(formatVerificationBadgeTooltip(bMeta))}" style="background:rgba(15,23,42,0.85); color:${escapeHtml(bMeta.color || "#38bdf8")}; border:1px solid ${escapeHtml(bMeta.color || "#38bdf8")}; font-size:0.65rem; font-weight:800; padding:1px 7px; border-radius:999px;">${idx + 1}º ${escapeHtml(bMeta.label)}</span>`;
+    }).filter(Boolean).join(" ") + (userBadgeIds.length ? ` <span style="font-size:0.65rem; color:#94a3b8; font-weight:800;">(Visíveis: ${userBadgesInfo.maxVisible === null ? `Padrão=${getEffectiveMaxVisibleCount(null)}` : (userBadgesInfo.maxVisible >= 99 ? "Todos" : userBadgesInfo.maxVisible)})</span>` : "");
 
     return `
       <tr style="${isBlocked ? "opacity:0.78; background:rgba(244,63,94,0.06);" : ""}">
@@ -12609,10 +12739,7 @@ function renderAdminMembersTable() {
         <td style="text-align:right; white-space:nowrap;">
           ${canModifyTarget ? `
             <div style="display:inline-flex; align-items:center; gap:6px; flex-wrap:wrap; justify-content:flex-end;">
-              <select onchange="quickAssignUserVerificationBadge('${safeIdJs}', this.value)" title="Escolher qual selo aparece ao lado do nome" style="width:auto; min-width:150px; padding:4px 8px; font-size:0.75rem; font-weight:800; border-radius:8px; background:rgba(15,23,42,0.92); color:#fde047; border:1px solid rgba(250,204,21,0.45);">
-                <option value="" ${!userBadgeId ? "selected" : ""}>🚫 Sem selo</option>
-                ${verificationBadgesCatalog.map(b => `<option value="${escapeHtml(b.id)}" ${userBadgeId === b.id ? "selected" : ""}>☑️ ${escapeHtml(b.label)}</option>`).join("")}
-              </select>
+              <button type="button" class="btn-purple btn-xs" onclick="openSuperMemberModal('${safeIdJs}')" title="Dar mais de um selo e escolher quantos aparecem ao lado do nome">☑️ Selos (${userBadgeIds.length})</button>
               <button type="button" class="btn-gold btn-xs" onclick="openSuperMemberModal('${safeIdJs}')">⚙️ Gerenciar Tudo</button>
               ${!isTargetMaster ? `<button type="button" class="btn-xs ${isBlocked ? "btn-success" : "btn-danger"}" onclick="quickToggleMemberBlock('${safeIdJs}', ${isBlocked ? "false" : "true"})">${isBlocked ? "🔓 Desbloquear" : "🚫 Bloquear"}</button>` : ""}
             </div>
@@ -14466,11 +14593,12 @@ async function openSuperMemberModal(userId) {
   setVal("smEmailInput", u.email || "");
   setVal("smRoleSelect", normalizeCanonicalRole(u.role || "user"));
   setVal("smNewPasswordInput", "");
-  const currentUserBadgeId = String(u.verified_badge_id || ((u.is_verified || u.verified_account) ? "verified_pink" : "")).trim().toLowerCase();
-  setChk("smVerifiedChk", !!currentUserBadgeId);
-  populateBadgeSelectElement("smVerifiedBadgeSelect", currentUserBadgeId);
-  syncBadgeSelectInlinePreview("smVerifiedBadgeSelect", "smVerifiedBadgePreview");
-  renderSuperMemberBadgeVisualPicker(currentUserBadgeId);
+  const uBadgeInfo = extractObjectVerificationBadgesInfo(u);
+  smSelectedBadgeIds = [...uBadgeInfo.badgeIds];
+  setChk("smVerifiedChk", smSelectedBadgeIds.length > 0);
+  setVal("smMaxVisibleBadgesSelect", uBadgeInfo.maxVisible === null ? "" : String(uBadgeInfo.maxVisible));
+  populateBadgeSelectElement("smVerifiedBadgeSelect", smSelectedBadgeIds[0] || "");
+  renderSuperMemberBadgeVisualPicker();
   setChk("smCanPublishChk", !!(u.can_publish_blog || u.can_publish_posts));
   setChk("smBlockedChk", !!u.is_blocked);
   setVal("smBlockedReasonInput", u.blocked_reason || "");
@@ -14632,26 +14760,51 @@ async function saveSuperMemberAllChanges() {
     return toast("A nova senha digitada deve ter no mínimo 6 caracteres (ou deixe o campo em branco).");
   }
 
-  const chosenBadgeId = String(document.getElementById("smVerifiedBadgeSelect")?.value || "").trim().toLowerCase();
-  const finalVerified = !!chosenBadgeId;
+  const finalBadgeIds = normalizeBadgeIdsList(smSelectedBadgeIds);
+  const chosenBadgeId = finalBadgeIds[0] || "";
+  const finalVerified = finalBadgeIds.length > 0;
+  const smMaxVis = normalizeMaxVisibleBadgesVal(document.getElementById("smMaxVisibleBadgesSelect")?.value);
+  customPrivs.verified_badge_ids = finalBadgeIds;
+  customPrivs.max_visible_badges = smMaxVis;
 
   try {
-    await shopRpcCall("admin_manage_member_full", {
-      p_target_id: targetId,
-      p_full_name: String(document.getElementById("smFullNameInput")?.value || "").trim(),
-      p_email: String(document.getElementById("smEmailInput")?.value || "").trim().toLowerCase(),
-      p_role: String(document.getElementById("smRoleSelect")?.value || "user"),
-      p_coins: Math.max(0, parseInt(document.getElementById("smCoinsInput")?.value || "0", 10) || 0),
-      p_is_verified: finalVerified,
-      p_can_publish_blog: !!document.getElementById("smCanPublishChk")?.checked,
-      p_is_blocked: !!document.getElementById("smBlockedChk")?.checked,
-      p_blocked_reason: String(document.getElementById("smBlockedReasonInput")?.value || "").trim(),
-      p_infinite_coins: !!document.getElementById("smInfiniteCoinsChk")?.checked,
-      p_unlimited_shop: !!document.getElementById("smUnlimitedShopChk")?.checked,
-      p_allowed_pages: pages,
-      p_custom_privileges: customPrivs,
-      p_verified_badge_id: chosenBadgeId || "none"
-    });
+    try {
+      await shopRpcCall("admin_manage_member_full", {
+        p_target_id: targetId,
+        p_full_name: String(document.getElementById("smFullNameInput")?.value || "").trim(),
+        p_email: String(document.getElementById("smEmailInput")?.value || "").trim().toLowerCase(),
+        p_role: String(document.getElementById("smRoleSelect")?.value || "user"),
+        p_coins: Math.max(0, parseInt(document.getElementById("smCoinsInput")?.value || "0", 10) || 0),
+        p_is_verified: finalVerified,
+        p_can_publish_blog: !!document.getElementById("smCanPublishChk")?.checked,
+        p_is_blocked: !!document.getElementById("smBlockedChk")?.checked,
+        p_blocked_reason: String(document.getElementById("smBlockedReasonInput")?.value || "").trim(),
+        p_infinite_coins: !!document.getElementById("smInfiniteCoinsChk")?.checked,
+        p_unlimited_shop: !!document.getElementById("smUnlimitedShopChk")?.checked,
+        p_allowed_pages: pages,
+        p_custom_privileges: customPrivs,
+        p_verified_badge_id: chosenBadgeId || "none",
+        p_verified_badge_ids: finalBadgeIds,
+        p_max_visible_badges: smMaxVis
+      });
+    } catch (rpcV170Err) {
+      await shopRpcCall("admin_manage_member_full", {
+        p_target_id: targetId,
+        p_full_name: String(document.getElementById("smFullNameInput")?.value || "").trim(),
+        p_email: String(document.getElementById("smEmailInput")?.value || "").trim().toLowerCase(),
+        p_role: String(document.getElementById("smRoleSelect")?.value || "user"),
+        p_coins: Math.max(0, parseInt(document.getElementById("smCoinsInput")?.value || "0", 10) || 0),
+        p_is_verified: finalVerified,
+        p_can_publish_blog: !!document.getElementById("smCanPublishChk")?.checked,
+        p_is_blocked: !!document.getElementById("smBlockedChk")?.checked,
+        p_blocked_reason: String(document.getElementById("smBlockedReasonInput")?.value || "").trim(),
+        p_infinite_coins: !!document.getElementById("smInfiniteCoinsChk")?.checked,
+        p_unlimited_shop: !!document.getElementById("smUnlimitedShopChk")?.checked,
+        p_allowed_pages: pages,
+        p_custom_privileges: customPrivs,
+        p_verified_badge_id: chosenBadgeId || "none"
+      });
+    }
     if (pendingNewPass.length >= 6) {
       await shopRpcCall("admin_set_member_password", {
         p_target_id: targetId,
@@ -14663,14 +14816,17 @@ async function saveSuperMemberAllChanges() {
     if (currentProfile && String(currentProfile.id) === String(targetId)) {
       currentProfile.verified_account = finalVerified;
       currentProfile.verified_badge_id = chosenBadgeId || null;
+      currentProfile.verified_badge_ids = finalBadgeIds;
+      currentProfile.max_visible_badges = smMaxVis;
       syncUniversalHeaderAndDrawerAvatars();
+      syncMemberProfilePhotoSectionUi();
     }
     await loadVerifiedAccountsDirectory();
-    toast(pendingNewPass.length >= 6 ? "✅ Alterações e nova senha salvas com sucesso!" : "✅ Todas as alterações do membro foram salvas!");
+    toast(pendingNewPass.length >= 6 ? "✅ Alterações, selos e nova senha salvos com sucesso!" : "✅ Todas as alterações e selos do membro foram salvos!");
     closeSuperMemberModal();
     if (typeof refreshControlPanel === "function") await refreshControlPanel(false);
   } catch (err) {
-    toast(err?.message || "Erro ao salvar alterações (rode o SQL v162 no Supabase).");
+    toast(err?.message || "Erro ao salvar alterações (rode o SQL v170 no Supabase).");
   }
 }
 
@@ -14701,8 +14857,11 @@ function openCreateAccountAdminModal() {
   document.getElementById("caInfiniteCoinsChk").checked = false;
   document.getElementById("caUnlimitedShopChk").checked = false;
   document.getElementById("caVerifiedBadgeChk").checked = false;
+  caSelectedBadgeIds = [];
+  const caMaxSel = document.getElementById("caMaxVisibleBadgesSelect");
+  if (caMaxSel) caMaxSel.value = "";
   populateBadgeSelectElement("caVerifiedBadgeSelect", "");
-  syncBadgeSelectInlinePreview("caVerifiedBadgeSelect", "caVerifiedBadgePreview");
+  renderCreateAccountBadgeVisualPicker();
   document.getElementById("createAccountAdminModal")?.classList.remove("hidden");
 }
 
@@ -14720,24 +14879,46 @@ async function submitCreateAccountAdmin() {
   const emailConfirmed = !!document.getElementById("caEmailConfirmedChk")?.checked;
   const infiniteCoins = !!document.getElementById("caInfiniteCoinsChk")?.checked;
   const unlimitedShop = !!document.getElementById("caUnlimitedShopChk")?.checked;
-  const chosenBadgeId = String(document.getElementById("caVerifiedBadgeSelect")?.value || "").trim().toLowerCase();
-  const isVerified = !!chosenBadgeId || !!document.getElementById("caVerifiedBadgeChk")?.checked;
+  const finalBadgeIds = normalizeBadgeIdsList(caSelectedBadgeIds);
+  const chosenBadgeId = finalBadgeIds[0] || "";
+  const isVerified = finalBadgeIds.length > 0 || !!document.getElementById("caVerifiedBadgeChk")?.checked;
+  const caMaxVis = normalizeMaxVisibleBadgesVal(document.getElementById("caMaxVisibleBadgesSelect")?.value);
+  const customPrivs = { verified_badge_ids: finalBadgeIds, max_visible_badges: caMaxVis };
 
   try {
-    await shopRpcCall("admin_create_account_full", {
-      p_full_name: fullName,
-      p_email: email,
-      p_password: password,
-      p_role: role,
-      p_email_confirmed: emailConfirmed,
-      p_coins: coins,
-      p_infinite_coins: infiniteCoins,
-      p_unlimited_shop: unlimitedShop,
-      p_is_verified: isVerified,
-      p_allowed_pages: ["*"],
-      p_custom_privileges: {},
-      p_verified_badge_id: chosenBadgeId || (isVerified ? "verified_pink" : "none")
-    });
+    try {
+      await shopRpcCall("admin_create_account_full", {
+        p_full_name: fullName,
+        p_email: email,
+        p_password: password,
+        p_role: role,
+        p_email_confirmed: emailConfirmed,
+        p_coins: coins,
+        p_infinite_coins: infiniteCoins,
+        p_unlimited_shop: unlimitedShop,
+        p_is_verified: isVerified,
+        p_allowed_pages: ["*"],
+        p_custom_privileges: customPrivs,
+        p_verified_badge_id: chosenBadgeId || (isVerified ? "verified_pink" : "none"),
+        p_verified_badge_ids: finalBadgeIds,
+        p_max_visible_badges: caMaxVis
+      });
+    } catch (rpcV170Err) {
+      await shopRpcCall("admin_create_account_full", {
+        p_full_name: fullName,
+        p_email: email,
+        p_password: password,
+        p_role: role,
+        p_email_confirmed: emailConfirmed,
+        p_coins: coins,
+        p_infinite_coins: infiniteCoins,
+        p_unlimited_shop: unlimitedShop,
+        p_is_verified: isVerified,
+        p_allowed_pages: ["*"],
+        p_custom_privileges: customPrivs,
+        p_verified_badge_id: chosenBadgeId || (isVerified ? "verified_pink" : "none")
+      });
+    }
     await loadVerifiedAccountsDirectory();
     toast(`✨ Conta "${email}" criada com sucesso!`);
     closeCreateAccountAdminModal();
@@ -14748,8 +14929,11 @@ async function submitCreateAccountAdmin() {
 }
 
 // =============================================================================
-// CATÁLOGO & SELETORES VISUAIS DE SELOS DE VERIFICAÇÃO EM SVG (v162 — EXCLUSIVO ADMIN)
+// CATÁLOGO & SELETORES DE MÚLTIPLOS SELOS DE VERIFICAÇÃO EM SVG (v170 — EXCLUSIVO ADMIN)
 // =============================================================================
+let smSelectedBadgeIds = [];
+let caSelectedBadgeIds = [];
+
 function populateBadgeSelectElement(selectId, selectedBadgeId = "") {
   const sel = document.getElementById(selectId);
   if (!sel) return;
@@ -14771,43 +14955,165 @@ function syncBadgeSelectInlinePreview(selectId, previewId) {
   prev.innerHTML = val ? renderVerificationBadgeById(val, false, 20) : `<span style="font-size:0.75rem; color:#64748b;">—</span>`;
 }
 
-function renderSuperMemberBadgeVisualPicker(selectedBadgeId = "") {
+function renderSuperMemberBadgeVisualPicker() {
   const grid = document.getElementById("smVerifiedBadgeVisualGrid");
   if (!grid) return;
-  const cur = String(selectedBadgeId || "").trim().toLowerCase();
+  const list = normalizeBadgeIdsList(smSelectedBadgeIds);
+  const smMaxVis = normalizeMaxVisibleBadgesVal(document.getElementById("smMaxVisibleBadgesSelect")?.value);
+  const effectiveMax = getEffectiveMaxVisibleCount(smMaxVis);
+
+  const prevEl = document.getElementById("smVerifiedBadgePreview");
+  if (prevEl) {
+    const nameTxt = String(document.getElementById("smFullNameInput")?.value || "Usuário").trim();
+    const badgesHtml = renderVerificationBadgesListHtml(list, smMaxVis, 18);
+    prevEl.innerHTML = `<strong style="color:#f8fafc; font-size:0.86rem;">${escapeHtml(nameTxt)}</strong>${badgesHtml || `<span style="font-size:0.72rem; color:#94a3b8;">(sem selo visível)</span>`}`;
+  }
+
   const noneChip = `
-    <button type="button" class="badge-picker-chip ${!cur ? "active" : ""}" onclick="onSuperMemberBadgeSelectChange('')" title="Remover selo de verificação deste usuário">
+    <button type="button" class="badge-picker-chip ${!list.length ? "active" : ""}" onclick="clearSuperMemberBadges()" title="Remover todos os selos desta pessoa">
       <span style="width:20px; height:20px; display:inline-flex; align-items:center; justify-content:center; font-size:0.95rem;">🚫</span>
       <div style="min-width:0;">
-        <div style="font-size:0.78rem; font-weight:800; color:#cbd5e1;">Nenhum</div>
+        <div style="font-size:0.78rem; font-weight:800; color:#cbd5e1;">Limpar Todos</div>
         <div style="font-size:0.68rem; color:#94a3b8;">Sem selo</div>
       </div>
     </button>
   `;
   const badgeChips = verificationBadgesCatalog.map(b => {
     const safeIdJs = escapeJsSingle(b.id);
+    const idx = list.indexOf(b.id);
+    const isSel = idx !== -1;
+    const isVisibleOnName = isSel && idx < effectiveMax;
     const svgHtml = sanitizeVerificationBadgeSvg(b.svg_markup, { sizePx: 20, tooltipText: formatVerificationBadgeTooltip(b) });
     return `
-      <button type="button" class="badge-picker-chip ${cur === b.id ? "active" : ""}" onclick="onSuperMemberBadgeSelectChange('${safeIdJs}')" title="${escapeHtml(formatVerificationBadgeTooltip(b))}">
+      <button type="button" class="badge-picker-chip ${isSel ? "active" : ""}" onclick="toggleSuperMemberBadgeChoice('${safeIdJs}')" title="${escapeHtml(formatVerificationBadgeTooltip(b))}">
         <span style="width:22px; height:22px; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">${svgHtml}</span>
-        <div style="min-width:0; overflow:hidden;">
+        <div style="min-width:0; overflow:hidden; flex:1;">
           <div style="font-size:0.78rem; font-weight:900; color:#f8fafc; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(b.label)}</div>
-          <div style="font-size:0.67rem; color:#94a3b8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(b.description || b.color)}</div>
+          <div style="font-size:0.66rem; color:${isSel ? (isVisibleOnName ? "#4ade80" : "#fde047") : "#94a3b8"}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${isSel ? (isVisibleOnName ? "👁️ Visível no nome" : "📌 Guardado no perfil") : escapeHtml(b.description || b.color)}</div>
         </div>
+        ${isSel ? `<span class="badge-order-pill">${idx + 1}º</span>` : ""}
       </button>
     `;
   }).join("");
   grid.innerHTML = noneChip + badgeChips;
 }
 
+function toggleSuperMemberBadgeChoice(badgeId) {
+  const clean = String(badgeId || "").trim().toLowerCase();
+  if (!clean) return;
+  const idx = smSelectedBadgeIds.indexOf(clean);
+  if (idx !== -1) smSelectedBadgeIds.splice(idx, 1);
+  else smSelectedBadgeIds.push(clean);
+  const sel = document.getElementById("smVerifiedBadgeSelect");
+  if (sel) sel.value = smSelectedBadgeIds[0] || "";
+  const chk = document.getElementById("smVerifiedChk");
+  if (chk) chk.checked = smSelectedBadgeIds.length > 0;
+  renderSuperMemberBadgeVisualPicker();
+}
+
+function clearSuperMemberBadges() {
+  smSelectedBadgeIds = [];
+  const sel = document.getElementById("smVerifiedBadgeSelect");
+  if (sel) sel.value = "";
+  const chk = document.getElementById("smVerifiedChk");
+  if (chk) chk.checked = false;
+  renderSuperMemberBadgeVisualPicker();
+}
+
+function onSuperMemberMaxVisibleChange() {
+  renderSuperMemberBadgeVisualPicker();
+}
+
 function onSuperMemberBadgeSelectChange(nextBadgeId) {
   const clean = String(nextBadgeId || "").trim().toLowerCase();
-  const sel = document.getElementById("smVerifiedBadgeSelect");
-  if (sel) sel.value = verificationBadgesById.has(clean) ? clean : "";
-  const chk = document.getElementById("smVerifiedChk");
-  if (chk) chk.checked = !!clean;
-  syncBadgeSelectInlinePreview("smVerifiedBadgeSelect", "smVerifiedBadgePreview");
-  renderSuperMemberBadgeVisualPicker(clean);
+  if (!clean) return clearSuperMemberBadges();
+  toggleSuperMemberBadgeChoice(clean);
+}
+
+function renderCreateAccountBadgeVisualPicker() {
+  const grid = document.getElementById("caVerifiedBadgeVisualGrid");
+  if (!grid) return;
+  const list = normalizeBadgeIdsList(caSelectedBadgeIds);
+  grid.innerHTML = verificationBadgesCatalog.map(b => {
+    const safeIdJs = escapeJsSingle(b.id);
+    const idx = list.indexOf(b.id);
+    const isSel = idx !== -1;
+    const svgHtml = sanitizeVerificationBadgeSvg(b.svg_markup, { sizePx: 15, tooltipText: formatVerificationBadgeTooltip(b) });
+    return `<button type="button" class="badge-mini-toggle ${isSel ? "active" : ""}" onclick="toggleCreateAccountBadgeChoice('${safeIdJs}')" title="${escapeHtml(formatVerificationBadgeTooltip(b))}">${svgHtml}<span>${escapeHtml(b.label)}</span>${isSel ? `<span class="badge-order-pill">${idx + 1}º</span>` : ""}</button>`;
+  }).join("");
+  updateCreateAccountBadgesPreview();
+}
+
+function toggleCreateAccountBadgeChoice(badgeId) {
+  const clean = String(badgeId || "").trim().toLowerCase();
+  if (!clean) return;
+  const idx = caSelectedBadgeIds.indexOf(clean);
+  if (idx !== -1) caSelectedBadgeIds.splice(idx, 1);
+  else caSelectedBadgeIds.push(clean);
+  const chk = document.getElementById("caVerifiedBadgeChk");
+  if (chk) chk.checked = caSelectedBadgeIds.length > 0;
+  renderCreateAccountBadgeVisualPicker();
+}
+
+function updateCreateAccountBadgesPreview() {
+  const prev = document.getElementById("caVerifiedBadgePreview");
+  if (!prev) return;
+  const caMax = normalizeMaxVisibleBadgesVal(document.getElementById("caMaxVisibleBadgesSelect")?.value);
+  prev.innerHTML = renderVerificationBadgesListHtml(caSelectedBadgeIds, caMax, 18) || `<span style="font-size:0.75rem; color:#64748b;">—</span>`;
+}
+
+function renderGlobalMaxVisibleBadgesBar() {
+  const box = document.getElementById("globalMaxVisibleBadgesBtnGroup");
+  if (!box) return;
+  const cur = getEffectiveMaxVisibleCount(null);
+  const choices = [
+    { val: 0, lbl: "0 (Ocultar)" },
+    { val: 1, lbl: "1 selo" },
+    { val: 2, lbl: "2 selos" },
+    { val: 3, lbl: "3 selos" },
+    { val: 4, lbl: "4 selos" },
+    { val: 5, lbl: "5 selos" },
+    { val: 99, lbl: "Todos" }
+  ];
+  box.innerHTML = choices.map(c => {
+    const active = (c.val === 99 && cur >= 99) || (c.val < 99 && cur === c.val);
+    return `<button type="button" class="${active ? "btn-gold" : "btn-outline"} btn-xs" onclick="adminSetGlobalMaxVisibleBadges(${c.val})" style="font-weight:900;">${escapeHtml(c.lbl)}</button>`;
+  }).join("");
+}
+
+async function adminSetGlobalMaxVisibleBadges(nextVal) {
+  if (!isAdminUser()) return toast("Apenas o Administrador pode alterar o limite global de selos.");
+  const cleanVal = Math.max(0, Math.min(99, parseInt(String(nextVal), 10) || 0));
+  globalMaxVisibleBadges = cleanVal;
+  try { localStorage.setItem(GLOBAL_MAX_VISIBLE_BADGES_CACHE_KEY, String(cleanVal)); } catch (e) {}
+
+  let savedRpc = false;
+  try {
+    const res = await callSupabaseRpc("admin_set_global_max_visible_badges", { p_max_visible: cleanVal });
+    if (res && res.ok) savedRpc = true;
+  } catch (e) {}
+
+  if (!savedRpc) {
+    try {
+      const nextBrand = { ...(platformBrandingConfig || {}), maxVisibleBadgesDefault: cleanVal };
+      await callSupabaseRpc("admin_update_platform_config", {
+        p_bot_test_enabled: botTestAllowed,
+        p_focus_config: mergeFocusVisualDefaults(focusVisualConfig),
+        p_allow_custom_profile_photo: allowCustomProfilePhoto,
+        p_branding_config: nextBrand
+      });
+      platformBrandingConfig = nextBrand;
+    } catch (e) {}
+  }
+
+  renderGlobalMaxVisibleBadgesBar();
+  syncUniversalHeaderAndDrawerAvatars();
+  syncMemberProfilePhotoSectionUi();
+  syncAllSelfBadgePickersUi();
+  renderAdminBadgeUsersAssignTable();
+  renderAdminMembersTable();
+  renderHomeBlogFeed();
+  toast(cleanVal === 0 ? "🚫 Padrão global definido: ocultar selos ao lado do nome." : (cleanVal >= 99 ? "☑️ Padrão global definido: exibir TODOS os selos ao lado do nome!" : `☑️ Padrão global definido: exibir até ${cleanVal} selo(s) ao lado do nome!`));
 }
 
 function renderSelfBadgePickerInto(containerId) {
@@ -14817,13 +15123,16 @@ function renderSelfBadgePickerInto(containerId) {
     grid.innerHTML = "";
     return;
   }
-  const activeId = getCurrentUserEffectiveBadgeId();
+  const info = getCurrentUserEffectiveBadgesInfo();
+  const activeIds = info.badgeIds;
+  const effMax = getEffectiveMaxVisibleCount(info.maxVisible);
+
   const noneChip = `
-    <button type="button" class="badge-picker-chip ${!activeId ? "active" : ""}" onclick="adminSelectMyVerificationBadge('')" title="Ocultar selo de verificação ao lado do meu nome">
+    <button type="button" class="badge-picker-chip ${!activeIds.length ? "active" : ""}" onclick="adminClearMyVerificationBadges()" title="Limpar/ocultar todos os selos do meu nome">
       <span style="width:22px; height:22px; display:inline-flex; align-items:center; justify-content:center; font-size:0.95rem;">🚫</span>
       <div style="min-width:0;">
-        <div style="font-size:0.78rem; font-weight:800; color:#cbd5e1;">Nenhum</div>
-        <div style="font-size:0.68rem; color:#94a3b8;">Ocultar selo</div>
+        <div style="font-size:0.78rem; font-weight:800; color:#cbd5e1;">Limpar</div>
+        <div style="font-size:0.68rem; color:#94a3b8;">Sem selos</div>
       </div>
     </button>
   `;
@@ -14831,14 +15140,17 @@ function renderSelfBadgePickerInto(containerId) {
     const safeIdJs = escapeJsSingle(b.id);
     const tooltip = formatVerificationBadgeTooltip(b);
     const svgHtml = sanitizeVerificationBadgeSvg(b.svg_markup, { sizePx: 20, tooltipText: tooltip });
-    const isSel = activeId === b.id;
+    const idx = activeIds.indexOf(b.id);
+    const isSel = idx !== -1;
+    const isVis = isSel && idx < effMax;
     return `
       <button type="button" class="badge-picker-chip ${isSel ? "active" : ""}" onclick="adminSelectMyVerificationBadge('${safeIdJs}')" title="${escapeHtml(tooltip)}">
         <span style="width:22px; height:22px; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0;">${svgHtml}</span>
-        <div style="min-width:0; overflow:hidden;">
-          <div style="font-size:0.78rem; font-weight:900; color:#f8fafc; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(b.label)}${isSel ? " ✓" : ""}</div>
-          <div style="font-size:0.67rem; color:#94a3b8; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(b.description || b.color)}</div>
+        <div style="min-width:0; overflow:hidden; flex:1;">
+          <div style="font-size:0.78rem; font-weight:900; color:#f8fafc; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(b.label)}</div>
+          <div style="font-size:0.66rem; color:${isSel ? (isVis ? "#4ade80" : "#fde047") : "#94a3b8"}; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${isSel ? (isVis ? "👁️ Visível no nome" : "📌 No perfil") : escapeHtml(b.description || b.color)}</div>
         </div>
+        ${isSel ? `<span class="badge-order-pill">${idx + 1}º</span>` : ""}
       </button>
     `;
   }).join("");
@@ -14851,6 +15163,14 @@ function syncAllSelfBadgePickersUi() {
   document.getElementById("adminOverviewMyBadgeQuickCard")?.classList.toggle("hidden", !isMaster);
   if (!isMaster) return;
 
+  renderGlobalMaxVisibleBadgesBar();
+
+  const selfInfo = getCurrentUserEffectiveBadgesInfo();
+  const selVal = selfInfo.maxVisible === null ? "" : String(selfInfo.maxVisible);
+  document.querySelectorAll(".self-max-visible-badges-select").forEach(sel => {
+    sel.value = selVal;
+  });
+
   const displayName = String(currentProfile?.full_name || currentProfile?.public_user_id || currentProfile?.email || "Administrador").trim();
   const prevNameEl = document.getElementById("adminSelfBadgePreviewName");
   const prevInlineEl = document.getElementById("adminSelfBadgePreviewInline");
@@ -14862,71 +15182,190 @@ function syncAllSelfBadgePickersUi() {
   renderSelfBadgePickerInto("adminSelfBadgeVisualGrid");
 }
 
-async function adminSelectMyVerificationBadge(badgeId) {
+async function adminSaveUserBadgesAndLimit(targetUserId, nextBadgeIds, nextMaxVisible) {
   if (!isAdminUser()) return toast("Apenas o Administrador pode alterar selos de verificação.");
-  const myUid = String(authSession?.user?.id || currentProfile?.id || "").trim();
-  if (!myUid) return toast("Sessão não identificada.");
-  const cleanId = String(badgeId || "").trim().toLowerCase();
-  const res = await callSupabaseRpc("admin_set_account_verified", {
-    p_target_user_id: myUid,
-    p_verified: !!cleanId,
-    p_badge_id: cleanId || "none"
-  });
-  if (!res || !res.ok) {
-    return toast(res?.message || "Erro ao aplicar selo (verifique se executou o SQL v162 no Supabase).");
-  }
-  try {
-    if (!cleanId) localStorage.setItem(`csi_hide_own_badge_${myUid}`, "1");
-    else localStorage.removeItem(`csi_hide_own_badge_${myUid}`);
-  } catch (e) {}
+  const uid = String(targetUserId || "").trim();
+  if (!uid) return null;
+  const cleanIds = normalizeBadgeIdsList(nextBadgeIds);
+  const cleanMax = normalizeMaxVisibleBadgesVal(nextMaxVisible);
+  const isSelf = !!(authSession?.user?.id && uid === String(authSession.user.id));
 
-  if (currentProfile) {
-    currentProfile.verified_account = !!res.verified_account;
-    currentProfile.verified_badge_id = res.verified_badge_id || null;
+  let res = await callSupabaseRpc("admin_set_user_verification_badges", {
+    p_target_user_id: uid,
+    p_badge_ids: cleanIds,
+    p_max_visible_badges: cleanMax
+  });
+
+  if (!res || !res.ok) {
+    // Fallback automático caso o SQL v170 ainda não tenha sido colado no Supabase
+    const legacyRes = await callSupabaseRpc("admin_set_account_verified", {
+      p_target_user_id: uid,
+      p_verified: cleanIds.length > 0,
+      p_badge_id: cleanIds[0] || "none"
+    });
+    if (!legacyRes || !legacyRes.ok) {
+      toast(res?.message || legacyRes?.message || "Erro ao aplicar selos (rode o SQL update_v170_multi_selos_verificacao.sql no Supabase).");
+      return null;
+    }
+    res = {
+      ok: true,
+      verified_account: cleanIds.length > 0,
+      verified_badge_id: cleanIds[0] || "",
+      verified_badge_ids: cleanIds,
+      max_visible_badges: cleanMax
+    };
+    const memberRow = (cachedUsersForAdmin || []).find(m => String(m.id) === uid);
+    if (memberRow) {
+      const nextPrivs = { ...(memberRow.custom_privileges || {}), verified_badge_ids: cleanIds, max_visible_badges: cleanMax };
+      try {
+        await shopRpcCall("admin_manage_member_full", {
+          p_target_id: uid,
+          p_full_name: memberRow.full_name || "",
+          p_email: memberRow.email || "",
+          p_role: normalizeCanonicalRole(memberRow.role || "user"),
+          p_coins: Number(memberRow.coins || 0),
+          p_is_verified: cleanIds.length > 0,
+          p_can_publish_blog: !!(memberRow.can_publish_blog || memberRow.can_publish_posts),
+          p_is_blocked: !!memberRow.is_blocked,
+          p_blocked_reason: memberRow.blocked_reason || "",
+          p_infinite_coins: !!memberRow.infinite_coins,
+          p_unlimited_shop: !!memberRow.unlimited_shop,
+          p_allowed_pages: Array.isArray(memberRow.allowed_pages) ? memberRow.allowed_pages : ["*"],
+          p_custom_privileges: nextPrivs,
+          p_verified_badge_id: cleanIds[0] || "none"
+        });
+        memberRow.custom_privileges = nextPrivs;
+      } catch (e) {}
+    }
   }
-  const meRow = (cachedUsersForAdmin || []).find(u => String(u.id) === myUid);
-  if (meRow) {
-    meRow.verified_account = !!res.verified_account;
-    meRow.verified_badge_id = res.verified_badge_id || "";
+
+  if (isSelf) {
+    try {
+      if (!cleanIds.length) localStorage.setItem(`csi_hide_own_badge_${uid}`, "1");
+      else localStorage.removeItem(`csi_hide_own_badge_${uid}`);
+    } catch (e) {}
+    if (currentProfile) {
+      currentProfile.verified_account = cleanIds.length > 0;
+      currentProfile.verified_badge_id = cleanIds[0] || null;
+      currentProfile.verified_badge_ids = cleanIds;
+      currentProfile.max_visible_badges = cleanMax;
+      if (currentProfile.custom_privileges && typeof currentProfile.custom_privileges === "object") {
+        currentProfile.custom_privileges.verified_badge_ids = cleanIds;
+        currentProfile.custom_privileges.max_visible_badges = cleanMax;
+      }
+    }
   }
+
+  const cachedRow = (cachedUsersForAdmin || []).find(u => String(u.id) === uid);
+  if (cachedRow) {
+    cachedRow.verified_account = cleanIds.length > 0;
+    cachedRow.verified_badge_id = cleanIds[0] || "";
+    cachedRow.verified_badge_ids = cleanIds;
+    cachedRow.max_visible_badges = cleanMax;
+    cachedRow.custom_privileges = { ...(cachedRow.custom_privileges || {}), verified_badge_ids: cleanIds, max_visible_badges: cleanMax };
+  }
+
   await loadVerifiedAccountsDirectory();
+  await loadVerificationBadgesCatalog(true);
   syncUniversalHeaderAndDrawerAvatars();
   syncMemberProfilePhotoSectionUi();
   syncAllSelfBadgePickersUi();
   renderAdminBadgeUsersAssignTable();
   renderAdminMembersTable();
   renderHomeBlogFeed();
-  const badgeObj = cleanId ? verificationBadgesById.get(cleanId) : null;
-  toast(badgeObj ? `☑️ Selo "${badgeObj.label}" ativado ao lado do seu nome!` : "🚫 Selo ao lado do nome ocultado.");
+  return res;
 }
 
-async function quickAssignUserVerificationBadge(userId, badgeId) {
+async function adminSelectMyVerificationBadge(badgeId) {
   if (!isAdminUser()) return toast("Apenas o Administrador pode alterar selos de verificação.");
+  const myUid = String(authSession?.user?.id || currentProfile?.id || "").trim();
+  if (!myUid) return toast("Sessão não identificada.");
+  const cleanId = String(badgeId || "").trim().toLowerCase();
+  if (!cleanId) return adminClearMyVerificationBadges();
+
+  const selfInfo = getCurrentUserEffectiveBadgesInfo();
+  const nextIds = [...selfInfo.badgeIds];
+  const idx = nextIds.indexOf(cleanId);
+  if (idx !== -1) nextIds.splice(idx, 1);
+  else nextIds.push(cleanId);
+
+  const ok = await adminSaveUserBadgesAndLimit(myUid, nextIds, selfInfo.maxVisible);
+  if (!ok) return;
+  const badgeObj = verificationBadgesById.get(cleanId);
+  toast(idx === -1 ? `☑️ Selo "${badgeObj?.label || cleanId}" adicionado (${nextIds.length} no total)!` : `➖ Selo "${badgeObj?.label || cleanId}" removido.`);
+}
+
+async function adminClearMyVerificationBadges() {
+  const myUid = String(authSession?.user?.id || currentProfile?.id || "").trim();
+  if (!myUid) return;
+  const selfInfo = getCurrentUserEffectiveBadgesInfo();
+  const ok = await adminSaveUserBadgesAndLimit(myUid, [], selfInfo.maxVisible);
+  if (ok) toast("🚫 Todos os selos da sua conta foram limpos.");
+}
+
+async function adminChangeMyMaxVisibleBadges(rawVal) {
+  const myUid = String(authSession?.user?.id || currentProfile?.id || "").trim();
+  if (!myUid) return;
+  const selfInfo = getCurrentUserEffectiveBadgesInfo();
+  const nextMax = normalizeMaxVisibleBadgesVal(rawVal);
+  const ok = await adminSaveUserBadgesAndLimit(myUid, selfInfo.badgeIds, nextMax);
+  if (ok) {
+    toast(nextMax === null ? "🔢 Exibição ao lado do seu nome voltou para o Padrão Global." : (nextMax === 0 ? "🚫 Selos ocultados ao lado do seu nome." : (nextMax >= 99 ? "☑️ Exibindo TODOS os seus selos ao lado do nome!" : `☑️ Exibindo até ${nextMax} selo(s) ao lado do seu nome!`)));
+  }
+}
+
+async function adminToggleUserVerificationBadge(userId, badgeId) {
+  if (!isAdminUser()) return toast("Apenas o Administrador pode alterar selos de verificação.");
+  const targetId = String(userId || "").trim();
+  const cleanId = String(badgeId || "").trim().toLowerCase();
+  if (!targetId || !cleanId) return;
+  if (authSession?.user?.id && targetId === String(authSession.user.id)) {
+    return adminSelectMyVerificationBadge(cleanId);
+  }
+  const member = (cachedUsersForAdmin || []).find(u => String(u.id) === targetId);
+  const curInfo = extractObjectVerificationBadgesInfo(member || {});
+  const nextIds = [...curInfo.badgeIds];
+  const idx = nextIds.indexOf(cleanId);
+  if (idx !== -1) nextIds.splice(idx, 1);
+  else nextIds.push(cleanId);
+
+  const ok = await adminSaveUserBadgesAndLimit(targetId, nextIds, curInfo.maxVisible);
+  if (!ok) return;
+  const bMeta = verificationBadgesById.get(cleanId);
+  toast(idx === -1 ? `☑️ Selo "${bMeta?.label || cleanId}" concedido para ${member?.full_name || "o usuário"} (${nextIds.length} selos)!` : `➖ Selo "${bMeta?.label || cleanId}" removido de ${member?.full_name || "o usuário"}.`);
+}
+
+async function adminClearUserVerificationBadges(userId) {
   const targetId = String(userId || "").trim();
   if (!targetId) return;
   if (authSession?.user?.id && targetId === String(authSession.user.id)) {
-    return adminSelectMyVerificationBadge(badgeId);
-  }
-  const cleanId = String(badgeId || "").trim().toLowerCase();
-  const res = await callSupabaseRpc("admin_set_account_verified", {
-    p_target_user_id: targetId,
-    p_verified: !!cleanId,
-    p_badge_id: cleanId || "none"
-  });
-  if (!res || !res.ok) {
-    return toast(res?.message || "Não foi possível atribuir o selo.");
+    return adminClearMyVerificationBadges();
   }
   const member = (cachedUsersForAdmin || []).find(u => String(u.id) === targetId);
-  if (member) {
-    member.verified_account = !!res.verified_account;
-    member.verified_badge_id = res.verified_badge_id || "";
+  const curInfo = extractObjectVerificationBadgesInfo(member || {});
+  const ok = await adminSaveUserBadgesAndLimit(targetId, [], curInfo.maxVisible);
+  if (ok) toast(`🚫 Selos removidos de ${member?.full_name || "o usuário"}.`);
+}
+
+async function adminChangeUserMaxVisibleBadges(userId, rawVal) {
+  const targetId = String(userId || "").trim();
+  if (!targetId) return;
+  if (authSession?.user?.id && targetId === String(authSession.user.id)) {
+    return adminChangeMyMaxVisibleBadges(rawVal);
   }
-  await loadVerifiedAccountsDirectory();
-  await loadVerificationBadgesCatalog(true);
-  renderAdminBadgeUsersAssignTable();
-  renderAdminMembersTable();
-  const bMeta = cleanId ? verificationBadgesById.get(cleanId) : null;
-  toast(bMeta ? `☑️ Selo "${bMeta.label}" definido para ${member?.full_name || "o usuário"}!` : `🚫 Selo removido de ${member?.full_name || "usuário"}.`);
+  const member = (cachedUsersForAdmin || []).find(u => String(u.id) === targetId);
+  const curInfo = extractObjectVerificationBadgesInfo(member || {});
+  const nextMax = normalizeMaxVisibleBadgesVal(rawVal);
+  const ok = await adminSaveUserBadgesAndLimit(targetId, curInfo.badgeIds, nextMax);
+  if (ok) {
+    toast(`🔢 Quantidade visível ao lado do nome de ${member?.full_name || "usuário"} atualizada!`);
+  }
+}
+
+async function quickAssignUserVerificationBadge(userId, badgeId) {
+  const cleanId = String(badgeId || "").trim().toLowerCase();
+  if (!cleanId) return adminClearUserVerificationBadges(userId);
+  return adminToggleUserVerificationBadge(userId, cleanId);
 }
 
 async function refreshBadgeAssignmentDirectory() {
@@ -14936,6 +15375,7 @@ async function refreshBadgeAssignmentDirectory() {
     if (Array.isArray(users)) cachedUsersForAdmin = users;
   } catch (e) {}
   await loadVerificationBadgesCatalog(true);
+  renderGlobalMaxVisibleBadgesBar();
   renderAdminBadgeUsersAssignTable();
   syncAllSelfBadgePickersUi();
 }
@@ -14947,6 +15387,7 @@ function renderAdminBadgeUsersAssignTable() {
     listEl.innerHTML = "";
     return;
   }
+  renderGlobalMaxVisibleBadgesBar();
   const q = String(document.getElementById("badgeQuickAssignSearchInput")?.value || "").trim().toLowerCase();
   const source = (Array.isArray(cachedUsersForAdmin) ? cachedUsersForAdmin : []).filter(u => !u.deleted_at);
   if (!source.length) {
@@ -14969,30 +15410,53 @@ function renderAdminBadgeUsersAssignTable() {
     const safeIdJs = escapeJsSingle(u.id || "");
     const isTargetMaster = !!u.is_super_master || String(u.email || "").toLowerCase() === SUPER_ADMIN_MASTER_EMAIL;
     const canModify = !isTargetMaster || callerIsSuper;
-    const isVerified = !!(u.is_verified || u.verified_account || u.verified_badge_id);
-    const curBadgeId = String(u.verified_badge_id || (isVerified ? "verified_pink" : "")).trim().toLowerCase();
+    const uInfo = extractObjectVerificationBadgesInfo(u);
+    const curIds = uInfo.badgeIds;
+    const curMaxVal = uInfo.maxVisible === null ? "" : String(uInfo.maxVisible);
     const avHtml = typeof renderUserAvatarHtml === "function" ? renderUserAvatarHtml(u.avatar_url || "", u.full_name || "U", "sz-sm") : "";
-    const liveBadgeSvg = curBadgeId ? renderVerificationBadgeById(curBadgeId, true, 16) : "";
+    const liveBadgeSvg = renderVerificationBadgesListHtml(curIds, uInfo.maxVisible, 16);
     const roleLabel = ROLE_TITLES[normalizeCanonicalRole(u.role || "user")] || u.role || "Usuário";
+
+    const badgeTogglesHtml = verificationBadgesCatalog.map(b => {
+      const safeBIdJs = escapeJsSingle(b.id);
+      const idx = curIds.indexOf(b.id);
+      const isSel = idx !== -1;
+      const miniSvg = sanitizeVerificationBadgeSvg(b.svg_markup, { sizePx: 14, tooltipText: formatVerificationBadgeTooltip(b) });
+      return `<button type="button" class="badge-mini-toggle ${isSel ? "active" : ""}" onclick="adminToggleUserVerificationBadge('${safeIdJs}', '${safeBIdJs}')" title="${escapeHtml(formatVerificationBadgeTooltip(b))}">${miniSvg}<span>${escapeHtml(b.label)}</span>${isSel ? `<span class="badge-order-pill">${idx + 1}º</span>` : ""}</button>`;
+    }).join("");
+
     return `
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; padding:9px 12px; border-radius:10px; background:rgba(15,23,42,0.85); border:1px solid rgba(148,163,184,0.2);">
-        <div style="min-width:200px; flex:1;">
-          <div class="csi-identity-inline">
-            ${avHtml}
-            <strong style="color:#f8fafc; font-size:0.9rem;">${escapeHtml(u.full_name || "Usuário")}</strong>
-            ${liveBadgeSvg}
-            <span style="font-size:0.7rem; color:#7dd3fc; font-weight:800;">• ${escapeHtml(roleLabel)}</span>
+      <div style="display:flex; flex-direction:column; gap:8px; padding:11px 13px; border-radius:11px; background:rgba(15,23,42,0.88); border:1px solid rgba(148,163,184,0.22);">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+          <div style="min-width:200px; flex:1;">
+            <div class="csi-identity-inline">
+              ${avHtml}
+              <strong style="color:#f8fafc; font-size:0.92rem;">${escapeHtml(u.full_name || "Usuário")}</strong>
+              ${liveBadgeSvg}
+              <span style="font-size:0.7rem; color:#7dd3fc; font-weight:800;">• ${escapeHtml(roleLabel)}</span>
+            </div>
+            <div style="font-size:0.74rem; color:#94a3b8; margin-top:2px;">${escapeHtml(u.email || "")}${u.public_user_id ? ` • @${escapeHtml(u.public_user_id)}` : ""} • <strong style="color:#fde047;">${curIds.length} selo(s) concedido(s)</strong></div>
           </div>
-          <div style="font-size:0.74rem; color:#94a3b8; margin-top:2px;">${escapeHtml(u.email || "")}${u.public_user_id ? ` • @${escapeHtml(u.public_user_id)}` : ""}</div>
-        </div>
-        <div style="display:flex; align-items:center; gap:8px;">
           ${canModify ? `
-            <select onchange="quickAssignUserVerificationBadge('${safeIdJs}', this.value)" style="min-width:210px; padding:6px 10px; font-size:0.8rem; font-weight:800; border-radius:9px; background:rgba(2,6,23,0.92); color:#fde047; border:1px solid rgba(250,204,21,0.48);">
-              <option value="" ${!curBadgeId ? "selected" : ""}>🚫 Nenhum (Sem selo)</option>
-              ${verificationBadgesCatalog.map(b => `<option value="${escapeHtml(b.id)}" ${curBadgeId === b.id ? "selected" : ""}>☑️ ${escapeHtml(b.label)} (${escapeHtml(b.color)})</option>`).join("")}
-            </select>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+              <label style="font-size:0.74rem; color:#cbd5e1; font-weight:800; display:inline-flex; align-items:center; gap:5px; margin:0;">
+                Ao lado do nome:
+                <select onchange="adminChangeUserMaxVisibleBadges('${safeIdJs}', this.value)" style="width:auto; padding:5px 8px; font-size:0.76rem; font-weight:800; border-radius:8px; background:rgba(2,6,23,0.94); color:#fde047; border:1px solid rgba(250,204,21,0.48);">
+                  <option value="" ${curMaxVal === "" ? "selected" : ""}>Padrão Global (${getEffectiveMaxVisibleCount(null) >= 99 ? "Todos" : getEffectiveMaxVisibleCount(null)})</option>
+                  <option value="0" ${curMaxVal === "0" ? "selected" : ""}>0 (Ocultar)</option>
+                  <option value="1" ${curMaxVal === "1" ? "selected" : ""}>1 selo</option>
+                  <option value="2" ${curMaxVal === "2" ? "selected" : ""}>2 selos</option>
+                  <option value="3" ${curMaxVal === "3" ? "selected" : ""}>3 selos</option>
+                  <option value="4" ${curMaxVal === "4" ? "selected" : ""}>4 selos</option>
+                  <option value="5" ${curMaxVal === "5" ? "selected" : ""}>5 selos</option>
+                  <option value="99" ${curMaxVal === "99" ? "selected" : ""}>Todos os selos</option>
+                </select>
+              </label>
+              ${curIds.length ? `<button type="button" class="btn-ghost btn-xs" onclick="adminClearUserVerificationBadges('${safeIdJs}')" title="Remover todos os selos desta pessoa">🚫 Limpar</button>` : ""}
+            </div>
           ` : `<span style="font-size:0.75rem; color:#fde047;">👑 Protegido</span>`}
         </div>
+        ${canModify ? `<div style="display:flex; flex-wrap:wrap; gap:6px; padding-top:4px; border-top:1px solid rgba(148,163,184,0.12);">${badgeTogglesHtml}</div>` : ""}
       </div>
     `;
   }).join("");
@@ -15238,6 +15702,17 @@ window.renderAdminBadgeUsersAssignTable = renderAdminBadgeUsersAssignTable;
 window.populateBadgeSelectElement = populateBadgeSelectElement;
 window.syncBadgeSelectInlinePreview = syncBadgeSelectInlinePreview;
 window.onSuperMemberBadgeSelectChange = onSuperMemberBadgeSelectChange;
+window.toggleSuperMemberBadgeChoice = toggleSuperMemberBadgeChoice;
+window.clearSuperMemberBadges = clearSuperMemberBadges;
+window.onSuperMemberMaxVisibleChange = onSuperMemberMaxVisibleChange;
+window.toggleCreateAccountBadgeChoice = toggleCreateAccountBadgeChoice;
+window.updateCreateAccountBadgesPreview = updateCreateAccountBadgesPreview;
+window.adminSetGlobalMaxVisibleBadges = adminSetGlobalMaxVisibleBadges;
+window.adminClearMyVerificationBadges = adminClearMyVerificationBadges;
+window.adminChangeMyMaxVisibleBadges = adminChangeMyMaxVisibleBadges;
+window.adminToggleUserVerificationBadge = adminToggleUserVerificationBadge;
+window.adminClearUserVerificationBadges = adminClearUserVerificationBadges;
+window.adminChangeUserMaxVisibleBadges = adminChangeUserMaxVisibleBadges;
 window.syncAdminBadgeColorInputs = syncAdminBadgeColorInputs;
 window.applyColorToDefaultBadgeTemplate = applyColorToDefaultBadgeTemplate;
 window.handleAdminBadgeSvgFileUpload = handleAdminBadgeSvgFileUpload;
@@ -15941,6 +16416,13 @@ function syncMemberProfilePhotoSectionUi() {
   }
   if (badgesStrip) {
     const parts = [];
+    const myVerInfo = getCurrentUserEffectiveBadgesInfo();
+    myVerInfo.badgeIds.forEach(bId => {
+      const bMeta = verificationBadgesById.get(bId);
+      if (!bMeta) return;
+      const miniSvg = sanitizeVerificationBadgeSvg(bMeta.svg_markup, { sizePx: 13, tooltipText: formatVerificationBadgeTooltip(bMeta) });
+      parts.push(`<span class="shop-avatar-badge" title="${escapeHtml(formatVerificationBadgeTooltip(bMeta))}" style="border-color:${escapeHtml(bMeta.color || "#38bdf8")}; color:#f8fafc;">${miniSvg}<span>${escapeHtml(bMeta.label)}</span></span>`);
+    });
     if (isComunicacaoUser()) {
       parts.push(`<span class="shop-avatar-badge" style="background:linear-gradient(135deg,#fb923c,#facc15); color:#050f24; border-color:#fde047; font-weight:900;">🦊 COMUNICAÇÃO &amp; DIVULGAÇÃO</span>`);
     }
@@ -16103,6 +16585,19 @@ function syncPlatformBrandingAndPhotoState(row) {
     allowCustomProfilePhoto = row.allow_custom_profile_photo;
     try { localStorage.setItem(PLATFORM_ALLOW_PHOTO_CACHE_KEY, allowCustomProfilePhoto ? "1" : "0"); } catch (e) {}
   }
+  if (row.max_visible_badges_default !== undefined && row.max_visible_badges_default !== null) {
+    const gm = normalizeMaxVisibleBadgesVal(row.max_visible_badges_default);
+    if (gm !== null) {
+      globalMaxVisibleBadges = gm;
+      try { localStorage.setItem(GLOBAL_MAX_VISIBLE_BADGES_CACHE_KEY, String(gm)); } catch (e) {}
+    }
+  } else if (row.branding_config?.maxVisibleBadgesDefault !== undefined) {
+    const gm = normalizeMaxVisibleBadgesVal(row.branding_config.maxVisibleBadgesDefault);
+    if (gm !== null) {
+      globalMaxVisibleBadges = gm;
+      try { localStorage.setItem(GLOBAL_MAX_VISIBLE_BADGES_CACHE_KEY, String(gm)); } catch (e) {}
+    }
+  }
   if (row.branding_config && typeof row.branding_config === "object") {
     platformBrandingConfig = row.branding_config;
     try { localStorage.setItem(PLATFORM_BRANDING_CACHE_KEY, JSON.stringify(platformBrandingConfig)); } catch (e) {}
@@ -16110,6 +16605,7 @@ function syncPlatformBrandingAndPhotoState(row) {
   }
   syncAdminBrandingStudioUi();
   syncMemberProfilePhotoSectionUi();
+  syncUniversalHeaderAndDrawerAvatars();
 }
 
 function applyCachedBrandingFromStorage() {

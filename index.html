@@ -1869,6 +1869,62 @@
       vertical-align: -3px;
       flex-shrink: 0;
     }
+    .csi-verified-badges-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 3px;
+      flex-wrap: nowrap;
+      white-space: nowrap;
+      vertical-align: middle;
+      flex-shrink: 0;
+      margin-left: 4px;
+    }
+    .csi-verified-badges-group .csi-verified-badge {
+      margin-left: 0 !important;
+      vertical-align: middle !important;
+    }
+    .csi-nav-user-inline .csi-verified-badges-group {
+      margin-left: 1px !important;
+      gap: 2px;
+    }
+    .badge-order-pill {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 20px;
+      height: 18px;
+      padding: 0 5px;
+      border-radius: 999px;
+      background: #facc15;
+      color: #050f24;
+      font-size: 0.65rem;
+      font-weight: 900;
+      margin-left: auto;
+      flex-shrink: 0;
+    }
+    .badge-mini-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.3);
+      background: rgba(15, 23, 42, 0.85);
+      color: #cbd5e1;
+      font-size: 0.72rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .badge-mini-toggle:hover {
+      border-color: rgba(56, 189, 248, 0.65);
+      color: #ffffff;
+    }
+    .badge-mini-toggle.active {
+      border-color: #facc15;
+      background: rgba(250, 204, 21, 0.18);
+      color: #fde047;
+    }
     .badge-picker-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
@@ -2462,11 +2518,11 @@
   const SUPABASE_KEY = "sb_publishable_XvY-BRmqI19BNPevoPUMLQ_UZoGHnam";
   (function () {
     try {
-      if (localStorage.getItem("csi_sw_clean_v169") !== "1" && "caches" in window) {
-        localStorage.setItem("csi_sw_clean_v169", "1");
+      if (localStorage.getItem("csi_sw_clean_v170") !== "1" && "caches" in window) {
+        localStorage.setItem("csi_sw_clean_v170", "1");
         caches.keys().then(function (keys) {
           keys.forEach(function (k) {
-            if (k && k.indexOf("v169") === -1) caches.delete(k);
+            if (k && k.indexOf("v170") === -1) caches.delete(k);
           });
         }).catch(function () {});
       }
@@ -3050,11 +3106,26 @@
       <div class="card hidden" id="memberMyBadgeSelectorCard" style="margin-bottom:16px; background:linear-gradient(145deg, rgba(14,28,62,0.94), rgba(6,14,34,0.98)); border:1.5px solid rgba(250,204,21,0.48);">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
           <div>
-            <span class="brand-pill" style="background:rgba(250,204,21,0.16); color:#fde047; border-color:rgba(250,204,21,0.45);">👑 SELO AO LADO DO NOME</span>
-            <h3 style="margin:5px 0 2px 0; font-size:1.05rem; color:#f8fafc;">☑️ Escolher Qual Selo de Verificação Aparece ao Lado do Meu Nome</h3>
-            <p style="margin:0; font-size:0.8rem; color:#94a3b8;">Toque em qualquer selo abaixo para ativá-lo imediatamente na barra superior, perfil, rankings, salas e publicações.</p>
+            <span class="brand-pill" style="background:rgba(250,204,21,0.16); color:#fde047; border-color:rgba(250,204,21,0.45);">👑 MÚLTIPLOS SELOS AO LADO DO NOME</span>
+            <h3 style="margin:5px 0 2px 0; font-size:1.05rem; color:#f8fafc;">☑️ Escolher Meus Selos e Quantos Aparecem ao Lado do Nome</h3>
+            <p style="margin:0; font-size:0.8rem; color:#94a3b8;">Toque em um ou mais selos na ordem desejada (1º, 2º, 3º...) e defina quantos aparecem ao lado do seu nome.</p>
           </div>
-          <button type="button" class="btn-purple btn-xs" onclick="navigateToRoute('/painel-de-controle/selos')">⚙️ Criar / Editar Selos SVG</button>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <label style="font-size:0.76rem; font-weight:800; color:#fde047; display:inline-flex; align-items:center; gap:6px; margin:0;">
+              Exibir ao lado do nome:
+              <select class="self-max-visible-badges-select" onchange="adminChangeMyMaxVisibleBadges(this.value)" style="width:auto; padding:5px 8px; font-size:0.76rem; font-weight:800; border-radius:8px; background:rgba(2,6,23,0.92); color:#fde047; border:1px solid rgba(250,204,21,0.48);">
+                <option value="">Padrão Global</option>
+                <option value="0">0 (Ocultar)</option>
+                <option value="1">1 selo</option>
+                <option value="2">2 selos</option>
+                <option value="3">3 selos</option>
+                <option value="4">4 selos</option>
+                <option value="5">5 selos</option>
+                <option value="99">Todos os selos</option>
+              </select>
+            </label>
+            <button type="button" class="btn-purple btn-xs" onclick="navigateToRoute('/painel-de-controle/selos')">⚙️ Painel Completo de Selos</button>
+          </div>
         </div>
         <div id="memberMyBadgeVisualGrid" class="badge-picker-grid"></div>
       </div>
@@ -3574,12 +3645,22 @@
       <div class="card hidden" id="adminOverviewMyBadgeQuickCard" style="margin-bottom:16px; border:1.5px solid rgba(250,204,21,0.48); background:linear-gradient(145deg, rgba(14,28,62,0.95), rgba(6,14,34,0.98));">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:8px;">
           <div>
-            <span class="brand-pill" style="background:rgba(250,204,21,0.18); color:#fde047; border-color:rgba(250,204,21,0.45);">☑️ SELO DE VERIFICAÇÃO ATIVO</span>
-            <h3 style="margin:5px 0 2px 0; font-size:1.04rem; color:#f8fafc;">Escolher Qual Selo Aparece ao Lado do Nome</h3>
-            <p style="margin:0; font-size:0.8rem; color:#cbd5e1;">Clique em um selo para aplicar na sua conta agora ou abra o painel completo para escolher o selo de qualquer usuário.</p>
+            <span class="brand-pill" style="background:rgba(250,204,21,0.18); color:#fde047; border-color:rgba(250,204,21,0.45);">☑️ MÚLTIPLOS SELOS DE VERIFICAÇÃO</span>
+            <h3 style="margin:5px 0 2px 0; font-size:1.04rem; color:#f8fafc;">Meus Selos e Quantidade Exibida ao Lado do Nome</h3>
+            <p style="margin:0; font-size:0.8rem; color:#cbd5e1;">Clique em quantos selos desejar (na ordem 1º, 2º, 3º...) e defina quantos aparecem ao lado do nome.</p>
           </div>
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="btn-gold btn-sm" onclick="navigateAdminSubRoute('/painel-de-controle/selos')">☑️ Painel Completo de Selos &amp; Contas</button>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <select class="self-max-visible-badges-select" onchange="adminChangeMyMaxVisibleBadges(this.value)" title="Quantos selos aparecem ao lado do meu nome" style="width:auto; padding:5px 8px; font-size:0.76rem; font-weight:800; border-radius:8px; background:rgba(2,6,23,0.92); color:#fde047; border:1px solid rgba(250,204,21,0.48);">
+              <option value="">Exibir: Padrão Global</option>
+              <option value="0">Exibir: 0 (Ocultar)</option>
+              <option value="1">Exibir: 1 selo</option>
+              <option value="2">Exibir: 2 selos</option>
+              <option value="3">Exibir: 3 selos</option>
+              <option value="4">Exibir: 4 selos</option>
+              <option value="5">Exibir: 5 selos</option>
+              <option value="99">Exibir: Todos</option>
+            </select>
+            <button type="button" class="btn-gold btn-sm" onclick="navigateAdminSubRoute('/painel-de-controle/selos')">☑️ Atribuir Selos às Pessoas</button>
           </div>
         </div>
         <div id="overviewSelfBadgeVisualGrid" class="badge-picker-grid"></div>
@@ -4842,19 +4923,42 @@
         <div class="card card-teacher" style="border:1.5px solid rgba(56,189,248,0.52); background:linear-gradient(160deg, rgba(12,26,58,0.96), rgba(5,12,30,0.99));">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
             <div>
-              <span class="brand-pill" style="background:rgba(56,189,248,0.18); color:#7dd3fc; border-color:rgba(56,189,248,0.45);">🎯 ESCOLHA RÁPIDA EM 1 CLIQUE</span>
-              <h2 style="margin:6px 0 2px 0; font-size:1.38rem;">☑️ Escolher Qual Selo Aparece ao Lado do Nome</h2>
-              <p style="margin:0; font-size:0.84rem; color:#94a3b8;">Selecione abaixo o selo que aparece ao lado do <strong>seu nome</strong> ou escolha diretamente o selo de <strong>qualquer usuário cadastrado</strong>.</p>
+              <span class="brand-pill" style="background:rgba(56,189,248,0.18); color:#7dd3fc; border-color:rgba(56,189,248,0.45);">🎯 MÚLTIPLOS SELOS POR PESSOA • 1 CLIQUE</span>
+              <h2 style="margin:6px 0 2px 0; font-size:1.38rem;">☑️ Dar Mais de Um Selo por Pessoa e Definir Quantos Aparecem ao Lado do Nome</h2>
+              <p style="margin:0; font-size:0.84rem; color:#94a3b8;">Clique nos selos na ordem em que devem aparecer (<strong>1º, 2º, 3º...</strong>) e defina quantos selos ficam visíveis ao lado do nome (globalmente ou individualmente para cada pessoa).</p>
             </div>
             <button type="button" class="btn-ghost btn-sm" onclick="refreshBadgeAssignmentDirectory()">🔄 Atualizar Contas</button>
           </div>
 
+          <div style="padding:12px 14px; border-radius:12px; background:rgba(8,22,52,0.92); border:1px solid rgba(56,189,248,0.38); margin-bottom:14px; display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+            <div>
+              <div style="font-weight:900; color:#7dd3fc; font-size:0.9rem;">🔢 Padrão Global: Quantos selos aparecem ao lado do nome</div>
+              <div style="font-size:0.76rem; color:#94a3b8;">Aplica-se a todas as pessoas que estiverem marcadas como "Padrão Global" (você também pode definir um número específico por pessoa abaixo).</div>
+            </div>
+            <div id="globalMaxVisibleBadgesBtnGroup" style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;"></div>
+          </div>
+
           <div style="padding:14px; border-radius:14px; background:rgba(5,14,34,0.82); border:1px solid rgba(250,204,21,0.38); margin-bottom:14px;">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
-              <div style="font-weight:900; color:#fde047; font-size:0.94rem;">👑 Meu Selo ao Lado do Nome:</div>
-              <div class="csi-identity-inline" style="padding:4px 12px; border-radius:999px; background:rgba(15,23,42,0.92); border:1px solid rgba(148,163,184,0.28);">
-                <strong id="adminSelfBadgePreviewName" style="color:#f8fafc; font-size:0.92rem;">Minha Conta</strong>
-                <span id="adminSelfBadgePreviewInline"></span>
+              <div style="font-weight:900; color:#fde047; font-size:0.94rem;">👑 Meus Selos ao Lado do Nome:</div>
+              <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <label style="font-size:0.75rem; color:#cbd5e1; font-weight:800; display:inline-flex; align-items:center; gap:6px; margin:0;">
+                  Exibir no meu nome:
+                  <select class="self-max-visible-badges-select" onchange="adminChangeMyMaxVisibleBadges(this.value)" style="width:auto; padding:4px 8px; font-size:0.75rem; font-weight:800; border-radius:8px; background:rgba(2,6,23,0.92); color:#fde047; border:1px solid rgba(250,204,21,0.48);">
+                    <option value="">Padrão Global</option>
+                    <option value="0">0 (Ocultar)</option>
+                    <option value="1">1 selo</option>
+                    <option value="2">2 selos</option>
+                    <option value="3">3 selos</option>
+                    <option value="4">4 selos</option>
+                    <option value="5">5 selos</option>
+                    <option value="99">Todos os selos</option>
+                  </select>
+                </label>
+                <div class="csi-identity-inline" style="padding:4px 12px; border-radius:999px; background:rgba(15,23,42,0.92); border:1px solid rgba(148,163,184,0.28);">
+                  <strong id="adminSelfBadgePreviewName" style="color:#f8fafc; font-size:0.92rem;">Minha Conta</strong>
+                  <span id="adminSelfBadgePreviewInline"></span>
+                </div>
               </div>
             </div>
             <div id="adminSelfBadgeVisualGrid" class="badge-picker-grid"></div>
@@ -4862,10 +4966,13 @@
 
           <div style="padding:14px; border-radius:14px; background:rgba(5,14,34,0.78); border:1px solid rgba(56,189,248,0.3);">
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:10px;">
-              <div style="font-weight:900; color:#7dd3fc; font-size:0.94rem;">👥 Escolher Selo por Usuário (Troca Instantânea)</div>
+              <div>
+                <div style="font-weight:900; color:#7dd3fc; font-size:0.94rem;">👥 Selos e Quantidade Visível por Pessoa (Clique para Adicionar / Remover Selos)</div>
+                <div style="font-size:0.75rem; color:#94a3b8;">Toque em quantos selos quiser para cada pessoa. O número dourado (1º, 2º, 3º...) indica a ordem em que aparecem ao lado do nome.</div>
+              </div>
               <input type="text" id="badgeQuickAssignSearchInput" oninput="renderAdminBadgeUsersAssignTable()" placeholder="🔎 Filtrar usuário por nome, @id, e-mail ou cargo..." style="max-width:340px; width:100%;">
             </div>
-            <div id="badgeQuickAssignUsersList" style="display:flex; flex-direction:column; gap:8px; max-height:360px; overflow-y:auto;">
+            <div id="badgeQuickAssignUsersList" style="display:flex; flex-direction:column; gap:10px; max-height:460px; overflow-y:auto;">
               <div style="color:var(--text-muted); font-size:0.84rem;">Carregando lista de usuários...</div>
             </div>
           </div>
@@ -5608,7 +5715,7 @@
 
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", function () {
-        navigator.serviceWorker.register("/sw.js?v=169", { updateViaCache: "none" }).then(function (reg) {
+        navigator.serviceWorker.register("/sw.js?v=170", { updateViaCache: "none" }).then(function (reg) {
           try { reg.update(); } catch (e) {}
         }).catch(function () {});
       });
@@ -5755,13 +5862,30 @@
 
       <div style="margin:12px 0; padding:12px; border-radius:12px; background:rgba(5,14,34,0.78); border:1px solid rgba(56,189,248,0.35);">
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
-          <label for="smVerifiedBadgeSelect" style="margin:0; font-weight:900; color:#fde047; font-size:0.88rem;">☑️ Selo de Verificação SVG (Exclusivo Admin)</label>
-          <button type="button" class="btn-ghost btn-xs" onclick="closeSuperMemberModal(); navigateAdminSubRoute('/painel-de-controle/selos');">⚙️ Gerenciar Catálogo de Selos</button>
+          <div>
+            <label style="margin:0; font-weight:900; color:#fde047; font-size:0.88rem; display:block;">☑️ Selos de Verificação SVG desta Pessoa (Clique em 1 ou mais selos)</label>
+            <span style="font-size:0.74rem; color:#94a3b8;">A ordem de seleção define 1º, 2º, 3º... ao lado do nome.</span>
+          </div>
+          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <label for="smMaxVisibleBadgesSelect" style="font-size:0.75rem; font-weight:800; color:#7dd3fc; margin:0;">Quantos exibir ao lado do nome:</label>
+            <select id="smMaxVisibleBadgesSelect" onchange="onSuperMemberMaxVisibleChange()" style="width:auto; padding:5px 8px; font-size:0.76rem; font-weight:800; border-radius:8px; background:rgba(2,6,23,0.92); color:#fde047; border:1px solid rgba(250,204,21,0.48);">
+              <option value="">Padrão Global</option>
+              <option value="0">0 (Ocultar ao lado do nome)</option>
+              <option value="1">1 selo</option>
+              <option value="2">2 selos</option>
+              <option value="3">3 selos</option>
+              <option value="4">4 selos</option>
+              <option value="5">5 selos</option>
+              <option value="99">Todos os selos</option>
+            </select>
+            <button type="button" class="btn-ghost btn-xs" onclick="closeSuperMemberModal(); navigateAdminSubRoute('/painel-de-controle/selos');">⚙️ Catálogo</button>
+          </div>
         </div>
-        <div style="display:flex; align-items:center; gap:10px; margin-top:8px;">
-          <select id="smVerifiedBadgeSelect" onchange="onSuperMemberBadgeSelectChange(this.value)" style="flex:1;"></select>
-          <span id="smVerifiedBadgePreview" style="min-width:28px; display:inline-flex; align-items:center; justify-content:center;"></span>
+        <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px; margin-top:8px; padding:6px 10px; border-radius:8px; background:rgba(15,23,42,0.75);">
+          <span style="font-size:0.76rem; color:#cbd5e1; font-weight:700;">Prévia ao lado do nome:</span>
+          <span id="smVerifiedBadgePreview" style="min-height:24px; display:inline-flex; align-items:center; gap:6px;"></span>
         </div>
+        <select id="smVerifiedBadgeSelect" class="hidden"></select>
         <div id="smVerifiedBadgeVisualGrid" class="badge-picker-grid"></div>
         <input type="checkbox" id="smVerifiedChk" class="hidden">
       </div>
@@ -5921,11 +6045,25 @@
           <input type="checkbox" id="caUnlimitedShopChk"> 🛒 Acesso Ilimitado a todos os itens da Loja sem gastar moedas
         </label>
         <div style="margin-top:4px; padding-top:8px; border-top:1px solid rgba(148,163,184,0.18);">
-          <label for="caVerifiedBadgeSelect" style="font-size:0.82rem; font-weight:800; color:#c084fc; display:block; margin-bottom:5px;">☑️ Selo de Verificação Inicial</label>
-          <div style="display:flex; align-items:center; gap:8px;">
-            <select id="caVerifiedBadgeSelect" onchange="syncBadgeSelectInlinePreview('caVerifiedBadgeSelect', 'caVerifiedBadgePreview'); document.getElementById('caVerifiedBadgeChk').checked = !!this.value;" style="flex:1;"></select>
-            <span id="caVerifiedBadgePreview" style="min-width:24px; display:inline-flex; align-items:center; justify-content:center;"></span>
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+            <label style="font-size:0.82rem; font-weight:800; color:#c084fc; margin:0;">☑️ Selos de Verificação Iniciais (pode marcar mais de um)</label>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <label for="caMaxVisibleBadgesSelect" style="font-size:0.74rem; color:#fde047; font-weight:800; margin:0;">Ao lado do nome:</label>
+              <select id="caMaxVisibleBadgesSelect" onchange="updateCreateAccountBadgesPreview()" style="width:auto; padding:4px 8px; font-size:0.75rem; font-weight:800; border-radius:8px; background:rgba(2,6,23,0.92); color:#fde047; border:1px solid rgba(250,204,21,0.48);">
+                <option value="">Padrão Global</option>
+                <option value="0">0 (Ocultar)</option>
+                <option value="1">1 selo</option>
+                <option value="2">2 selos</option>
+                <option value="3">3 selos</option>
+                <option value="4">4 selos</option>
+                <option value="5">5 selos</option>
+                <option value="99">Todos</option>
+              </select>
+              <span id="caVerifiedBadgePreview" style="min-width:24px; display:inline-flex; align-items:center; justify-content:center;"></span>
+            </div>
           </div>
+          <select id="caVerifiedBadgeSelect" class="hidden"></select>
+          <div id="caVerifiedBadgeVisualGrid" style="display:flex; flex-wrap:wrap; gap:6px;"></div>
           <input type="checkbox" id="caVerifiedBadgeChk" class="hidden">
         </div>
       </div>
@@ -5938,6 +6076,6 @@
   </div>
 </div>
 
-<script src="/app.js?v=169"></script>
+<script src="/app.js?v=170"></script>
 </body>
 </html>
