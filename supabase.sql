@@ -11895,9 +11895,79 @@ NOTIFY pgrst, 'reload schema';
 
 -- =============================================================================
 -- Educação SP • CSI Torneio
--- update_v170_multi_selos_verificacao.sql
--- Múltiplos Selos de Verificação por Pessoa + Limite Configurável de Selos ao Lado do Nome
+-- update_v170_multi_selos_verificacao.sql (inclui v171: Selos em SVG ou PNG + Múltiplos Selos)
+-- Múltiplos Selos por Pessoa + Quantidade Visível ao Lado do Nome + Suporte a SVG e PNG
 -- =============================================================================
+
+-- 0. Atualiza validador/sanitizador para aceitar TANTO SVG seguro QUANTO PNG/WebP (Data URL ou HTTPS)
+CREATE OR REPLACE FUNCTION public.csi_sanitize_badge_svg(p_svg text)
+RETURNS text
+LANGUAGE plpgsql
+IMMUTABLE
+SET search_path = public
+AS $$
+DECLARE
+  v_raw text := trim(coalesce(p_svg, ''));
+  v_compact text;
+  v_svg text;
+  v_tag text;
+BEGIN
+  IF v_raw = '' THEN
+    RAISE EXCEPTION 'O conteúdo do selo (SVG ou PNG) não pode estar vazio.';
+  END IF;
+
+  IF length(v_raw) > 262144 THEN
+    RAISE EXCEPTION 'O arquivo do selo excede o limite máximo permitido (256 KB). Use a conversão automática para PNG leve no painel.';
+  END IF;
+
+  -- Caso 1: Data URL de imagem raster segura (PNG, WebP ou JPEG base64)
+  IF v_raw ~* '^data:image/(png|webp|jpeg|jpg);base64,' THEN
+    v_compact := regexp_replace(v_raw, '[[:space:]]+', '', 'g');
+    IF v_compact !~* '^data:image/(png|webp|jpeg|jpg);base64,[A-Za-z0-9+/=]+$' THEN
+      RAISE EXCEPTION 'Imagem PNG/WebP em formato Base64 inválido.';
+    END IF;
+    RETURN v_compact;
+  END IF;
+
+  -- Caso 2: URL pública segura de imagem PNG/WebP (ex.: Supabase Storage ou /icons/)
+  IF v_raw ~* '^(https://[a-zA-Z0-9._/-]+\.(png|webp|jpg|jpeg)(\?[a-zA-Z0-9=&_.-]+)?|/(icons|logos)/[a-zA-Z0-9._/-]+\.(png|webp|svg)(\?[a-zA-Z0-9=&_.-]+)?)$' THEN
+    RETURN v_raw;
+  END IF;
+
+  -- Caso 3: Código vetorial <svg>...</svg> sanitizado contra XSS
+  v_svg := v_raw;
+  v_svg := regexp_replace(v_svg, '<\?xml.*?\?>', '', 'gi');
+  v_svg := regexp_replace(v_svg, '<!DOCTYPE[^>]*>', '', 'gi');
+  v_svg := regexp_replace(v_svg, '<!--.*?-->', '', 'gi');
+
+  FOREACH v_tag IN ARRAY ARRAY[
+    'script','foreignobject','iframe','object','embed','audio','video',
+    'canvas','applet','link','meta','base','form','input','button','textarea','style'
+  ]
+  LOOP
+    v_svg := regexp_replace(v_svg, '<[[:space:]]*' || v_tag || '([[:space:]/>][^>]*)?>.*?<[[:space:]]*/[[:space:]]*' || v_tag || '[[:space:]]*>', '', 'gi');
+    v_svg := regexp_replace(v_svg, '<[[:space:]]*/?[[:space:]]*' || v_tag || '([[:space:]/>][^>]*)?>', '', 'gi');
+  END LOOP;
+
+  v_svg := regexp_replace(v_svg, '<[[:space:]]*/?[[:space:]]*(image|use|a|animate|animatetransform|animatemotion|set)([[:space:]/>][^>]*)?>', '', 'gi');
+  v_svg := regexp_replace(v_svg, '[[:space:]]on[a-z0-9_]+[[:space:]]*=[[:space:]]*("[^"]*"|''[^'']*''|[^[:space:]>]+)', '', 'gi');
+  v_svg := regexp_replace(v_svg, '[[:space:]](xlink:)?href[[:space:]]*=[[:space:]]*("[^"]*"|''[^'']*''|[^[:space:]>]+)', '', 'gi');
+  v_svg := regexp_replace(v_svg, '[[:space:]]src[[:space:]]*=[[:space:]]*("[^"]*"|''[^'']*''|[^[:space:]>]+)', '', 'gi');
+  v_svg := regexp_replace(v_svg, '(javascript|vbscript)[[:space:]]*:', 'blocked:', 'gi');
+  v_svg := regexp_replace(v_svg, 'data[[:space:]]*:[[:space:]]*text/html', 'blocked:', 'gi');
+  v_svg := regexp_replace(v_svg, 'expression[[:space:]]*\(', 'blocked(', 'gi');
+  v_svg := regexp_replace(v_svg, 'url[[:space:]]*\([[:space:]]*[''"]?[[:space:]]*(https?:|//|data:)', 'url(#blocked', 'gi');
+
+  v_svg := coalesce((regexp_match(v_svg, '<svg[[:space:]>].*</svg>', 'i'))[1], '');
+  v_svg := trim(v_svg);
+
+  IF v_svg = '' OR v_svg !~* '^<svg[[:space:]>]' OR v_svg !~* '</svg>$' THEN
+    RAISE EXCEPTION 'Formato inválido. Envie um arquivo .PNG transparente ou um código <svg>...</svg> válido.';
+  END IF;
+
+  RETURN v_svg;
+END;
+$$;
 
 -- 1. Novas colunas em profiles, platform_config, site_posts e site_post_comments
 ALTER TABLE public.profiles

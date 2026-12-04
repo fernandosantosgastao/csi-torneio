@@ -2518,11 +2518,11 @@
   const SUPABASE_KEY = "sb_publishable_XvY-BRmqI19BNPevoPUMLQ_UZoGHnam";
   (function () {
     try {
-      if (localStorage.getItem("csi_sw_clean_v170") !== "1" && "caches" in window) {
-        localStorage.setItem("csi_sw_clean_v170", "1");
+      if (localStorage.getItem("csi_sw_clean_v171") !== "1" && "caches" in window) {
+        localStorage.setItem("csi_sw_clean_v171", "1");
         caches.keys().then(function (keys) {
           keys.forEach(function (k) {
-            if (k && k.indexOf("v170") === -1) caches.delete(k);
+            if (k && k.indexOf("v171") === -1) caches.delete(k);
           });
         }).catch(function () {});
       }
@@ -4981,9 +4981,9 @@
         <div class="card card-teacher" style="border:1.5px solid rgba(250,204,21,0.48); background:linear-gradient(160deg, rgba(14,28,62,0.95), rgba(6,14,34,0.98));">
           <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
             <div>
-              <span class="brand-pill" style="background:rgba(250,204,21,0.16); color:#fde047; border-color:rgba(250,204,21,0.45);">👑 EXCLUSIVO ADMIN • ANTI-XSS ATIVO</span>
-              <h2 style="margin:6px 0 2px 0; font-size:1.42rem;">☑️ Catálogo de Selos de Verificação em SVG</h2>
-              <p style="margin:0; font-size:0.84rem; color:#94a3b8;">Cadastre, personalize e atribua selos SVG exclusivos com cores e significados próprios (exibidos automaticamente no tooltip de todo o site).</p>
+              <span class="brand-pill" style="background:rgba(250,204,21,0.16); color:#fde047; border-color:rgba(250,204,21,0.45);">👑 EXCLUSIVO ADMIN • SUPORTA SVG E PNG</span>
+              <h2 style="margin:6px 0 2px 0; font-size:1.42rem;">☑️ Catálogo de Selos de Verificação (SVG ou PNG)</h2>
+              <p style="margin:0; font-size:0.84rem; color:#94a3b8;">Cadastre selos em <strong>SVG vetorial</strong> ou <strong>PNG com fundo transparente</strong>. Arquivos PNG ou SVGs muito grandes são otimizados automaticamente para carregar rápido em todo o site.</p>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;">
               <button type="button" class="btn-outline btn-sm" onclick="navigateAdminSubRoute('/painel-de-controle/cargos-e-convites')">👥 Atribuir aos Membros</button>
@@ -5018,13 +5018,14 @@
 
             <div class="form-group" style="margin-top:8px;">
               <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
-                <label for="badgeFormSvgTextarea" style="margin:0;">Código SVG do Selo (Sanitizado automaticamente contra scripts/XSS) *</label>
-                <div style="display:flex; gap:8px; align-items:center;">
-                  <input type="file" id="badgeFormFileInput" accept=".svg,image/svg+xml" class="hidden" onchange="handleAdminBadgeSvgFileUpload(this)">
-                  <button type="button" class="btn-outline btn-xs" onclick="document.getElementById('badgeFormFileInput')?.click()">📂 Enviar arquivo .SVG</button>
+                <label for="badgeFormSvgTextarea" style="margin:0;">Código SVG ou Imagem PNG (Data URL / Upload direto) *</label>
+                <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                  <input type="file" id="badgeFormFileInput" accept=".png,.svg,.webp,image/png,image/svg+xml,image/webp" class="hidden" onchange="handleAdminBadgeSvgFileUpload(this)">
+                  <button type="button" class="btn-gold btn-xs" onclick="document.getElementById('badgeFormFileInput')?.click()">📂 Enviar .PNG ou .SVG</button>
+                  <button type="button" class="btn-outline btn-xs" onclick="convertCurrentBadgeFormSvgToPng()" title="Converte um SVG muito grande em um PNG transparente super leve">⚡ Converter SVG em PNG Leve</button>
                 </div>
               </div>
-              <textarea id="badgeFormSvgTextarea" rows="4" placeholder="<svg xmlns=&quot;http://www.w3.org/2000/svg&quot; viewBox=&quot;0 0 24 24&quot;>...</svg>" oninput="updateAdminBadgeFormLivePreview()" style="font-family:monospace; font-size:0.8rem;" required></textarea>
+              <textarea id="badgeFormSvgTextarea" rows="4" placeholder="Cole o código <svg>...</svg> ou clique em &quot;📂 Enviar .PNG ou .SVG&quot; acima..." oninput="updateAdminBadgeFormLivePreview()" style="font-family:monospace; font-size:0.8rem;" required></textarea>
             </div>
 
             <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-top:10px; padding:12px 14px; border-radius:12px; background:rgba(15,23,42,0.88); border:1px solid rgba(250,204,21,0.3);">
@@ -5715,7 +5716,7 @@
 
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", function () {
-        navigator.serviceWorker.register("/sw.js?v=170", { updateViaCache: "none" }).then(function (reg) {
+        navigator.serviceWorker.register("/sw.js?v=171", { updateViaCache: "none" }).then(function (reg) {
           try { reg.update(); } catch (e) {}
         }).catch(function () {});
       });
@@ -6076,6 +6077,6 @@
   </div>
 </div>
 
-<script src="/app.js?v=170"></script>
+<script src="/app.js?v=171"></script>
 </body>
 </html>

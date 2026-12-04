@@ -4386,11 +4386,37 @@ const ALLOWED_BADGE_SVG_TAGS = new Set([
   "defs", "lineargradient", "radialgradient", "stop", "clippath", "mask"
 ]);
 
+function isSafeBadgeImageSource(rawInput) {
+  const s = String(rawInput || "").trim();
+  if (!s || s.length > 262144) return "";
+  if (/^data:image\/(png|webp|jpeg|jpg);base64,/i.test(s)) {
+    const compact = s.replace(/\s+/g, "");
+    if (/^data:image\/(png|webp|jpeg|jpg);base64,[A-Za-z0-9+/=]+$/i.test(compact)) {
+      return compact;
+    }
+    return "";
+  }
+  if (/^(https:\/\/[a-zA-Z0-9._/-]+\.(png|webp|jpg|jpeg)(\?[a-zA-Z0-9=&_.-]+)?|\/(icons|logos)\/[a-zA-Z0-9._/-]+\.(png|webp|svg)(\?[a-zA-Z0-9=&_.-]+)?)$/i.test(s)) {
+    return s;
+  }
+  return "";
+}
+
 function sanitizeVerificationBadgeSvg(rawSvg, options = {}) {
   const sizePx = Math.max(12, Math.min(64, Number(options.sizePx || 16) || 16));
   const tooltipText = String(options.tooltipText || "").trim();
+  const forStorage = !!options.forStorage;
   let cleaned = String(rawSvg || "").trim();
-  if (!cleaned || cleaned.length > 32768) return "";
+  if (!cleaned) return "";
+
+  const safeImgSrc = isSafeBadgeImageSource(cleaned);
+  if (safeImgSrc) {
+    if (forStorage) return safeImgSrc;
+    const altTxt = tooltipText || "Conta Verificada";
+    return `<img src="${escapeHtml(safeImgSrc)}" class="csi-verified-badge csi-verified-badge-img" data-badge-icon="1" width="${sizePx}" height="${sizePx}" alt="${escapeHtml(altTxt)}" draggable="false" style="width:${sizePx}px; height:${sizePx}px; object-fit:contain; display:inline-block; vertical-align:-3px; flex-shrink:0;">`;
+  }
+
+  if (cleaned.length > 262144) return "";
 
   cleaned = cleaned
     .replace(/<\?xml[\s\S]*?\?>/gi, "")
@@ -4461,12 +4487,19 @@ function sanitizeVerificationBadgeSvg(rawSvg, options = {}) {
 
       sanitizeNode(root);
       root.setAttribute("xmlns", "http://www.w3.org/2000/svg");
-      root.setAttribute("width", String(sizePx));
-      root.setAttribute("height", String(sizePx));
       if (!root.getAttribute("viewBox")) {
         root.setAttribute("viewBox", "0 0 24 24");
       }
       root.setAttribute("preserveAspectRatio", "xMidYMid meet");
+      if (forStorage) {
+        root.removeAttribute("class");
+        root.removeAttribute("style");
+        root.removeAttribute("focusable");
+        root.removeAttribute("aria-label");
+        return new XMLSerializer().serializeToString(root);
+      }
+      root.setAttribute("width", String(sizePx));
+      root.setAttribute("height", String(sizePx));
       root.setAttribute("class", "csi-verified-badge");
       root.setAttribute("focusable", "false");
       root.setAttribute("style", `width:${sizePx}px; height:${sizePx}px; display:inline-block; vertical-align:-3px; flex-shrink:0;`);
@@ -15508,25 +15541,139 @@ function applyColorToDefaultBadgeTemplate() {
   }
 }
 
-function handleAdminBadgeSvgFileUpload(input) {
+function rasterizeBadgeImageUrlToPngDataUrl(objectOrDataUrl, targetSize = 128) {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const natW = Math.max(1, img.naturalWidth || img.width || targetSize);
+        const natH = Math.max(1, img.naturalHeight || img.height || targetSize);
+        const renderAt = (boxSize) => {
+          const canvas = document.createElement("canvas");
+          canvas.dataset.internalExport = "1";
+          canvas.width = boxSize;
+          canvas.height = boxSize;
+          const ctx = canvas.getContext("2d");
+          ctx.clearRect(0, 0, boxSize, boxSize);
+          const scale = Math.min(boxSize / natW, boxSize / natH);
+          const drawW = Math.max(1, Math.round(natW * scale));
+          const drawH = Math.max(1, Math.round(natH * scale));
+          const dx = Math.round((boxSize - drawW) / 2);
+          const dy = Math.round((boxSize - drawH) / 2);
+          ctx.drawImage(img, dx, dy, drawW, drawH);
+          return canvas.toDataURL("image/png");
+        };
+        let out = renderAt(targetSize);
+        if (out.length > 120000) out = renderAt(96);
+        if (out.length > 180000) out = renderAt(64);
+        resolve(out);
+      } catch (e) {
+        resolve("");
+      }
+    };
+    img.onerror = () => resolve("");
+    img.src = objectOrDataUrl;
+  });
+}
+
+async function handleAdminBadgeSvgFileUpload(input) {
   const file = input?.files?.[0];
   if (input) input.value = "";
   if (!file) return;
-  if (file.size > 32768) return toast("O arquivo SVG deve ter no máximo 32 KB.");
+  const fName = String(file.name || "").toLowerCase();
+  const fType = String(file.type || "").toLowerCase();
+  const isSvgFile = fType.includes("svg") || fName.endsWith(".svg");
+
+  if (!isSvgFile) {
+    const objUrl = URL.createObjectURL(file);
+    try {
+      const pngDataUrl = await rasterizeBadgeImageUrlToPngDataUrl(objUrl, 128);
+      if (!pngDataUrl || !isSafeBadgeImageSource(pngDataUrl)) {
+        toast("⚠️ Não foi possível processar esta imagem. Envie um arquivo .PNG, .WEBP ou .SVG válido.");
+        return;
+      }
+      const svgEl = document.getElementById("badgeFormSvgTextarea");
+      if (svgEl) svgEl.value = pngDataUrl;
+      updateAdminBadgeFormLivePreview();
+      const kb = (pngDataUrl.length / 1024).toFixed(1);
+      toast(`✅ Selo PNG com transparência otimizado (${kb} KB) e pronto para salvar!`);
+    } finally {
+      URL.revokeObjectURL(objUrl);
+    }
+    return;
+  }
+
   const reader = new FileReader();
-  reader.onload = () => {
+  reader.onload = async () => {
     const raw = String(reader.result || "");
-    const sanitized = sanitizeVerificationBadgeSvg(raw, { sizePx: 16 });
+    const origKb = (raw.length / 1024).toFixed(1);
+
+    // Se o SVG for muito grande (> 48 KB), converte automaticamente em PNG transparente leve
+    if (raw.length > 49152) {
+      let cleanForBlob = raw
+        .replace(/<\s*(script|foreignObject|iframe|object|embed)\b[\s\S]*?<\s*\/\s*\1\s*>/gi, "")
+        .replace(/\son[a-z0-9_]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+      if (!/xmlns=/i.test(cleanForBlob)) {
+        cleanForBlob = cleanForBlob.replace(/<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+      }
+      const blob = new Blob([cleanForBlob], { type: "image/svg+xml;charset=utf-8" });
+      const blobUrl = URL.createObjectURL(blob);
+      try {
+        const pngDataUrl = await rasterizeBadgeImageUrlToPngDataUrl(blobUrl, 128);
+        if (pngDataUrl && isSafeBadgeImageSource(pngDataUrl)) {
+          const svgEl = document.getElementById("badgeFormSvgTextarea");
+          if (svgEl) svgEl.value = pngDataUrl;
+          updateAdminBadgeFormLivePreview();
+          const newKb = (pngDataUrl.length / 1024).toFixed(1);
+          toast(`⚡ SVG grande (${origKb} KB) convertido automaticamente em PNG transparente leve (${newKb} KB)!`);
+          return;
+        }
+      } finally {
+        URL.revokeObjectURL(blobUrl);
+      }
+    }
+
+    const sanitized = sanitizeVerificationBadgeSvg(raw, { forStorage: true });
     if (!sanitized) {
-      toast("⚠️ Arquivo SVG inválido ou bloqueado pela sanitização de segurança.");
+      toast("⚠️ Arquivo SVG inválido ou acima de 256 KB. Envie em .PNG ou tente novamente.");
       return;
     }
     const svgEl = document.getElementById("badgeFormSvgTextarea");
     if (svgEl) svgEl.value = sanitized;
     updateAdminBadgeFormLivePreview();
-    toast("✅ Código SVG carregado e sanitizado!");
+    toast(`✅ Código SVG carregado e sanitizado (${(sanitized.length / 1024).toFixed(1)} KB)!`);
   };
   reader.readAsText(file, "UTF-8");
+}
+
+async function convertCurrentBadgeFormSvgToPng() {
+  const svgEl = document.getElementById("badgeFormSvgTextarea");
+  const raw = String(svgEl?.value || "").trim();
+  if (!raw) return toast("Cole um código SVG ou envie um arquivo primeiro.");
+  if (isSafeBadgeImageSource(raw)) {
+    return toast("✅ Este selo já está em formato PNG otimizado!");
+  }
+  let cleanSvg = sanitizeVerificationBadgeSvg(raw, { forStorage: true });
+  if (!cleanSvg) {
+    cleanSvg = raw
+      .replace(/<\s*(script|foreignObject|iframe|object|embed)\b[\s\S]*?<\s*\/\s*\1\s*>/gi, "")
+      .replace(/\son[a-z0-9_]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+  }
+  if (!/<svg\b/i.test(cleanSvg)) return toast("Conteúdo inválido para converter em PNG.");
+  if (!/xmlns=/i.test(cleanSvg)) {
+    cleanSvg = cleanSvg.replace(/<svg\b/i, '<svg xmlns="http://www.w3.org/2000/svg"');
+  }
+  const blob = new Blob([cleanSvg], { type: "image/svg+xml;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  try {
+    const pngDataUrl = await rasterizeBadgeImageUrlToPngDataUrl(url, 128);
+    if (!pngDataUrl) return toast("Não foi possível rasterizar este SVG em PNG.");
+    svgEl.value = pngDataUrl;
+    updateAdminBadgeFormLivePreview();
+    toast(`⚡ Convertido para PNG transparente leve (${(pngDataUrl.length / 1024).toFixed(1)} KB)!`);
+  } finally {
+    URL.revokeObjectURL(url);
+  }
 }
 
 function updateAdminBadgeFormLivePreview() {
@@ -15539,14 +15686,15 @@ function updateAdminBadgeFormLivePreview() {
   if (!largeBox || !inlineBox || !statusEl) return;
 
   if (!rawSvg) {
-    largeBox.innerHTML = `<span style="color:#64748b; font-size:0.8rem;">SVG</span>`;
+    largeBox.innerHTML = `<span style="color:#64748b; font-size:0.74rem;">PNG/SVG</span>`;
     inlineBox.innerHTML = "";
     statusEl.style.color = "#94a3b8";
-    statusEl.textContent = "Cole o código SVG, envie um arquivo .svg ou clique em 🎨 Gerar SVG.";
+    statusEl.textContent = "Envie um arquivo .PNG ou .SVG, cole o código <svg> ou clique em 🎨 Gerar SVG.";
     return;
   }
 
-  const hadDanger = /<\s*(script|foreignObject|iframe|object|embed)|on[a-z]+\s*=|javascript\s*:/i.test(rawSvg);
+  const isPngImg = !!isSafeBadgeImageSource(rawSvg);
+  const hadDanger = !isPngImg && /<\s*(script|foreignObject|iframe|object|embed)|on[a-z]+\s*=|javascript\s*:/i.test(rawSvg);
   const tooltip = desc ? `${label} — ${desc}` : label;
   const safe16 = sanitizeVerificationBadgeSvg(rawSvg, { sizePx: 16, tooltipText: tooltip });
   const safe28 = sanitizeVerificationBadgeSvg(rawSvg, { sizePx: 28, tooltipText: tooltip });
@@ -15555,16 +15703,17 @@ function updateAdminBadgeFormLivePreview() {
     largeBox.innerHTML = `<span style="color:#f87171; font-weight:900;">✕</span>`;
     inlineBox.innerHTML = "";
     statusEl.style.color = "#fda4af";
-    statusEl.textContent = "❌ Código SVG inválido. Certifique-se de enviar uma tag <svg>...</svg> válida.";
+    statusEl.textContent = "❌ Formato inválido ou grande demais. Envie um arquivo .PNG ou clique em ⚡ Converter SVG em PNG Leve.";
     return;
   }
 
+  const sizeKb = (rawSvg.length / 1024).toFixed(1);
   largeBox.innerHTML = safe28;
   inlineBox.innerHTML = `<span class="csi-verified-primary" title="${escapeHtml(tooltip)}" aria-label="${escapeHtml(tooltip)}">${safe16}</span>`;
   statusEl.style.color = hadDanger ? "#fde047" : "#4ade80";
   statusEl.textContent = hadDanger
-    ? "🛡️ Ameaças potenciais (scripts/eventos externos) foram removidas automaticamente pela sanitização!"
-    : `🛡️ SVG seguro e validado • Tooltip: "${tooltip}"`;
+    ? "🛡️ Ameaças potenciais removidas automaticamente pela sanitização!"
+    : `🛡️ ${isPngImg ? "PNG transparente" : "SVG vetorial"} validado (${sizeKb} KB) • Tooltip: "${tooltip}"`;
 }
 
 function resetAdminVerificationBadgeForm() {
@@ -15609,19 +15758,19 @@ async function submitAdminVerificationBadgeForm() {
   const rawSvg = String(document.getElementById("badgeFormSvgTextarea")?.value || "").trim();
 
   if (!label) return toast("Informe o nome/rótulo do selo.");
-  const sanitizedSvg = sanitizeVerificationBadgeSvg(rawSvg, { sizePx: 16 });
-  if (!sanitizedSvg) return toast("Código SVG inválido. Verifique o conteúdo antes de salvar.");
+  const sanitizedPayload = sanitizeVerificationBadgeSvg(rawSvg, { forStorage: true });
+  if (!sanitizedPayload) return toast("Formato inválido. Envie um arquivo .PNG ou .SVG válido antes de salvar.");
 
   const res = await callSupabaseRpc("admin_upsert_verification_badge", {
     p_id: id || null,
     p_label: label,
     p_description: description,
     p_color: /^#[0-9a-fA-F]{6}$/.test(color) ? color : "#ff0073",
-    p_svg_markup: sanitizedSvg,
+    p_svg_markup: sanitizedPayload,
     p_sort_order: sortOrder
   });
   if (!res || !res.ok) {
-    return toast(res?.message || "Erro ao salvar selo (rode update_v162_catalogo_selos_verificacao_svg.sql no Supabase).");
+    return toast(res?.message || "Erro ao salvar selo (execute update_v170_multi_selos_verificacao.sql no Supabase).");
   }
   toast(id ? `✅ Selo "${label}" atualizado!` : `✨ Novo selo "${label}" cadastrado no catálogo!`);
   resetAdminVerificationBadgeForm();
@@ -15663,6 +15812,7 @@ function renderAdminBadgesCatalogGrid() {
     const svg26 = sanitizeVerificationBadgeSvg(b.svg_markup, { sizePx: 26, tooltipText: tooltip });
     const svg16 = sanitizeVerificationBadgeSvg(b.svg_markup, { sizePx: 16, tooltipText: tooltip });
     const countNum = Number(b.assigned_count || 0);
+    const fmtTag = isSafeBadgeImageSource(b.svg_markup) ? "PNG" : "SVG";
     return `
       <div style="padding:14px; border-radius:14px; background:rgba(15,23,42,0.84); border:1.5px solid rgba(148,163,184,0.24); display:flex; flex-direction:column; justify-content:space-between; gap:10px;">
         <div>
@@ -15672,7 +15822,7 @@ function renderAdminBadgesCatalogGrid() {
                 ${svg26}
               </div>
               <div>
-                <div style="font-weight:900; color:#f8fafc; font-size:0.96rem;">${escapeHtml(b.label)}</div>
+                <div style="font-weight:900; color:#f8fafc; font-size:0.96rem;">${escapeHtml(b.label)} <span style="font-size:0.62rem; padding:1px 6px; border-radius:999px; background:rgba(56,189,248,0.16); color:#7dd3fc; vertical-align:middle;">${fmtTag}</span></div>
                 <div style="font-size:0.72rem; color:#94a3b8; font-family:monospace;">ID: ${escapeHtml(b.id)} • <span style="color:${escapeHtml(b.color)};">${escapeHtml(b.color)}</span></div>
               </div>
             </div>
@@ -15716,6 +15866,7 @@ window.adminChangeUserMaxVisibleBadges = adminChangeUserMaxVisibleBadges;
 window.syncAdminBadgeColorInputs = syncAdminBadgeColorInputs;
 window.applyColorToDefaultBadgeTemplate = applyColorToDefaultBadgeTemplate;
 window.handleAdminBadgeSvgFileUpload = handleAdminBadgeSvgFileUpload;
+window.convertCurrentBadgeFormSvgToPng = convertCurrentBadgeFormSvgToPng;
 window.updateAdminBadgeFormLivePreview = updateAdminBadgeFormLivePreview;
 window.resetAdminVerificationBadgeForm = resetAdminVerificationBadgeForm;
 window.editAdminVerificationBadge = editAdminVerificationBadge;
@@ -16139,7 +16290,7 @@ const ProtectedMedia = (function () {
     imgEl.draggable = false;
 
     // Para imagens de conteúdo (capas de contos, blog, galerias), substitui <img> exposto por <canvas> blindado
-    const isContentImage = !imgEl.hasAttribute("data-brand-logo") && !imgEl.closest(".user-avatar-circle");
+    const isContentImage = !imgEl.hasAttribute("data-brand-logo") && !imgEl.hasAttribute("data-badge-icon") && !imgEl.classList.contains("csi-verified-badge") && !imgEl.closest(".user-avatar-circle") && !imgEl.closest(".csi-verified-primary");
     if (isContentImage) {
       const wrap = document.createElement("div");
       wrap.className = "protected-media-wrap";
