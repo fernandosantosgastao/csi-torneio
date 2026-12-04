@@ -308,12 +308,28 @@
       }
     }
 
+    function safePublishableSupabaseFetch(input, init = {}) {
+      const headers = new Headers(init?.headers || {});
+      const authHdr = headers.get("Authorization") || headers.get("authorization") || "";
+      if (authHdr && authHdr.includes("sb_publishable_")) {
+        headers.delete("Authorization");
+        headers.delete("authorization");
+      }
+      if (!headers.has("apikey")) {
+        headers.set("apikey", SUPABASE_ANON_KEY);
+      }
+      return fetch(input, { ...init, headers });
+    }
+
     const supabase = createClient
       ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
           auth: {
             persistSession: true,
             autoRefreshToken: true,
             detectSessionInUrl: true,
+          },
+          global: {
+            fetch: safePublishableSupabaseFetch,
           },
         })
       : null;

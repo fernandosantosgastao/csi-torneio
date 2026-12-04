@@ -5007,7 +5007,9 @@
 
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", function () {
-        navigator.serviceWorker.register("/sw.js").catch(function () {});
+        navigator.serviceWorker.register("/sw.js?v=165", { updateViaCache: "none" }).then(function (reg) {
+          try { reg.update(); } catch (e) {}
+        }).catch(function () {});
       });
     }
   })();
@@ -5335,6 +5337,6 @@
   </div>
 </div>
 
-<script src="/app.js?v=164"></script>
+<script src="/app.js?v=165"></script>
 </body>
 </html>
