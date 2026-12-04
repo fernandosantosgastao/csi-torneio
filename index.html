@@ -2056,7 +2056,10 @@
         </div>
         <div class="form-group">
           <label for="entrarSenhaInput">Senha</label>
-          <input type="password" id="entrarSenhaInput" placeholder="Sua senha" autocomplete="current-password">
+          <div style="display:flex; gap:6px; align-items:center;">
+            <input type="password" id="entrarSenhaInput" placeholder="Sua senha" autocomplete="current-password" style="flex:1;">
+            <button type="button" class="btn-ghost btn-sm" onclick="togglePasswordFieldVisibility('entrarSenhaInput', this)" title="Mostrar ou ocultar senha" style="padding:10px 12px; flex-shrink:0;">👁️</button>
+          </div>
         </div>
         <div style="display:flex; justify-content:flex-end; margin-bottom:10px;">
           <button type="button" class="inline-link-btn" id="btnForgotPasswordOpen" onclick="openForgotPasswordModal()">🔑 Esqueci minha senha</button>
@@ -5332,6 +5335,6 @@
   </div>
 </div>
 
-<script src="/app.js?v=163"></script>
+<script src="/app.js?v=164"></script>
 </body>
 </html>

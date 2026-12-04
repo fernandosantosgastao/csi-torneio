@@ -3,7 +3,7 @@
 // Salve este arquivo na raiz pública (mesma pasta de index.html e app.js).
 // =============================================================================
 
-const CACHE_VERSION = "csi-torneio-offline-v163";
+const CACHE_VERSION = "csi-torneio-offline-v164";
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -14,7 +14,7 @@ const CORE_ASSETS = [
   "/privacidade.html",
   "/qrcode.min.js",
   "/jsQR.min.js",
-  "/app.js?v=163",
+  "/app.js?v=164",
   "/app.js",
   "/style.css?v=136",
   "/style.css",
@@ -350,14 +350,15 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  if (isSupabaseApiRequest(url)) {
-    event.respondWith(
-      fetch(request).catch(() => offlineJsonResponse("offline"))
-    );
+  if (request.method !== "GET") {
     return;
   }
 
-  if (request.method !== "GET") {
+  if (url.pathname.startsWith("/auth/v1/")) {
+    return;
+  }
+
+  if (isSupabaseApiRequest(url)) {
     event.respondWith(
       fetch(request).catch(() => offlineJsonResponse("offline"))
     );

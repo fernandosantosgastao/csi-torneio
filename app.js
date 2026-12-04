@@ -337,7 +337,12 @@ function getSupabaseClient() {
   if (!window.supabase?.createClient) return null;
   if (!sbClient) {
     sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-      auth: { persistSession: false, autoRefreshToken: false }
+      auth: {
+        persistSession: true,
+        autoRefreshToken: false,
+        detectSessionInUrl: false,
+        storageKey: "csi_sb_pkce_helper"
+      }
     });
   }
   return sbClient;
@@ -847,6 +852,16 @@ async function sendRecoveryCodeToEmail() {
 
   try {
     const redirectUrl = `${window.location.origin}/entrar`;
+    const client = getSupabaseClient();
+    if (client?.auth?.resetPasswordForEmail) {
+      const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: redirectUrl });
+      if (!error) {
+        setResetStatusMessage("Código/link enviado para o seu e-mail! Digite o código acima ou clique no link recebido (confira também o spam).", false);
+        toast("📧 Link/código de redefinição enviado para seu e-mail.");
+        return;
+      }
+    }
+
     const res = await fetch(`${SUPABASE_URL}/auth/v1/recover`, {
       method: "POST",
       headers: {
@@ -861,7 +876,7 @@ async function sendRecoveryCodeToEmail() {
 
     if (!res.ok) {
       const errData = await res.json().catch(() => ({}));
-      const errText = errData.msg || errData.error_description || `Falha HTTP ${res.status}`;
+      const errText = errData.msg || errData.message || errData.error_description || `Falha HTTP ${res.status}`;
       if (res.status >= 500) {
         recordSystemIssue("Recuperação de Senha", "Falha no serviço de recuperação de senha", errText, "error");
       }
@@ -879,7 +894,7 @@ async function sendRecoveryCodeToEmail() {
 
 async function verifyRecoveryOtpCode() {
   const email = String(document.getElementById("resetEmailField")?.value || "").trim().toLowerCase();
-  const token = String(document.getElementById("resetOtpCodeField")?.value || "").trim();
+  const token = String(document.getElementById("resetOtpCodeField")?.value || "").replace(/[\s-]+/g, "").trim();
 
   if (!email || !email.includes("@")) {
     return setResetStatusMessage("Informe o mesmo e-mail para validar o código.", true);
@@ -908,7 +923,7 @@ async function verifyRecoveryOtpCode() {
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok || !data.access_token) {
-      const msg = data.msg || data.error_description || "Código inválido ou expirado.";
+      const msg = data.msg || data.message || data.error_description || "Código inválido ou expirado.";
       return setResetStatusMessage(msg, true);
     }
 
@@ -962,7 +977,7 @@ async function confirmNewPasswordReset() {
 
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      const msg = data.msg || data.error_description || "Não foi possível atualizar a senha.";
+      const msg = data.msg || data.message || data.error_description || "Não foi possível atualizar a senha.";
       return setResetStatusMessage(msg, true);
     }
 
@@ -998,6 +1013,7 @@ async function handleRecoveryCallbackFromUrl() {
     const accessToken = hashParams.get("access_token") || "";
     const refreshToken = hashParams.get("refresh_token") || "";
     const expiresAt = Number(hashParams.get("expires_at") || 0);
+    const tokenHash = searchParams.get("token_hash") || hashParams.get("token_hash") || "";
     const code = searchParams.get("code") || "";
     const errorDesc = hashParams.get("error_description") || searchParams.get("error_description") || "";
 
@@ -1025,6 +1041,33 @@ async function handleRecoveryCallbackFromUrl() {
       openForgotPasswordModal();
       revealResetPasswordStep("✅ Link verificado! Digite sua nova senha abaixo.");
       return true;
+    }
+
+    if (tokenHash && (!type || type === "recovery")) {
+      const vRes = await fetch(`${SUPABASE_URL}/auth/v1/verify`, {
+        method: "POST",
+        headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" },
+        body: JSON.stringify({ token_hash: tokenHash, type: "recovery" })
+      });
+      const vData = await vRes.json().catch(() => ({}));
+      if (vRes.ok && vData?.access_token) {
+        recoveryAccessToken = vData.access_token;
+        authSession = {
+          access_token: vData.access_token,
+          refresh_token: vData.refresh_token || "",
+          expires_at: vData.expires_at || 0,
+          user: vData.user || null
+        };
+        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(authSession));
+        syncSupabaseClientAuth();
+        try {
+          window.history.replaceState({ route: "/entrar", sentinel: true }, "", "/entrar");
+        } catch (e) {}
+        await navigateToRoute("/entrar", true, false);
+        openForgotPasswordModal();
+        revealResetPasswordStep("✅ Link de recuperação confirmado! Digite sua nova senha abaixo.");
+        return true;
+      }
     }
 
     if (code) {
@@ -1974,10 +2017,50 @@ async function navigateAdminSubRoute(targetSubPath) {
   }
 }
 
-async function submitEntrarPage() {
-  const email = String(document.getElementById("entrarEmailInput")?.value || "").trim().toLowerCase();
-  const password = String(document.getElementById("entrarSenhaInput")?.value || "");
-  if (!email || password.length < 6) return toast("Informe e-mail e senha (mínimo 6 caracteres).");
+function togglePasswordFieldVisibility(inputId, btnEl) {
+  const el = document.getElementById(inputId);
+  if (!el) return;
+  const nextType = el.type === "password" ? "text" : "password";
+  el.type = nextType;
+  if (btnEl) btnEl.textContent = nextType === "text" ? "🙈" : "👁️";
+}
+window.togglePasswordFieldVisibility = togglePasswordFieldVisibility;
+
+function translateSupabaseAuthErrorPtBr(errObj, status = 400) {
+  const code = String(errObj?.error_code || errObj?.code || "").toLowerCase();
+  const rawMsg = String(errObj?.message || errObj?.msg || errObj?.error_description || errObj?.error || "").trim();
+  const low = rawMsg.toLowerCase();
+  if (errObj?.offline || status === 503 || low.includes("failed to fetch") || low.includes("networkerror")) {
+    return "Sem conexão com o servidor de autenticação. Verifique sua internet.";
+  }
+  if (code === "email_not_confirmed" || low.includes("email not confirmed")) {
+    return "E-mail ainda não confirmado no Supabase. Execute fix_login_contas_auth.sql no SQL Editor para liberar todas as contas.";
+  }
+  if (code === "user_banned" || low.includes("user is banned")) {
+    return "Esta conta está bloqueada pela administração.";
+  }
+  if (status >= 500 || low.includes("database error")) {
+    return "Erro interno em auth.users no Supabase. Execute o arquivo fix_login_contas_auth.sql no SQL Editor do Supabase.";
+  }
+  if (code === "invalid_credentials" || low.includes("invalid login credentials")) {
+    return "E-mail ou senha incorretos. Use o botão 👁️ para conferir a senha ou execute fix_login_contas_auth.sql caso a conta tenha sido criada via SQL.";
+  }
+  return rawMsg || "E-mail ou senha incorretos.";
+}
+
+async function attemptPasswordGrantRequest(email, password) {
+  const client = getSupabaseClient();
+  if (client?.auth?.signInWithPassword) {
+    try {
+      const { data, error } = await client.auth.signInWithPassword({ email, password });
+      if (!error && data?.session?.access_token) {
+        return { ok: true, session: data.session };
+      }
+      if (error) {
+        return { ok: false, status: Number(error.status || 400), errorObj: error };
+      }
+    } catch (e) {}
+  }
 
   const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
     method: "POST",
@@ -1985,18 +2068,59 @@ async function submitEntrarPage() {
     body: JSON.stringify({ email, password })
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data.access_token) {
-    if (res.status >= 500) {
-      recordSystemIssue("Acesso", "Erro no servidor de autenticação", data.msg || data.error_description || `HTTP ${res.status}`, "error");
+  if (res.ok && data?.access_token) {
+    return {
+      ok: true,
+      session: {
+        access_token: data.access_token,
+        refresh_token: data.refresh_token || "",
+        expires_at: data.expires_at || 0,
+        user: data.user
+      }
+    };
+  }
+  return { ok: false, status: res.status, errorObj: data };
+}
+
+async function authenticateEmailPasswordUnified(rawEmail, rawPassword) {
+  const email = String(rawEmail || "").trim().toLowerCase();
+  const password = String(rawPassword || "");
+  if (!email || password.length < 6) {
+    return { ok: false, message: "Informe e-mail e senha (mínimo 6 caracteres)." };
+  }
+
+  let attempt = await attemptPasswordGrantRequest(email, password);
+  if (!attempt.ok && password !== password.trim() && password.trim().length >= 6) {
+    const trimmedAttempt = await attemptPasswordGrantRequest(email, password.trim());
+    if (trimmedAttempt.ok) attempt = trimmedAttempt;
+  }
+
+  if (!attempt.ok || !attempt.session?.access_token) {
+    if (attempt.status >= 500) {
+      recordSystemIssue("Acesso", "Erro no servidor de autenticação", translateSupabaseAuthErrorPtBr(attempt.errorObj, attempt.status), "error");
     }
-    return toast(data.msg || data.error_description || "E-mail ou senha incorretos.");
+    return {
+      ok: false,
+      message: translateSupabaseAuthErrorPtBr(attempt.errorObj, attempt.status)
+    };
+  }
+
+  return { ok: true, session: attempt.session };
+}
+
+async function submitEntrarPage() {
+  const email = String(document.getElementById("entrarEmailInput")?.value || "").trim().toLowerCase();
+  const password = String(document.getElementById("entrarSenhaInput")?.value || "");
+  const authRes = await authenticateEmailPasswordUnified(email, password);
+  if (!authRes.ok) {
+    return toast(authRes.message);
   }
 
   authSession = {
-    access_token: data.access_token,
-    refresh_token: data.refresh_token || "",
-    expires_at: data.expires_at || 0,
-    user: data.user
+    access_token: authRes.session.access_token,
+    refresh_token: authRes.session.refresh_token || "",
+    expires_at: authRes.session.expires_at || 0,
+    user: authRes.session.user
   };
   localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(authSession));
   syncSupabaseClientAuth();
@@ -8583,15 +8707,15 @@ function closeTeacherLiveConsole() {
 }
 
 async function loginFromTeacherRoute() {
-  const email = String(document.getElementById("teacherLoginEmail")?.value || "").trim().toLowerCase(), password = String(document.getElementById("teacherLoginPassword")?.value || "");
-  const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, { method: "POST", headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok || !data.access_token) return toast("E-mail ou senha inválidos.");
+  const email = String(document.getElementById("teacherLoginEmail")?.value || "").trim().toLowerCase();
+  const password = String(document.getElementById("teacherLoginPassword")?.value || "");
+  const authRes = await authenticateEmailPasswordUnified(email, password);
+  if (!authRes.ok) return toast(authRes.message);
   authSession = {
-    access_token: data.access_token,
-    refresh_token: data.refresh_token || "",
-    expires_at: data.expires_at || 0,
-    user: data.user
+    access_token: authRes.session.access_token,
+    refresh_token: authRes.session.refresh_token || "",
+    expires_at: authRes.session.expires_at || 0,
+    user: authRes.session.user
   };
   localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(authSession));
   syncSupabaseClientAuth();
@@ -14356,6 +14480,11 @@ async function saveSuperMemberAllChanges() {
     can_view_members: !!document.getElementById("smModPrivViewMembers")?.checked
   };
 
+  const pendingNewPass = String(document.getElementById("smNewPasswordInput")?.value || "");
+  if (pendingNewPass.length > 0 && pendingNewPass.length < 6) {
+    return toast("A nova senha digitada deve ter no mínimo 6 caracteres (ou deixe o campo em branco).");
+  }
+
   const chosenBadgeId = String(document.getElementById("smVerifiedBadgeSelect")?.value || "").trim().toLowerCase();
   const finalVerified = !!chosenBadgeId;
 
@@ -14376,13 +14505,21 @@ async function saveSuperMemberAllChanges() {
       p_custom_privileges: customPrivs,
       p_verified_badge_id: chosenBadgeId || "none"
     });
+    if (pendingNewPass.length >= 6) {
+      await shopRpcCall("admin_set_member_password", {
+        p_target_id: targetId,
+        p_new_password: pendingNewPass
+      });
+      const passEl = document.getElementById("smNewPasswordInput");
+      if (passEl) passEl.value = "";
+    }
     if (currentProfile && String(currentProfile.id) === String(targetId)) {
       currentProfile.verified_account = finalVerified;
       currentProfile.verified_badge_id = chosenBadgeId || null;
       syncUniversalHeaderAndDrawerAvatars();
     }
     await loadVerifiedAccountsDirectory();
-    toast("✅ Todas as alterações do membro foram salvas!");
+    toast(pendingNewPass.length >= 6 ? "✅ Alterações e nova senha salvas com sucesso!" : "✅ Todas as alterações do membro foram salvas!");
     closeSuperMemberModal();
     if (typeof refreshControlPanel === "function") await refreshControlPanel(false);
   } catch (err) {
