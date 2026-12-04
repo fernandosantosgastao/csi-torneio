@@ -308,7 +308,7 @@
       }
     }
 
-    function safePublishableSupabaseFetch(input, init = {}) {
+    async function safePublishableSupabaseFetch(input, init = {}) {
       const headers = new Headers(init?.headers || {});
       const authHdr = headers.get("Authorization") || headers.get("authorization") || "";
       if (authHdr && authHdr.includes("sb_publishable_")) {
@@ -318,7 +318,20 @@
       if (!headers.has("apikey")) {
         headers.set("apikey", SUPABASE_ANON_KEY);
       }
-      return fetch(input, { ...init, headers });
+      const reqUrl = typeof input === "string" ? input : (input?.url || "");
+      const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+      const tid = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, 5500) : null;
+      try {
+        return await fetch(input, { ...init, headers, signal: ctrl ? ctrl.signal : init?.signal });
+      } catch (err) {
+        if (reqUrl.startsWith(SUPABASE_URL) && window.location && /^https?:$/i.test(window.location.protocol)) {
+          const proxyUrl = reqUrl.replace(SUPABASE_URL, `${window.location.origin}/api-sb`);
+          return await fetch(proxyUrl, { ...init, headers });
+        }
+        throw err;
+      } finally {
+        if (tid) clearTimeout(tid);
+      }
     }
 
     const supabase = createClient

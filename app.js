@@ -333,6 +333,22 @@ function shuffleArray(list) {
   return arr;
 }
 
+window.__onSupabaseProxyActivated = function () {
+  sbClient = null;
+};
+
+function activateSameOriginSupabaseProxy() {
+  if (typeof window !== "undefined" && window.location && /^https?:$/i.test(window.location.protocol)) {
+    const proxyBase = `${window.location.origin}/api-sb`;
+    if (SUPABASE_URL !== proxyBase) {
+      SUPABASE_URL = proxyBase;
+      sbClient = null;
+    }
+    return proxyBase;
+  }
+  return "";
+}
+
 function safePublishableSupabaseFetch(input, init = {}) {
   const headers = new Headers(init?.headers || {});
   const authHdr = headers.get("Authorization") || headers.get("authorization") || "";
@@ -2036,15 +2052,18 @@ function translateSupabaseAuthErrorPtBr(errObj, status = 400) {
   const code = String(errObj?.error_code || errObj?.code || "").toLowerCase();
   const rawMsg = String(errObj?.message || errObj?.msg || errObj?.error_description || errObj?.error || "").trim();
   const low = rawMsg.toLowerCase();
-  if (status === 540 || low.includes("paused") || low.includes("project is paused")) {
-    return "O projeto Supabase está PAUSADO ou restrito por cota. Acesse o painel do Supabase e clique em Restore/Unpause.";
+  if (code === "upstream_unreachable" || status === 502 || status === 540 || low.includes("paused") || low.includes("project is paused")) {
+    return "O projeto tznqkmhqyyklpaluglqn no Supabase está PAUSADO ou indisponível na origem. Abra supabase.com/dashboard -> clique no seu projeto -> clique em Restore / Unpause Project (e confira em Project Settings > API se a URL do projeto ainda é tznqkmhqyyklpaluglqn.supabase.co).";
+  }
+  if (code === "proxy_not_deployed") {
+    return "Sua rede/operadora bloqueou o acesso direto a *.supabase.co (Timeout). Suba também a pasta functions/_middleware.js no GitHub para ativar o túnel automático em educacaosp.org/api-sb, ou mude o DNS do Wi-Fi/Windows para 1.1.1.1 / 8.8.8.8.";
   }
   if (status === 401 && (low.includes("apikey") || low.includes("invalid api key"))) {
     return `Chave pública SUPABASE_KEY inválida ou revogada no Supabase (HTTP 401: ${rawMsg}).`;
   }
-  if (errObj?.offline || status === 0 || status === 503 || low.includes("failed to fetch") || low.includes("networkerror")) {
+  if (errObj?.offline || status === 0 || status === 503 || low.includes("failed to fetch") || low.includes("networkerror") || low.includes("timeout") || low.includes("aborted")) {
     const detail = rawMsg ? ` [${rawMsg}]` : "";
-    return `Falha de conexão com tznqkmhqyyklpaluglqn.supabase.co (HTTP ${status || "rede"}${detail}). Verifique no painel do Supabase se o projeto não está pausado/acima da cota de Egress ou limpe os dados do site no ícone ao lado da URL.`;
+    return `Servidor tznqkmhqyyklpaluglqn.supabase.co não respondeu${detail}. Causas prováveis: (1) Projeto pausado no painel do Supabase ou (2) Operadora bloqueando *.supabase.co (suba functions/_middleware.js no GitHub ou use DNS 1.1.1.1).`;
   }
   if (code === "email_not_confirmed" || low.includes("email not confirmed")) {
     return "E-mail ainda não confirmado no Supabase. Execute fix_login_contas_auth.sql no SQL Editor para liberar todas as contas.";
@@ -2061,51 +2080,20 @@ function translateSupabaseAuthErrorPtBr(errObj, status = 400) {
   return rawMsg ? `${rawMsg} (HTTP ${status})` : `E-mail ou senha incorretos (HTTP ${status}).`;
 }
 
-function xhrPasswordGrantFallback(email, password) {
-  return new Promise((resolve) => {
-    try {
-      const xhr = new XMLHttpRequest();
-      xhr.open("POST", `${SUPABASE_URL}/auth/v1/token?grant_type=password`, true);
-      xhr.timeout = 12000;
-      xhr.setRequestHeader("apikey", SUPABASE_KEY);
-      xhr.setRequestHeader("Content-Type", "application/json");
-      xhr.onload = function () {
-        let data = {};
-        try { data = JSON.parse(xhr.responseText || "{}"); } catch (e) {}
-        if (xhr.status >= 200 && xhr.status < 300 && data?.access_token) {
-          resolve({
-            ok: true,
-            session: {
-              access_token: data.access_token,
-              refresh_token: data.refresh_token || "",
-              expires_at: data.expires_at || 0,
-              user: data.user
-            }
-          });
-        } else {
-          resolve({ ok: false, status: xhr.status || 400, errorObj: data });
-        }
-      };
-      xhr.onerror = function () {
-        resolve({ ok: false, status: 0, errorObj: { message: "XHR Network/CORS Error", offline: true } });
-      };
-      xhr.ontimeout = function () {
-        resolve({ ok: false, status: 0, errorObj: { message: "Timeout 12s", offline: true } });
-      };
-      xhr.send(JSON.stringify({ email, password }));
-    } catch (e) {
-      resolve({ ok: false, status: 0, errorObj: { message: e?.message || "XHR Exception", offline: true } });
-    }
-  });
-}
-
-async function attemptPasswordGrantRequest(email, password) {
+async function postPasswordGrantWithTimeout(baseUrl, email, password, timeoutMs = 6000) {
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const tid = controller ? setTimeout(() => { try { controller.abort(); } catch (e) {} }, timeoutMs) : null;
   try {
-    const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+    const res = await fetch(`${baseUrl}/auth/v1/token?grant_type=password`, {
       method: "POST",
       headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password })
+      body: JSON.stringify({ email, password }),
+      signal: controller ? controller.signal : undefined
     });
+    const ct = String(res.headers?.get("content-type") || "").toLowerCase();
+    if (ct.includes("text/html")) {
+      return { ok: false, networkFailed: false, proxyMissing: true, status: 404, errorObj: { code: "proxy_not_deployed", message: "Proxy /api-sb não implantado" } };
+    }
     const data = await res.json().catch(() => ({}));
     if (res.ok && data?.access_token) {
       return {
@@ -2118,13 +2106,40 @@ async function attemptPasswordGrantRequest(email, password) {
         }
       };
     }
-    if (res.status === 503 && data?.offline) {
-      return await xhrPasswordGrantFallback(email, password);
-    }
-    return { ok: false, status: res.status, errorObj: data };
+    return { ok: false, networkFailed: (res.status === 502 || res.status === 503 || res.status === 504), status: res.status, errorObj: data };
   } catch (err) {
-    return await xhrPasswordGrantFallback(email, password);
+    return { ok: false, networkFailed: true, status: 0, errorObj: { message: err?.name === "AbortError" ? `Timeout ${Math.round(timeoutMs / 1000)}s` : (err?.message || "Failed to fetch"), offline: true } };
+  } finally {
+    if (tid) clearTimeout(tid);
   }
+}
+
+async function attemptPasswordGrantRequest(email, password) {
+  const firstBase = SUPABASE_URL;
+  const firstTry = await postPasswordGrantWithTimeout(firstBase, email, password, 6000);
+  if (firstTry.ok || !firstTry.networkFailed) {
+    return firstTry;
+  }
+
+  if (typeof window !== "undefined" && window.location && /^https?:$/i.test(window.location.protocol)) {
+    const proxyBase = `${window.location.origin}/api-sb`;
+    if (firstBase !== proxyBase) {
+      const proxyTry = await postPasswordGrantWithTimeout(proxyBase, email, password, 15000);
+      if (proxyTry.ok) {
+        activateSameOriginSupabaseProxy();
+        return proxyTry;
+      }
+      if (!proxyTry.proxyMissing) {
+        if (proxyTry.status > 0 && proxyTry.status !== 502) {
+          activateSameOriginSupabaseProxy();
+        }
+        return proxyTry;
+      }
+      return proxyTry;
+    }
+  }
+
+  return firstTry;
 }
 
 async function authenticateEmailPasswordUnified(rawEmail, rawPassword) {

@@ -1943,17 +1943,42 @@
 <body>
 
 <script>
-  const SUPABASE_URL = "https://" + "tznqkmhqyyklpaluglqn" + ".supabase.co";
+  var SUPABASE_DIRECT_URL = "https://" + "tznqkmhqyyklpaluglqn" + ".supabase.co";
+  var SUPABASE_URL = SUPABASE_DIRECT_URL;
   const SUPABASE_KEY = "sb_publishable_XvY-BRmqI19BNPevoPUMLQ_UZoGHnam";
   (function () {
     try {
-      if (localStorage.getItem("csi_sw_clean_v166") !== "1" && "caches" in window) {
-        localStorage.setItem("csi_sw_clean_v166", "1");
+      if (localStorage.getItem("csi_sw_clean_v167") !== "1" && "caches" in window) {
+        localStorage.setItem("csi_sw_clean_v167", "1");
         caches.keys().then(function (keys) {
           keys.forEach(function (k) {
-            if (k && k.indexOf("v166") === -1) caches.delete(k);
+            if (k && k.indexOf("v167") === -1) caches.delete(k);
           });
         }).catch(function () {});
+      }
+      if (window.location && /^https?:$/i.test(window.location.protocol)) {
+        var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+        var tid = ctrl ? setTimeout(function () { try { ctrl.abort(); } catch (e) {} }, 3800) : null;
+        fetch(SUPABASE_DIRECT_URL + "/auth/v1/settings", {
+          method: "GET",
+          headers: { "apikey": SUPABASE_KEY },
+          signal: ctrl ? ctrl.signal : undefined
+        }).then(function () {
+          if (tid) clearTimeout(tid);
+        }).catch(function () {
+          if (tid) clearTimeout(tid);
+          var proxyBase = window.location.origin + "/api-sb";
+          fetch(proxyBase + "/auth/v1/settings", {
+            method: "GET",
+            headers: { "apikey": SUPABASE_KEY }
+          }).then(function (r) {
+            var ct = (r.headers && r.headers.get("content-type")) || "";
+            if (ct.indexOf("application/json") !== -1) {
+              SUPABASE_URL = proxyBase;
+              if (typeof window.__onSupabaseProxyActivated === "function") window.__onSupabaseProxyActivated();
+            }
+          }).catch(function () {});
+        });
       }
     } catch (e) {}
   })();
@@ -5020,7 +5045,7 @@
 
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", function () {
-        navigator.serviceWorker.register("/sw.js?v=166", { updateViaCache: "none" }).then(function (reg) {
+        navigator.serviceWorker.register("/sw.js?v=167", { updateViaCache: "none" }).then(function (reg) {
           try { reg.update(); } catch (e) {}
         }).catch(function () {});
       });
@@ -5350,6 +5375,6 @@
   </div>
 </div>
 
-<script src="/app.js?v=166"></script>
+<script src="/app.js?v=167"></script>
 </body>
 </html>
