@@ -683,6 +683,14 @@ async function submitOrientationPracticeTest() {
   }
 
   syncEliminationPenaltyUi();
+const lockUntil = Number(activeRoomState?.wordLockUntilMs || 0);
+const lockBy = String(activeRoomState?.wordLockBy || "").trim();
+const meNick = String(activePlayerNick || "").trim();
+if (lockUntil > Date.now() && lockBy && lockBy !== meNick) {
+  const secsLeft = Math.max(1, Math.ceil((lockUntil - Date.now()) / 1000));
+  toast(`🔒 Palavra bloqueada por ${lockBy}! Restam ${secsLeft}s.`);
+  return;
+}
 
   if (targetItem) {
     if (activeRoomState?.claimedWords?.[targetItem.word]) {
