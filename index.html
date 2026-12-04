@@ -1858,7 +1858,44 @@
       margin-left: 3px;
       flex-shrink: 0;
       vertical-align: middle;
-      filter: drop-shadow(0 1px 4px rgba(29, 155, 240, 0.45));
+      cursor: help;
+      filter: drop-shadow(0 1px 4px rgba(15, 23, 42, 0.55));
+    }
+    .csi-verified-primary svg,
+    .csi-verified-badge {
+      width: 16px;
+      height: 16px;
+      display: inline-block;
+      vertical-align: -3px;
+      flex-shrink: 0;
+    }
+    .badge-picker-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(175px, 1fr));
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .badge-picker-chip {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.78);
+      border: 1.5px solid rgba(148, 163, 184, 0.25);
+      color: #e2e8f0;
+      cursor: pointer;
+      text-align: left;
+      transition: all 0.16s ease;
+    }
+    .badge-picker-chip:hover {
+      border-color: rgba(56, 189, 248, 0.65);
+      background: rgba(15, 23, 42, 0.95);
+    }
+    .badge-picker-chip.active {
+      border-color: #facc15;
+      background: rgba(250, 204, 21, 0.14);
+      box-shadow: 0 0 12px rgba(250, 204, 21, 0.2);
     }
     .shop-avatar-badge {
       display: inline-flex;
@@ -1975,6 +2012,7 @@
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/publicacoes')">📝 PUBLICAÇÕES / BLOG</button>
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/escolas')">🏛️ ESCOLAS</button>
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/cargos-e-convites')">👥 MEMBROS E CARGOS</button>
+        <button type="button" class="mobile-submenu-btn hidden" id="mobileSubAdminBadgesBtn" onclick="navigateToRoute('/painel-de-controle/selos')">☑️ SELOS DE VERIFICAÇÃO</button>
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/servidores-e-testes')">🛠️ SERVIDORES E DIAGNÓSTICO</button>
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/mensagens')">💬 MENSAGENS</button>
         <button type="button" class="mobile-submenu-btn" onclick="navigateToRoute('/painel-de-controle/historico')">🕒 HISTÓRICO</button>
@@ -2895,6 +2933,7 @@
       <button type="button" class="sub-tab-btn" id="subTabRoomsAssign" onclick="navigateAdminSubRoute('/painel-de-controle/salas')">🏫 Salas Escolares</button>
       <button type="button" class="sub-tab-btn" id="subTabSchools" onclick="navigateAdminSubRoute('/painel-de-controle/escolas')">🏛️ Escolas</button>
       <button type="button" class="sub-tab-btn" id="subTabRoles" onclick="navigateAdminSubRoute('/painel-de-controle/cargos-e-convites')">👥 Membros e cargos</button>
+      <button type="button" class="sub-tab-btn hidden" id="subTabBadges" onclick="navigateAdminSubRoute('/painel-de-controle/selos')">☑️ Selos de Verificação</button>
       <button type="button" class="sub-tab-btn" id="subTabServers" onclick="navigateAdminSubRoute('/painel-de-controle/servidores-e-testes')">🖥️ Servidores e diagnóstico</button>
       <button type="button" class="sub-tab-btn" id="subTabMessages" onclick="navigateAdminSubRoute('/painel-de-controle/mensagens')">📩 Mensagens</button>
       <button type="button" class="sub-tab-btn" id="subTabHistory" onclick="navigateAdminSubRoute('/painel-de-controle/historico')">🕒 Histórico</button>
@@ -4011,6 +4050,7 @@
               <p id="ctrlMembersSectionDesc" style="margin:0; font-size:0.84rem; color:#94a3b8;">Crie contas novas, edite nome/e-mail/senha, moedas (ou ∞), inventário, poderes, verificação, páginas permitidas e bloqueio de login.</p>
             </div>
             <div style="display:flex; gap:8px; flex-wrap:wrap;" id="ctrlMembersAdminActionsBar">
+              <button type="button" class="btn-purple btn-sm" id="btnOpenBadgesStudioShortcut" onclick="navigateAdminSubRoute('/painel-de-controle/selos')">☑️ Catálogo de Selos SVG</button>
               <button type="button" class="btn-gold btn-sm" id="btnOpenCreateAccountAdmin" onclick="openCreateAccountAdminModal()">➕ Criar Nova Conta</button>
               <button type="button" class="btn-danger btn-sm" id="btnResetSelectedCoinsAdmin" onclick="adminResetSelectedMembersCoins()" title="Zera as moedas das contas marcadas na tabela">🪙 Zerar Selecionadas</button>
               <button type="button" class="btn-danger btn-sm" id="btnResetAllCoinsAdmin" onclick="adminResetAllMembersCoins()" title="Zera as moedas de absolutamente todas as contas">🧹 Zerar Todas as Moedas</button>
@@ -4163,6 +4203,86 @@
             <textarea id="adminNotifyMessageText" rows="3" placeholder="Digite a mensagem..." style="width:100%; padding:10px; border-radius:8px; background:#0b1c3d; color:#f8fafc; border:1px solid rgba(148,163,184,0.35);"></textarea>
           </div>
           <button type="button" class="btn-success" onclick="sendAdminBroadcastNotification()">📨 Enviar</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="adminPageBadges" class="admin-subpage hidden">
+      <div style="display:flex; flex-direction:column; gap:18px;">
+        <div class="card card-teacher" style="border:1.5px solid rgba(250,204,21,0.48); background:linear-gradient(160deg, rgba(14,28,62,0.95), rgba(6,14,34,0.98));">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
+            <div>
+              <span class="brand-pill" style="background:rgba(250,204,21,0.16); color:#fde047; border-color:rgba(250,204,21,0.45);">👑 EXCLUSIVO ADMIN • ANTI-XSS ATIVO</span>
+              <h2 style="margin:6px 0 2px 0; font-size:1.42rem;">☑️ Catálogo de Selos de Verificação em SVG</h2>
+              <p style="margin:0; font-size:0.84rem; color:#94a3b8;">Cadastre, personalize e atribua selos SVG exclusivos com cores e significados próprios (exibidos automaticamente no tooltip de todo o site).</p>
+            </div>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <button type="button" class="btn-outline btn-sm" onclick="navigateAdminSubRoute('/painel-de-controle/cargos-e-convites')">👥 Atribuir aos Membros</button>
+              <button type="button" class="btn-ghost btn-sm" onclick="loadVerificationBadgesCatalog(true)">🔄 Recarregar Catálogo</button>
+            </div>
+          </div>
+
+          <form onsubmit="event.preventDefault(); submitAdminVerificationBadgeForm();" style="padding:14px; border-radius:14px; background:rgba(5,14,34,0.78); border:1px solid rgba(56,189,248,0.32);">
+            <input type="hidden" id="badgeFormIdInput" value="">
+            <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap:12px;">
+              <div class="form-group">
+                <label for="badgeFormLabelInput">Nome / Rótulo do Selo *</label>
+                <input type="text" id="badgeFormLabelInput" maxlength="80" placeholder="Ex.: Oficial, Admin, Destaque" oninput="updateAdminBadgeFormLivePreview()" required>
+              </div>
+              <div class="form-group">
+                <label for="badgeFormDescInput">Descrição / Significado (Tooltip ao passar o mouse) *</label>
+                <input type="text" id="badgeFormDescInput" maxlength="240" placeholder="Ex.: Conta Oficial Verificada pela Administração" oninput="updateAdminBadgeFormLivePreview()" required>
+              </div>
+              <div class="form-group">
+                <label for="badgeFormColorHexInput">Cor de Referência</label>
+                <div style="display:flex; gap:8px; align-items:center;">
+                  <input type="color" id="badgeFormColorPicker" value="#ff0073" oninput="syncAdminBadgeColorInputs('picker')" style="width:46px; height:40px; padding:2px; border-radius:8px; cursor:pointer;">
+                  <input type="text" id="badgeFormColorHexInput" value="#ff0073" maxlength="7" placeholder="#ff0073" oninput="syncAdminBadgeColorInputs('hex')" style="flex:1; font-family:monospace; font-weight:800;">
+                  <button type="button" class="btn-purple btn-xs" onclick="applyColorToDefaultBadgeTemplate()" title="Gera um SVG vetorial limpo na cor escolhida">🎨 Gerar SVG</button>
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="badgeFormSortInput">Ordem de Exibição</label>
+                <input type="number" id="badgeFormSortInput" value="100" min="1" max="9999">
+              </div>
+            </div>
+
+            <div class="form-group" style="margin-top:8px;">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+                <label for="badgeFormSvgTextarea" style="margin:0;">Código SVG do Selo (Sanitizado automaticamente contra scripts/XSS) *</label>
+                <div style="display:flex; gap:8px; align-items:center;">
+                  <input type="file" id="badgeFormFileInput" accept=".svg,image/svg+xml" class="hidden" onchange="handleAdminBadgeSvgFileUpload(this)">
+                  <button type="button" class="btn-outline btn-xs" onclick="document.getElementById('badgeFormFileInput')?.click()">📂 Enviar arquivo .SVG</button>
+                </div>
+              </div>
+              <textarea id="badgeFormSvgTextarea" rows="4" placeholder="<svg xmlns=&quot;http://www.w3.org/2000/svg&quot; viewBox=&quot;0 0 24 24&quot;>...</svg>" oninput="updateAdminBadgeFormLivePreview()" style="font-family:monospace; font-size:0.8rem;" required></textarea>
+            </div>
+
+            <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-top:10px; padding:12px 14px; border-radius:12px; background:rgba(15,23,42,0.88); border:1px solid rgba(250,204,21,0.3);">
+              <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+                <div id="badgeFormPreviewLarge" style="width:44px; height:44px; border-radius:12px; background:rgba(2,6,23,0.9); border:1px solid rgba(148,163,184,0.28); display:flex; align-items:center; justify-content:center;"></div>
+                <div>
+                  <div style="font-size:0.74rem; color:#94a3b8; font-weight:700;">PRÉ-VISUALIZAÇÃO EM ESCALA REAL (PASSE O MOUSE NO SELO):</div>
+                  <div class="csi-identity-inline" style="margin-top:3px; font-size:0.96rem;">
+                    <strong style="color:#f8fafc;">Jogador Exemplo</strong>
+                    <span id="badgeFormPreviewInline"></span>
+                  </div>
+                  <div id="badgeFormSanitizeStatus" style="font-size:0.74rem; color:#4ade80; margin-top:3px;">🛡️ Sanitização SVG pronta.</div>
+                </div>
+              </div>
+              <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                <button type="button" class="btn-ghost btn-sm" onclick="resetAdminVerificationBadgeForm()">↺ Limpar / Novo</button>
+                <button type="submit" class="btn-gold btn-sm" id="btnSubmitVerificationBadge">💾 Salvar Selo no Catálogo</button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <div class="card card-teacher">
+          <h3 style="margin:0 0 10px 0; color:#f8fafc;">📚 Selos Cadastrados no Catálogo</h3>
+          <div id="adminBadgesCatalogGrid" style="display:grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap:12px;">
+            <div style="color:var(--text-muted); font-size:0.86rem;">Carregando catálogo de selos...</div>
+          </div>
         </div>
       </div>
     </div>
@@ -4725,6 +4845,13 @@
             <option value="admin">Administrador</option>
           </select>
         </div>
+        <div class="form-group" id="editMemberBadgeGroup">
+          <label for="editMemberBadgeSelect">Selo de Verificação (Exclusivo Admin)</label>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <select id="editMemberBadgeSelect" onchange="syncBadgeSelectInlinePreview('editMemberBadgeSelect', 'editMemberBadgePreview')" style="flex:1;"></select>
+            <span id="editMemberBadgePreview" style="min-width:24px; display:inline-flex; align-items:center; justify-content:center;"></span>
+          </div>
+        </div>
         <div class="form-group">
           <label for="editMemberSchoolCieInput">Código CIE da Escola</label>
           <input type="text" id="editMemberSchoolCieInput" maxlength="40" placeholder="Ex: 123456" style="text-transform:uppercase;">
@@ -4962,10 +5089,20 @@
         </div>
       </div>
 
+      <div style="margin:12px 0; padding:12px; border-radius:12px; background:rgba(5,14,34,0.78); border:1px solid rgba(56,189,248,0.35);">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+          <label for="smVerifiedBadgeSelect" style="margin:0; font-weight:900; color:#fde047; font-size:0.88rem;">☑️ Selo de Verificação SVG (Exclusivo Admin)</label>
+          <button type="button" class="btn-ghost btn-xs" onclick="closeSuperMemberModal(); navigateAdminSubRoute('/painel-de-controle/selos');">⚙️ Gerenciar Catálogo de Selos</button>
+        </div>
+        <div style="display:flex; align-items:center; gap:10px; margin-top:8px;">
+          <select id="smVerifiedBadgeSelect" onchange="onSuperMemberBadgeSelectChange(this.value)" style="flex:1;"></select>
+          <span id="smVerifiedBadgePreview" style="min-width:28px; display:inline-flex; align-items:center; justify-content:center;"></span>
+        </div>
+        <div id="smVerifiedBadgeVisualGrid" class="badge-picker-grid"></div>
+        <input type="checkbox" id="smVerifiedChk" class="hidden">
+      </div>
+
       <div style="display:flex; gap:16px; flex-wrap:wrap; margin:10px 0;">
-        <label style="display:flex; align-items:center; gap:6px; font-weight:800; color:#38bdf8; cursor:pointer;">
-          <input type="checkbox" id="smVerifiedChk"> ✓ Conta Verificada
-        </label>
         <label style="display:flex; align-items:center; gap:6px; font-weight:800; color:#c084fc; cursor:pointer;">
           <input type="checkbox" id="smCanPublishChk"> 📝 Pode publicar no Blog
         </label>
@@ -5119,9 +5256,14 @@
         <label style="display:flex; align-items:center; gap:8px; font-weight:800; color:#38bdf8; cursor:pointer;">
           <input type="checkbox" id="caUnlimitedShopChk"> 🛒 Acesso Ilimitado a todos os itens da Loja sem gastar moedas
         </label>
-        <label style="display:flex; align-items:center; gap:8px; font-weight:800; color:#c084fc; cursor:pointer;">
-          <input type="checkbox" id="caVerifiedBadgeChk"> ✓ Selo de Conta Verificada
-        </label>
+        <div style="margin-top:4px; padding-top:8px; border-top:1px solid rgba(148,163,184,0.18);">
+          <label for="caVerifiedBadgeSelect" style="font-size:0.82rem; font-weight:800; color:#c084fc; display:block; margin-bottom:5px;">☑️ Selo de Verificação Inicial</label>
+          <div style="display:flex; align-items:center; gap:8px;">
+            <select id="caVerifiedBadgeSelect" onchange="syncBadgeSelectInlinePreview('caVerifiedBadgeSelect', 'caVerifiedBadgePreview'); document.getElementById('caVerifiedBadgeChk').checked = !!this.value;" style="flex:1;"></select>
+            <span id="caVerifiedBadgePreview" style="min-width:24px; display:inline-flex; align-items:center; justify-content:center;"></span>
+          </div>
+          <input type="checkbox" id="caVerifiedBadgeChk" class="hidden">
+        </div>
       </div>
 
       <div style="display:flex; justify-content:flex-end; gap:10px;">
@@ -5132,6 +5274,6 @@
   </div>
 </div>
 
-<script src="/app.js?v=161"></script>
+<script src="/app.js?v=162"></script>
 </body>
 </html>
