@@ -6535,7 +6535,7 @@ function applyEventToLocalRoom(ev, opts = {}) {
         toast(`❓ ${doubtBy} ativou Matemática da Dúvida por ${secsLeft}s!`);
       }
     }
-
+}
   if (ev.event_type === "ADMIN_START_MATCH") {
     if (!isReplay) {
       activeRoomState.started = true;
