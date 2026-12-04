@@ -13438,7 +13438,6 @@ async function useShopPowerup(itemId) {
       toast(`Matemática da Dúvida ativada por ${doubtSecs}s!`);
     }
 
-    }
     return true;
   } catch (err) {
     toast(err?.message || "Não foi possível usar o power-up.");
