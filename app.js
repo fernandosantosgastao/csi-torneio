@@ -333,6 +333,19 @@ function shuffleArray(list) {
   return arr;
 }
 
+function safePublishableSupabaseFetch(input, init = {}) {
+  const headers = new Headers(init?.headers || {});
+  const authHdr = headers.get("Authorization") || headers.get("authorization") || "";
+  if (authHdr && authHdr.includes("sb_publishable_")) {
+    headers.delete("Authorization");
+    headers.delete("authorization");
+  }
+  if (!headers.has("apikey")) {
+    headers.set("apikey", SUPABASE_KEY);
+  }
+  return fetch(input, { ...init, headers });
+}
+
 function getSupabaseClient() {
   if (!window.supabase?.createClient) return null;
   if (!sbClient) {
@@ -342,6 +355,9 @@ function getSupabaseClient() {
         autoRefreshToken: false,
         detectSessionInUrl: false,
         storageKey: "csi_sb_pkce_helper"
+      },
+      global: {
+        fetch: safePublishableSupabaseFetch
       }
     });
   }
@@ -852,16 +868,6 @@ async function sendRecoveryCodeToEmail() {
 
   try {
     const redirectUrl = `${window.location.origin}/entrar`;
-    const client = getSupabaseClient();
-    if (client?.auth?.resetPasswordForEmail) {
-      const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: redirectUrl });
-      if (!error) {
-        setResetStatusMessage("Código/link enviado para o seu e-mail! Digite o código acima ou clique no link recebido (confira também o spam).", false);
-        toast("📧 Link/código de redefinição enviado para seu e-mail.");
-        return;
-      }
-    }
-
     const res = await fetch(`${SUPABASE_URL}/auth/v1/recover`, {
       method: "POST",
       headers: {
@@ -2049,37 +2055,29 @@ function translateSupabaseAuthErrorPtBr(errObj, status = 400) {
 }
 
 async function attemptPasswordGrantRequest(email, password) {
-  const client = getSupabaseClient();
-  if (client?.auth?.signInWithPassword) {
-    try {
-      const { data, error } = await client.auth.signInWithPassword({ email, password });
-      if (!error && data?.session?.access_token) {
-        return { ok: true, session: data.session };
-      }
-      if (error) {
-        return { ok: false, status: Number(error.status || 400), errorObj: error };
-      }
-    } catch (e) {}
+  try {
+    const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+      method: "POST",
+      cache: "no-store",
+      headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data?.access_token) {
+      return {
+        ok: true,
+        session: {
+          access_token: data.access_token,
+          refresh_token: data.refresh_token || "",
+          expires_at: data.expires_at || 0,
+          user: data.user
+        }
+      };
+    }
+    return { ok: false, status: res.status, errorObj: data };
+  } catch (err) {
+    return { ok: false, status: 0, errorObj: { message: err?.message || "Failed to fetch", offline: true } };
   }
-
-  const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
-    method: "POST",
-    headers: { "apikey": SUPABASE_KEY, "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password })
-  });
-  const data = await res.json().catch(() => ({}));
-  if (res.ok && data?.access_token) {
-    return {
-      ok: true,
-      session: {
-        access_token: data.access_token,
-        refresh_token: data.refresh_token || "",
-        expires_at: data.expires_at || 0,
-        user: data.user
-      }
-    };
-  }
-  return { ok: false, status: res.status, errorObj: data };
 }
 
 async function authenticateEmailPasswordUnified(rawEmail, rawPassword) {
