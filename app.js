@@ -8457,7 +8457,33 @@ async function publishRoomEvent(payload) {
   }
 }
 
+function ensureRoomGridMatchesStory(stateObj, seedTag = "sync") {
+  try {
+    if (!stateObj || typeof buildWordSearchMatrix !== "function" || typeof STORIES === "undefined" || !Array.isArray(STORIES) || !STORIES.length) return false;
+    const rawIdx = Number.isInteger(stateObj.storyIdx) && stateObj.storyIdx >= 0 ? stateObj.storyIdx : 0;
+    const idx = rawIdx % STORIES.length;
+    const story = STORIES[idx] || STORIES[0];
+    const expectedWords = (story?.words || []).map(w => String(w.word || "").trim().toUpperCase()).filter(Boolean);
+    if (!expectedWords.length) return false;
+    const placedWords = Array.isArray(stateObj.wordPlacements)
+      ? stateObj.wordPlacements.map(p => String(p?.word || "").trim().toUpperCase()).filter(Boolean)
+      : [];
+    const gridValid = Array.isArray(stateObj.grid) && stateObj.grid.length === GRID_SIZE && stateObj.grid.every(r => Array.isArray(r) && r.length === GRID_SIZE);
+    const allMatch = placedWords.length === expectedWords.length && expectedWords.every(w => placedWords.includes(w));
+    if (!gridValid || !allMatch) {
+      const built = buildWordSearchMatrix(${stateObj.pin || activeRoomPin || "ROOM"}___, story.words);
+      if (built && Array.isArray(built.grid)) {
+        stateObj.storyIdx = idx;
+        stateObj.grid = built.grid;
+        stateObj.wordPlacements = built.placements;
+        return true;
+      }
+    }
+  } catch (_) {}
+  return false;
+}
 function renderArenaBoard(rebuildGrid = false) {
+  ensureRoomGridMatchesStory(activeRoomState, "arena");
   if (!activeRoomState) return;
   attachArenaPointerSelection();
   syncEliminationPenaltyUi();
