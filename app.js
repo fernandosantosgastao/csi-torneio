@@ -7415,9 +7415,8 @@ function showRoundLockCallout(playerName, badgeText, secs = 30) {
     powerupRoundLockUntilMs = Date.now() + (secs * 1000);
         const lockerBadge = resolvePowerupLockerBadge(ev, powerupRoundLockerName);
     showRoundLockCallout(powerupRoundLockerName, lockerBadge, secs);
-    const badgeSuffix = lockerBadge ? ` (${lockerBadge})` : "";
-    toast(`🔒 ${powerupRoundLockerName}${badgeSuffix} ativou Bloqueio de Rodada por ${secs}s!`);
-    const badgeSuffix = lockerBadge ? ` (${lockerBadge})` : "";
+    const badgeSuffixText = lockerBadge ? ` (${lockerBadge})` : "";
+    toast(`🔒 ${powerupRoundLockerName}${badgeSuffixText} ativou Bloqueio de Rodada por ${secs}s!`);
     toast(`🔒 ${powerupRoundLockerName}${badgeSuffix} ativou Bloqueio de Rodada por ${secs}s!`);
   } else if (ev.event_type === "POWERUP_MATH_DOUBT") {
     const secs = Number(ev.bonus_points || ev.duration_seconds || 12);
