@@ -8457,7 +8457,38 @@ async function publishRoomEvent(payload) {
   }
 }
 
+function ensureRoomGridMatchesStory(stateObj, seedTag) {
+  try {
+    var tag = seedTag || "sync";
+    if (!stateObj || typeof buildWordSearchMatrix !== "function" || typeof STORIES === "undefined" || !Array.isArray(STORIES) || !STORIES.length) return false;
+    var rawIdx = Number.isInteger(stateObj.storyIdx) && stateObj.storyIdx >= 0 ? stateObj.storyIdx : 0;
+    var idx = rawIdx % STORIES.length;
+    var story = STORIES[idx] || STORIES[0];
+    var expectedWords = (story && Array.isArray(story.words) ? story.words : [])
+      .map(function(w) { return String((w && w.word) || "").trim().toUpperCase(); })
+      .filter(Boolean);
+    if (!expectedWords.length) return false;
+    var placedWords = Array.isArray(stateObj.wordPlacements)
+      ? stateObj.wordPlacements.map(function(p) { return String((p && p.word) || "").trim().toUpperCase(); }).filter(Boolean)
+      : [];
+    var gSize = typeof GRID_SIZE === "number" ? GRID_SIZE : 14;
+    var gridValid = Array.isArray(stateObj.grid) && stateObj.grid.length === gSize && stateObj.grid.every(function(r) { return Array.isArray(r) && r.length === gSize; });
+    var allMatch = placedWords.length === expectedWords.length && expectedWords.every(function(w) { return placedWords.indexOf(w) !== -1; });
+    if (!gridValid || !allMatch) {
+      var pinPart = stateObj.pin || (typeof activeRoomPin !== "undefined" ? activeRoomPin : "") || "ROOM";
+      var built = buildWordSearchMatrix(pinPart + "_" + tag + "_" + idx + "_" + Date.now(), story.words);
+      if (built && Array.isArray(built.grid)) {
+        stateObj.storyIdx = idx;
+        stateObj.grid = built.grid;
+        stateObj.wordPlacements = built.placements;
+        return true;
+      }
+    }
+  } catch (_) {}
+  return false;
+}
 function renderArenaBoard(rebuildGrid = false) {
+  ensureRoomGridMatchesStory(activeRoomState, "arena");
   if (!activeRoomState) return;
   attachArenaPointerSelection();
   syncEliminationPenaltyUi();
