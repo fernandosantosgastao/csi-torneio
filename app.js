@@ -6717,7 +6717,7 @@ async function renderOfflineRankingIntoTbody(rankBody) {
   try {
     let list = await callSupabaseRpc("get_offline_leaderboard", {});
     if (!Array.isArray(list)) {
-      const rRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=full_name,public_user_id,offline_level,offline_points,infinite_coins,unlimited_shop&offline_points=gt.0&order=offline_points.desc&limit=15`, {
+      const rRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=full_name,public_user_id,offline_level,offline_points&offline_points=gt.0&order=offline_points.desc&limit=15`, {
         cache: "no-store",
         headers: getHeaders(false)
       });
@@ -8457,38 +8457,7 @@ async function publishRoomEvent(payload) {
   }
 }
 
-function ensureRoomGridMatchesStory(stateObj, seedTag) {
-  try {
-    var tag = seedTag || "sync";
-    if (!stateObj || typeof buildWordSearchMatrix !== "function" || typeof STORIES === "undefined" || !Array.isArray(STORIES) || !STORIES.length) return false;
-    var rawIdx = Number.isInteger(stateObj.storyIdx) && stateObj.storyIdx >= 0 ? stateObj.storyIdx : 0;
-    var idx = rawIdx % STORIES.length;
-    var story = STORIES[idx] || STORIES[0];
-    var expectedWords = (story && Array.isArray(story.words) ? story.words : [])
-      .map(function(w) { return String((w && w.word) || "").trim().toUpperCase(); })
-      .filter(Boolean);
-    if (!expectedWords.length) return false;
-    var placedWords = Array.isArray(stateObj.wordPlacements)
-      ? stateObj.wordPlacements.map(function(p) { return String((p && p.word) || "").trim().toUpperCase(); }).filter(Boolean)
-      : [];
-    var gSize = typeof GRID_SIZE === "number" ? GRID_SIZE : 14;
-    var gridValid = Array.isArray(stateObj.grid) && stateObj.grid.length === gSize && stateObj.grid.every(function(r) { return Array.isArray(r) && r.length === gSize; });
-    var allMatch = placedWords.length === expectedWords.length && expectedWords.every(function(w) { return placedWords.indexOf(w) !== -1; });
-    if (!gridValid || !allMatch) {
-      var pinPart = stateObj.pin || (typeof activeRoomPin !== "undefined" ? activeRoomPin : "") || "ROOM";
-      var built = buildWordSearchMatrix(pinPart + "_" + tag + "_" + idx + "_" + Date.now(), story.words);
-      if (built && Array.isArray(built.grid)) {
-        stateObj.storyIdx = idx;
-        stateObj.grid = built.grid;
-        stateObj.wordPlacements = built.placements;
-        return true;
-      }
-    }
-  } catch (_) {}
-  return false;
-}
 function renderArenaBoard(rebuildGrid = false) {
-  ensureRoomGridMatchesStory(activeRoomState, "arena");
   if (!activeRoomState) return;
   attachArenaPointerSelection();
   syncEliminationPenaltyUi();
@@ -13433,7 +13402,7 @@ async function executeEmergencyEndAllRooms() {
     let rewardedAccounts = 0;
     if (rewardCoins > 0 && expelledPlayers.length) {
       if (!Array.isArray(cachedUsersForAdmin) || !cachedUsersForAdmin.length) {
-        const uRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=id,full_name,display_name,username,email,coins,infinite_coins,unlimited_shop&limit=500`, {
+        const uRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=id,full_name,display_name,username,email,coins&limit=500`, {
           cache: "no-store",
           headers: getHeaders(false)
         }).catch(() => null);
@@ -13679,7 +13648,7 @@ async function refreshControlPanel(force = true) {
     try {
       let users = await callSupabaseRpc("admin_list_members_masked", { p_include_deleted: isMaster });
       if (!Array.isArray(users) && isMaster) {
-        let uRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=${ADMIN_PROFILES_LIST_COLS},infinite_coins,unlimited_shop&order=updated_at.desc&limit=300`, { cache: "no-store", headers: getHeaders(false) });
+        let uRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=${ADMIN_PROFILES_LIST_COLS}&order=updated_at.desc&limit=300`, { cache: "no-store", headers: getHeaders(false) });
         if (uRes.status === 400) {
           uRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=*&limit=300`, { cache: "no-store", headers: getHeaders(false) });
         }
@@ -14403,7 +14372,7 @@ async function shopRpcCall(fnName, params = {}) {
 
 async function loadShopCatalogAndInventory(forceRefresh = false) {
   const statusEl = document.getElementById("shopStatusBanner");
-      const balEl = document.getElementById("shopCoinsBalance");
+  const balEl = document.getElementById("shopCoinsBalance");
   const isInf = !!currentProfile?.infinite_coins;
   const coinsNow = Number(currentProfile?.coins || 0);
   if (balEl) balEl.textContent = isInf ? "🪙 ∞" : `🪙 ${coinsNow}`;
@@ -14518,7 +14487,7 @@ function renderShopView() {
     const isConsumable = it.category === "powerup" || it.category === "reward";
     const owned = qty > 0;
     const outOfStock = it.stock !== null && it.stock !== undefined && Number(it.stock) <= 0;
-    const canAfford = !!(currentProfile?.infinite_coins || currentProfile?.unlimited_shop) || coinsNow >= Number(it.price || 0);
+    const canAfford = coinsNow >= Number(it.price || 0);
     const catLabel = SHOP_CATEGORY_LABELS[it.category] || it.category;
 
     let actionHtml = "";
@@ -14590,11 +14559,11 @@ Saldo insuficiente: você tem ${_knownCoins} moedas e o item custa ${_itemPrice}
     if (data && typeof data.coins === "number") {
       if (currentProfile) currentProfile.coins = Number(data.coins);
       const balEl = document.getElementById("shopCoinsBalance");
-      if (balEl) balEl.textContent = _coinLabel;
+      if (balEl) balEl.textContent = `🪙 ${data.coins}`;
       const qBalEl = document.getElementById("quickShopCoinsBalance");
-      if (qBalEl) qBalEl.textContent = _coinLabel;
+      if (qBalEl) qBalEl.textContent = `🪙 ${data.coins}`;
       const kpiCoins = document.getElementById("memberKpiCoins");
-      if (kpiCoins) kpiCoins.textContent = _coinLabel;
+      if (kpiCoins) kpiCoins.textContent = `🪙 ${data.coins}`;
     }
     toast("Compra realizada com sucesso! 🎉");
     await loadShopCatalogAndInventory(true);
@@ -17583,8 +17552,6 @@ window.adminToggleAllowCustomProfilePhoto = adminToggleAllowCustomProfilePhoto;
 window.syncAdminGranularActionButtonsVisibility = syncAdminGranularActionButtonsVisibility;
 window.syncSuperMemberModPrivilegesVisibility = syncSuperMemberModPrivilegesVisibility;
 window.resetSuperMemberModPrivilegesDefaults = resetSuperMemberModPrivilegesDefaults;
-
-
 
 
 
