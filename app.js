@@ -6717,7 +6717,7 @@ async function renderOfflineRankingIntoTbody(rankBody) {
   try {
     let list = await callSupabaseRpc("get_offline_leaderboard", {});
     if (!Array.isArray(list)) {
-      const rRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=full_name,public_user_id,offline_level,offline_points&offline_points=gt.0&order=offline_points.desc&limit=15`, {
+      const rRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=full_name,public_user_id,offline_level,offline_points,infinite_coins,unlimited_shop&offline_points=gt.0&order=offline_points.desc&limit=15`, {
         cache: "no-store",
         headers: getHeaders(false)
       });
@@ -13433,7 +13433,7 @@ async function executeEmergencyEndAllRooms() {
     let rewardedAccounts = 0;
     if (rewardCoins > 0 && expelledPlayers.length) {
       if (!Array.isArray(cachedUsersForAdmin) || !cachedUsersForAdmin.length) {
-        const uRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=id,full_name,display_name,username,email,coins&limit=500`, {
+        const uRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=id,full_name,display_name,username,email,coins,infinite_coins,unlimited_shop&limit=500`, {
           cache: "no-store",
           headers: getHeaders(false)
         }).catch(() => null);
@@ -13679,7 +13679,7 @@ async function refreshControlPanel(force = true) {
     try {
       let users = await callSupabaseRpc("admin_list_members_masked", { p_include_deleted: isMaster });
       if (!Array.isArray(users) && isMaster) {
-        let uRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=${ADMIN_PROFILES_LIST_COLS}&order=updated_at.desc&limit=300`, { cache: "no-store", headers: getHeaders(false) });
+        let uRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=${ADMIN_PROFILES_LIST_COLS},infinite_coins,unlimited_shop&order=updated_at.desc&limit=300`, { cache: "no-store", headers: getHeaders(false) });
         if (uRes.status === 400) {
           uRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=*&limit=300`, { cache: "no-store", headers: getHeaders(false) });
         }
@@ -17585,6 +17585,7 @@ window.adminToggleAllowCustomProfilePhoto = adminToggleAllowCustomProfilePhoto;
 window.syncAdminGranularActionButtonsVisibility = syncAdminGranularActionButtonsVisibility;
 window.syncSuperMemberModPrivilegesVisibility = syncSuperMemberModPrivilegesVisibility;
 window.resetSuperMemberModPrivilegesDefaults = resetSuperMemberModPrivilegesDefaults;
+
 
 
 
