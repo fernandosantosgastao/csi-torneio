@@ -14548,7 +14548,7 @@ async function buyShopItem(itemId) {
   if (!Number.isNaN(_itemPrice) && _itemPrice > 0 && !Number.isNaN(_knownCoins) && _knownCoins < _itemPrice) {
     toast(
 `
-Saldo insuficiente: você tem ${dl}{_knownCoins} moedas e o item custa ${_itemPrice}.
+Saldo insuficiente: você tem ${_knownCoins} moedas e o item custa ${_itemPrice}.
 `
 );
     return;
@@ -17551,6 +17551,7 @@ window.adminToggleAllowCustomProfilePhoto = adminToggleAllowCustomProfilePhoto;
 window.syncAdminGranularActionButtonsVisibility = syncAdminGranularActionButtonsVisibility;
 window.syncSuperMemberModPrivilegesVisibility = syncSuperMemberModPrivilegesVisibility;
 window.resetSuperMemberModPrivilegesDefaults = resetSuperMemberModPrivilegesDefaults;
+
 
 
 
