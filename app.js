@@ -5196,7 +5196,7 @@ function syncEliminationPenaltyUi() {
   const recompBtnEl = document.getElementById("btnOpenRecompChoice");
 
   const nowMs = Date.now();
-  const isPowerupLocked = typeof powerupRoundLockUntilMs === "number" && nowMs < powerupRoundLockUntilMs;
+  const isPowerupLocked = Number(powerupRoundLockUntilMs || 0) > nowMs;
 
   if (isPowerupLocked) {
     const remSec = Math.max(1, Math.ceil((powerupRoundLockUntilMs - nowMs) / 1000));
@@ -8733,7 +8733,7 @@ async function resolveTwoMinMath(choice) {
 let tapStartCoord = null;
 
 function isWordGridInteractionBlocked() {
-  if (typeof powerupRoundLockUntilMs === "number" && Date.now() < powerupRoundLockUntilMs) return true;
+  if (Number(powerupRoundLockUntilMs || 0) > Date.now()) return true;
   if (!activeRoomState) return true;
   if (activeRoomState.started === false && !isOfflineBotMode) return true;
   return isCurrentPlayerPermanentlyEliminated() || isCurrentPlayerEliminated() || orientationState.active || mathSessionState.active;
@@ -17208,6 +17208,7 @@ window.adminToggleAllowCustomProfilePhoto = adminToggleAllowCustomProfilePhoto;
 window.syncAdminGranularActionButtonsVisibility = syncAdminGranularActionButtonsVisibility;
 window.syncSuperMemberModPrivilegesVisibility = syncSuperMemberModPrivilegesVisibility;
 window.resetSuperMemberModPrivilegesDefaults = resetSuperMemberModPrivilegesDefaults;
+
 
 
 
