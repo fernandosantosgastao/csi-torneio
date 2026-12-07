@@ -7341,8 +7341,7 @@ function applyEventToLocalRoom(ev, opts = {}) {
       openPodiumClassificationModal(sortedList, "🏆 3 Ganhadores da Partida");
     }
 
-// Tocaia Lock Callout Helper
-let tocaiaLockCalloutTimer = null;
+var tocaiaLockCalloutTimer = (typeof tocaiaLockCalloutTimer !== "undefined") ? tocaiaLockCalloutTimer : null;
 
 function resolvePowerupLockerBadge(ev, lockerName) {
   const directBadge = String(
@@ -7358,7 +7357,8 @@ function resolvePowerupLockerBadge(ev, lockerName) {
 
   const matched = playersList.find(p => {
     const pName = String(p?.name || p?.player_name || p?.nick || "").trim();
-    const sameId = (ev?.player_id && p?.id && String(p.id) === String(ev.player_id)) ||
+    const sameId = (ev?.player_key && (p?.key === ev.player_key || p?.id === ev.player_key)) ||
+                   (ev?.player_id && p?.id && String(p.id) === String(ev.player_id)) ||
                    (ev?.user_id && p?.user_id && String(p.user_id) === String(ev.user_id));
     return sameId || (lockerName && pName.toLowerCase() === lockerName.toLowerCase());
   });
@@ -7394,7 +7394,6 @@ function showRoundLockCallout(playerName, badgeText, secs = 30) {
 
   el.innerHTML = `<div class="tocaia-lock-callout__header"><span class="tocaia-lock-callout__name">${cleanName}</span>${badgeHtml}</div><div class="tocaia-lock-callout__sub">Ativou bloqueio do game ${durationSec}s</div>`;
 
-  // Reinicia animação de entrada a cada ativação
   el.style.animation = "none";
   void el.offsetWidth;
   el.style.animation = "";
@@ -7409,6 +7408,10 @@ function showRoundLockCallout(playerName, badgeText, secs = 30) {
     }, 300);
   }, hideAfterMs);
 }
+
+window.resolvePowerupLockerBadge = resolvePowerupLockerBadge;
+window.showRoundLockCallout = showRoundLockCallout;
+
   } else if (ev.event_type === "POWERUP_LOCK_ROUND") {
     const secs = Number(ev.bonus_points || ev.duration_seconds || 30);
     const _matchedByKey = (ev.player_key && activeRoomState?.players && typeof activeRoomState.players === "object")
@@ -17299,6 +17302,7 @@ window.adminToggleAllowCustomProfilePhoto = adminToggleAllowCustomProfilePhoto;
 window.syncAdminGranularActionButtonsVisibility = syncAdminGranularActionButtonsVisibility;
 window.syncSuperMemberModPrivilegesVisibility = syncSuperMemberModPrivilegesVisibility;
 window.resetSuperMemberModPrivilegesDefaults = resetSuperMemberModPrivilegesDefaults;
+
 
 
 
