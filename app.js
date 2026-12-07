@@ -1,4 +1,4 @@
-const CLASS_COLORS = {
+﻿const CLASS_COLORS = {
   "Substantivo": "#38bdf8",
   "Adjetivo":    "#c084fc",
   "Artigo":      "#2dd4bf",
@@ -12023,23 +12023,44 @@ async function adminPermanentDeleteRoom(pin) {
   await refreshControlPanel(); renderAdminRoomInspector(); toast(`Sala ${cleanPin} marcada como excluída definitivamente na lixeira.`);
 }
 
+const awardPointsInFlight = new Set();
+
 async function adminAwardPointsToPlayer(playerKey, bonusPts = 50) {
   if (!isAdminUser() && !isTeacherOnlyUser()) return toast("Apenas o Administrador ou o Professor titular podem conceder pontos extras.");
   if (!(await assertRoomActionAllowed())) return;
-  const pl = activeRoomState.players?.[playerKey]; if (!pl) return;
-  const rpcRes = await callSupabaseRpc("admin_moderate_room_player", {
-    p_pin: activeRoomPin,
-    p_player_key: playerKey,
-    p_action: "bonus",
-    p_bonus_points: bonusPts
-  });
-  if (rpcRes?.ok && rpcRes.state) {
-    activeRoomState = rpcRes.state;
-  } else {
-    await publishRoomEvent({ room_pin: activeRoomPin, event_type: "ADMIN_BONUS_POINTS", player_key: "admin_system", target_player_key: playerKey, player_name: pl.name, bonus_points: bonusPts, points: bonusPts });
+  const pl = activeRoomState?.players?.[playerKey];
+  if (!pl || !activeRoomPin) return;
+
+  const lockKey = `${activeRoomPin}:${playerKey}`;
+  if (awardPointsInFlight.has(lockKey)) return;
+  awardPointsInFlight.add(lockKey);
+
+  try {
+    const rpcRes = await callSupabaseRpc("admin_moderate_room_player", {
+      p_pin: activeRoomPin,
+      p_player_key: playerKey,
+      p_action: "bonus",
+      p_bonus_points: bonusPts
+    });
+    if (rpcRes?.ok && rpcRes.state) {
+      activeRoomState = rpcRes.state;
+    } else {
+      await publishRoomEvent({
+        room_pin: activeRoomPin,
+        event_type: "ADMIN_BONUS_POINTS",
+        player_key: "admin_system",
+        target_player_key: playerKey,
+        player_name: pl.name,
+        bonus_points: bonusPts,
+        points: bonusPts
+      });
+    }
+    renderTeacherConsole();
+    renderAdminRoomInspector();
+    toast(`+${bonusPts} pts para ${pl.name}.`);
+  } finally {
+    awardPointsInFlight.delete(lockKey);
   }
-  renderTeacherConsole(); renderAdminRoomInspector();
-  toast(`+${bonusPts} pts para ${pl.name}.`);
 }
 
 async function adminRevivePlayer(playerKey) {
@@ -17050,3 +17071,4 @@ window.adminToggleAllowCustomProfilePhoto = adminToggleAllowCustomProfilePhoto;
 window.syncAdminGranularActionButtonsVisibility = syncAdminGranularActionButtonsVisibility;
 window.syncSuperMemberModPrivilegesVisibility = syncSuperMemberModPrivilegesVisibility;
 window.resetSuperMemberModPrivilegesDefaults = resetSuperMemberModPrivilegesDefaults;
+
