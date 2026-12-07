@@ -249,6 +249,7 @@ let eventWriteChain = Promise.resolve();
 let autoStageAdvanceInFlight = false;
 let wordHintClearTimeout = null;
 let powerupRoundLockUntilMs = 0;
+let powerupRoundLockerName = "";
 let healthCheckInFlight = false;
 let pseudoFullscreenActive = false;
 let localNonceCounter = 0;
@@ -5207,7 +5208,8 @@ function syncEliminationPenaltyUi() {
       lockBannerEl.style.filter = "grayscale(70%)";
     }
     if (lockTitleEl) lockTitleEl.textContent = "🔒 Poder de Bloqueio de Rodada ativado!";
-    if (lockDescEl) lockDescEl.textContent = "A rodada está bloqueada para os jogadores. Aguarde o cronômetro zerar para voltar a jogar.";
+    const lockerLabel = powerupRoundLockerName || "outro jogador";
+    if (lockDescEl) lockDescEl.textContent = `Rodada bloqueada por ${lockerLabel}. Aguarde o cronômetro zerar para voltar a jogar.`;
     if (lockClockEl) lockClockEl.textContent = `${mm}:${ss}`;
     if (recompBtnEl) recompBtnEl.classList.add("hidden");
     if (playableEl) {
@@ -7340,8 +7342,9 @@ function applyEventToLocalRoom(ev, opts = {}) {
     }
   } else if (ev.event_type === "POWERUP_LOCK_ROUND") {
     const secs = Number(ev.bonus_points || ev.duration_seconds || 30);
+    powerupRoundLockerName = String(ev.player_name || ev.actor_name || ev.by || "Um jogador").trim() || "Um jogador";
     powerupRoundLockUntilMs = Date.now() + (secs * 1000);
-    toast(`🔒 Bloqueio de Rodada ativo por ${secs}s!`);
+    toast(`🔒 ${powerupRoundLockerName} ativou Bloqueio de Rodada por ${secs}s!`);
   } else if (ev.event_type === "POWERUP_MATH_DOUBT") {
     const secs = Number(ev.bonus_points || ev.duration_seconds || 12);
     toast(`🧮 ${ev.player_name || "Um jogador"} ativou Matemática da Dúvida (${secs}s)!`);
@@ -8747,7 +8750,7 @@ function attachPointerSelectionToGrid(gridId) {
   gridEl.addEventListener("pointerdown", (e) => {
     if (Date.now() < powerupRoundLockUntilMs) {
       const rem = Math.max(1, Math.ceil((powerupRoundLockUntilMs - Date.now()) / 1000));
-      toast(`🔒 Rodada bloqueada por poder (${rem}s restantes).`);
+      toast(`🔒 Rodada bloqueada por ${powerupRoundLockerName || "outro jogador"} (${rem}s restantes).`);
       e.preventDefault();
       return;
     }
@@ -17208,6 +17211,7 @@ window.adminToggleAllowCustomProfilePhoto = adminToggleAllowCustomProfilePhoto;
 window.syncAdminGranularActionButtonsVisibility = syncAdminGranularActionButtonsVisibility;
 window.syncSuperMemberModPrivilegesVisibility = syncSuperMemberModPrivilegesVisibility;
 window.resetSuperMemberModPrivilegesDefaults = resetSuperMemberModPrivilegesDefaults;
+
 
 
 
