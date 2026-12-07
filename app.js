@@ -7530,6 +7530,40 @@ window.showRoundLockCallout = showRoundLockCallout;
   } else if (ev.event_type === "POWERUP_LOCK_ROUND") {
     const secs = Number(ev.bonus_points || ev.duration_seconds || 30);
     powerupRoundLockerName = (function(_ev,_players){ const _bad = new Set(["comunicação & divulgação","comunicacao & divulgacao","admin_system","um jogador","jogador"]); const _map = (_players && typeof _players === "object") ? _players : ((typeof activeRoomState !== "undefined" && activeRoomState?.players && typeof activeRoomState.players === "object") ? activeRoomState.players : {}); const _k = String(_ev?.player_key || "").trim(); const _m = _k ? (_map[_k] || Object.values(_map).find(p => String(p?.key || p?.id || p?.user_id || "") === _k)) : null; const _cands = [_ev?.player_name, _m?.name, _m?.player_name, _m?.nick]; for (const _c of _cands) { const _t = String(_c || "").trim(); if (_t && !_bad.has(_t.toLowerCase())) return _t; } return "Jogador"; })(ev, activeRoomState?.players);
+function computePersistentLockUntilMs(ev, secs) {
+  const durationMs = Math.max(1, Number(secs || 30)) * 1000;
+  const roomPin = String(ev?.room_pin || (typeof activeRoomPin !== "undefined" ? activeRoomPin : "") || (typeof activeRoomState !== "undefined" ? activeRoomState?.pin : "") || "ROOM").trim().toUpperCase();
+  const evId = String(ev?.id || ev?.event_id || "").trim();
+  const storageKey = `tocaia_lock_until_${roomPin}`;
+
+  let createdMs = 0;
+  if (ev?.created_at) {
+    const parsed = Date.parse(String(ev.created_at));
+    if (!Number.isNaN(parsed)) createdMs = parsed;
+  } else if (typeof ev?.timestamp === "number" && ev.timestamp > 0) {
+    createdMs = ev.timestamp < 1e12 ? ev.timestamp * 1000 : ev.timestamp;
+  }
+
+  if (createdMs > 0) {
+    return createdMs + durationMs;
+  }
+
+  try {
+    const rawSaved = localStorage.getItem(storageKey);
+    if (rawSaved) {
+      const savedObj = JSON.parse(rawSaved);
+      if (savedObj && Number(savedObj.untilMs || 0) > Date.now() && (!evId || savedObj.evId === evId)) {
+        return Number(savedObj.untilMs);
+      }
+    }
+    const newUntil = Date.now() + durationMs;
+    localStorage.setItem(storageKey, JSON.stringify({ evId, untilMs: newUntil }));
+    return newUntil;
+  } catch (_) {
+    return Date.now() + durationMs;
+  }
+}
+window.computePersistentLockUntilMs = computePersistentLockUntilMs;
     powerupRoundLockUntilMs = computePersistentLockUntilMs(ev, secs);
     const remNowSec = Math.max(1, Math.ceil((powerupRoundLockUntilMs - Date.now()) / 1000));
     const lockerBadge = resolvePowerupLockerBadge(ev, powerupRoundLockerName);
