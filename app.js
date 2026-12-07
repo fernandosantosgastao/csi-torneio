@@ -14390,7 +14390,47 @@ function syncInGamePowerupButtons() {
     elimBtn.style.opacity = elimQty > 0 && remaining > 6 ? "1" : "0.75";
   }
   renderQuickShopModal();
+
+  const extraWrap = document.getElementById("arenaExtraPowerupsWrap");
+  if (extraWrap) {
+    if (hideShop) {
+      extraWrap.innerHTML = "";
+      extraWrap.classList.add("hidden");
+    } else {
+      extraWrap.classList.remove("hidden");
+      const builtInIds = new Set(["pwr_dica", "pwr_tempo", "pwr_escudo", "pwr_5050_classes"]);
+      const extraPowerups = (Array.isArray(cachedShopItems) ? cachedShopItems : []).filter(
+        it => it && it.category === "powerup" && it.is_active !== false && !builtInIds.has(it.id)
+      );
+      extraWrap.innerHTML = extraPowerups.map(it => {
+        const qty = Number(getInventoryEntry(it.id)?.quantity || 0);
+        const icon = escapeHtml(it.icon || "⚡");
+        const shortName = escapeHtml(String(it.name || it.id).replace(/^Power-up:\s*/i, ""));
+        const safeId = escapeHtml(it.id);
+        const titleTxt = escapeHtml(it.description || it.name || it.id);
+        const disabledAttr = qty <= 0 ? "disabled" : "";
+        const opacityVal = qty > 0 ? "1" : "0.65";
+        return `<button type="button" class="btn-gold btn-xs" style="opacity:${opacityVal};" ${disabledAttr} onclick="triggerExtraShopPowerup('${safeId}')" title="${titleTxt}">${icon} ${shortName} (${qty})</button>`;
+      }).join("");
+    }
+  }
 }
+
+const extraPowerupInFlight = new Set();
+async function triggerExtraShopPowerup(itemId) {
+  if (!itemId || extraPowerupInFlight.has(itemId)) return;
+  extraPowerupInFlight.add(itemId);
+  try {
+    const ok = await useShopPowerup(itemId);
+    if (ok) {
+      if (typeof syncInGamePowerupButtons === "function") syncInGamePowerupButtons();
+      if (typeof renderShopUi === "function") renderShopUi();
+    }
+  } finally {
+    extraPowerupInFlight.delete(itemId);
+  }
+}
+window.triggerExtraShopPowerup = triggerExtraShopPowerup;
 
 let quickShopActiveTab = "powerups";
 
