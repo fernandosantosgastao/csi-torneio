@@ -5188,6 +5188,41 @@ function renderWaitingParticipantsList() {
 }
 
 function syncEliminationPenaltyUi() {
+  const playableEl = document.getElementById("arenaPlayableContent");
+  const lockBannerEl = document.getElementById("arenaElimPenaltyBanner");
+  const lockClockEl = document.getElementById("arenaElimClock");
+  const lockDescEl = document.getElementById("arenaElimPenaltyDesc");
+  const lockTitleEl = lockBannerEl?.querySelector("strong");
+  const recompBtnEl = document.getElementById("btnOpenRecompChoice");
+
+  const nowMs = Date.now();
+  const isPowerupLocked = typeof powerupRoundLockUntilMs === "number" && nowMs < powerupRoundLockUntilMs;
+
+  if (isPowerupLocked) {
+    const remSec = Math.max(1, Math.ceil((powerupRoundLockUntilMs - nowMs) / 1000));
+    const mm = String(Math.floor(remSec / 60)).padStart(2, "0");
+    const ss = String(remSec % 60).padStart(2, "0");
+    if (lockBannerEl) {
+      lockBannerEl.classList.remove("hidden");
+      lockBannerEl.style.filter = "grayscale(70%)";
+    }
+    if (lockTitleEl) lockTitleEl.textContent = "🔒 Poder de Bloqueio de Rodada ativado!";
+    if (lockDescEl) lockDescEl.textContent = "A rodada está bloqueada para os jogadores. Aguarde o cronômetro zerar para voltar a jogar.";
+    if (lockClockEl) lockClockEl.textContent = `${mm}:${ss}`;
+    if (recompBtnEl) recompBtnEl.classList.add("hidden");
+    if (playableEl) {
+      playableEl.style.filter = "grayscale(90%)";
+      playableEl.style.opacity = "0.45";
+      playableEl.style.pointerEvents = "none";
+    }
+    return;
+  } else if (playableEl) {
+    playableEl.style.filter = "";
+    playableEl.style.opacity = "";
+    playableEl.style.pointerEvents = "";
+    if (recompBtnEl) recompBtnEl.classList.remove("hidden");
+    if (lockBannerEl) lockBannerEl.style.filter = "";
+  }
   const banner = document.getElementById("arenaElimPenaltyBanner");
   const playable = document.getElementById("arenaPlayableContent");
   const waitingCard = document.getElementById("arenaWaitingStartCard");
@@ -8698,6 +8733,7 @@ async function resolveTwoMinMath(choice) {
 let tapStartCoord = null;
 
 function isWordGridInteractionBlocked() {
+  if (typeof powerupRoundLockUntilMs === "number" && Date.now() < powerupRoundLockUntilMs) return true;
   if (!activeRoomState) return true;
   if (activeRoomState.started === false && !isOfflineBotMode) return true;
   return isCurrentPlayerPermanentlyEliminated() || isCurrentPlayerEliminated() || orientationState.active || mathSessionState.active;
@@ -8709,6 +8745,12 @@ function attachPointerSelectionToGrid(gridId) {
   gridEl.dataset.pointerBound = "1";
 
   gridEl.addEventListener("pointerdown", (e) => {
+    if (Date.now() < powerupRoundLockUntilMs) {
+      const rem = Math.max(1, Math.ceil((powerupRoundLockUntilMs - Date.now()) / 1000));
+      toast(`🔒 Rodada bloqueada por poder (${rem}s restantes).`);
+      e.preventDefault();
+      return;
+    }
     if (isWordGridInteractionBlocked()) return;
     e.preventDefault();
     resetGuestInactivityTimer();
@@ -17166,6 +17208,8 @@ window.adminToggleAllowCustomProfilePhoto = adminToggleAllowCustomProfilePhoto;
 window.syncAdminGranularActionButtonsVisibility = syncAdminGranularActionButtonsVisibility;
 window.syncSuperMemberModPrivilegesVisibility = syncSuperMemberModPrivilegesVisibility;
 window.resetSuperMemberModPrivilegesDefaults = resetSuperMemberModPrivilegesDefaults;
+
+
 
 
 
