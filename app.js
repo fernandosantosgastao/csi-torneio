@@ -7305,12 +7305,8 @@ function applyEventToLocalRoom(ev, opts = {}) {
     }
   } else if (ev.event_type === "POWERUP_LOCK_ROUND") {
     const secs = Number(ev.bonus_points || ev.duration_seconds || 30);
-    const actorKey = ev.player_key || pk;
-    const currentMeKey = typeof activePlayerKey === "string" ? activePlayerKey : "";
-    if (!currentMeKey || actorKey !== currentMeKey) {
-      powerupRoundLockUntilMs = Date.now() + (secs * 1000);
-      toast(`🔒 ${ev.player_name || "Um jogador"} ativou Bloqueio de Rodada por ${secs}s!`);
-    }
+    powerupRoundLockUntilMs = Date.now() + (secs * 1000);
+    toast(`🔒 Bloqueio de Rodada ativo por ${secs}s!`);
   } else if (ev.event_type === "POWERUP_MATH_DOUBT") {
     const secs = Number(ev.bonus_points || ev.duration_seconds || 12);
     toast(`🧮 ${ev.player_name || "Um jogador"} ativou Matemática da Dúvida (${secs}s)!`);
@@ -17165,6 +17161,7 @@ window.adminToggleAllowCustomProfilePhoto = adminToggleAllowCustomProfilePhoto;
 window.syncAdminGranularActionButtonsVisibility = syncAdminGranularActionButtonsVisibility;
 window.syncSuperMemberModPrivilegesVisibility = syncSuperMemberModPrivilegesVisibility;
 window.resetSuperMemberModPrivilegesDefaults = resetSuperMemberModPrivilegesDefaults;
+
 
 
 
