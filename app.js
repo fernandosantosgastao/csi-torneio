@@ -7417,7 +7417,6 @@ function showRoundLockCallout(playerName, badgeText, secs = 30) {
     showRoundLockCallout(powerupRoundLockerName, lockerBadge, secs);
     const badgeSuffixText = lockerBadge ? ` (${lockerBadge})` : "";
     toast(`🔒 ${powerupRoundLockerName}${badgeSuffixText} ativou Bloqueio de Rodada por ${secs}s!`);
-    toast(`🔒 ${powerupRoundLockerName}${badgeSuffix} ativou Bloqueio de Rodada por ${secs}s!`);
   } else if (ev.event_type === "POWERUP_MATH_DOUBT") {
     const secs = Number(ev.bonus_points || ev.duration_seconds || 12);
     toast(`🧮 ${ev.player_name || "Um jogador"} ativou Matemática da Dúvida (${secs}s)!`);
