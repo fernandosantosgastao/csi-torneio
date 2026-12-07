@@ -14403,7 +14403,8 @@ async function shopRpcCall(fnName, params = {}) {
 
 async function loadShopCatalogAndInventory(forceRefresh = false) {
   const statusEl = document.getElementById("shopStatusBanner");
-  const balEl = document.getElementById("shopCoinsBalance");
+      const _coinLabel = _isInfiniteCoins ? "🪙 ∞" : `🪙 ${data.coins}`;
+      const balEl = document.getElementById("shopCoinsBalance");
   const isInf = !!currentProfile?.infinite_coins;
   const coinsNow = Number(currentProfile?.coins || 0);
   if (balEl) balEl.textContent = isInf ? "🪙 ∞" : `🪙 ${coinsNow}`;
@@ -14518,7 +14519,7 @@ function renderShopView() {
     const isConsumable = it.category === "powerup" || it.category === "reward";
     const owned = qty > 0;
     const outOfStock = it.stock !== null && it.stock !== undefined && Number(it.stock) <= 0;
-    const canAfford = coinsNow >= Number(it.price || 0);
+    const canAfford = !!(currentProfile?.infinite_coins || currentProfile?.unlimited_shop) || coinsNow >= Number(it.price || 0);
     const catLabel = SHOP_CATEGORY_LABELS[it.category] || it.category;
 
     let actionHtml = "";
@@ -14575,8 +14576,9 @@ async function buyShopItem(itemId) {
   }
   const _shopItem = (typeof cachedShopItems !== "undefined" && Array.isArray(cachedShopItems)) ? cachedShopItems.find(function(s){ return String(s && s.id) === String(itemId); }) : null;
   const _itemPrice = Number(_shopItem && _shopItem.price != null ? _shopItem.price : 0);
+  const _isInfiniteCoins = !!(typeof currentProfile !== "undefined" && currentProfile && (currentProfile.infinite_coins || currentProfile.unlimited_shop));
   const _knownCoins = Number((typeof currentProfile !== "undefined" && currentProfile && currentProfile.coins != null) ? currentProfile.coins : NaN);
-  if (!Number.isNaN(_itemPrice) && _itemPrice > 0 && !Number.isNaN(_knownCoins) && _knownCoins < _itemPrice) {
+  if (!_isInfiniteCoins && !Number.isNaN(_itemPrice) && _itemPrice > 0 && !Number.isNaN(_knownCoins) && _knownCoins < _itemPrice) {
     toast(
 `
 Saldo insuficiente: você tem ${_knownCoins} moedas e o item custa ${_itemPrice}.
@@ -14588,12 +14590,13 @@ Saldo insuficiente: você tem ${_knownCoins} moedas e o item custa ${_itemPrice}
     const data = await shopRpcCall("shop_purchase_item", { p_item_id: itemId });
     if (data && typeof data.coins === "number") {
       if (currentProfile) currentProfile.coins = Number(data.coins);
+      const _coinLabel = _isInfiniteCoins ? "🪙 ∞" : `🪙 ${data.coins}`;
       const balEl = document.getElementById("shopCoinsBalance");
-      if (balEl) balEl.textContent = `🪙 ${data.coins}`;
+      if (balEl) balEl.textContent = _coinLabel;
       const qBalEl = document.getElementById("quickShopCoinsBalance");
-      if (qBalEl) qBalEl.textContent = `🪙 ${data.coins}`;
+      if (qBalEl) qBalEl.textContent = _coinLabel;
       const kpiCoins = document.getElementById("memberKpiCoins");
-      if (kpiCoins) kpiCoins.textContent = `🪙 ${data.coins}`;
+      if (kpiCoins) kpiCoins.textContent = _coinLabel;
     }
     toast("Compra realizada com sucesso! 🎉");
     await loadShopCatalogAndInventory(true);
