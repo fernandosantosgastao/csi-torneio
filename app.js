@@ -14527,6 +14527,17 @@ async function buyShopItem(itemId) {
     toast("Execute o arquivo update_loja_csi.sql no Supabase para ativar as compras.");
     return;
   }
+  const _shopItem = (typeof cachedShopItems !== "undefined" && Array.isArray(cachedShopItems)) ? cachedShopItems.find(function(s){ return String(s && s.id) === String(itemId); }) : null;
+  const _itemPrice = Number(_shopItem && _shopItem.price != null ? _shopItem.price : 0);
+  const _knownCoins = Number((typeof currentProfile !== "undefined" && currentProfile && currentProfile.coins != null) ? currentProfile.coins : NaN);
+  if (!Number.isNaN(_itemPrice) && _itemPrice > 0 && !Number.isNaN(_knownCoins) && _knownCoins < _itemPrice) {
+    toast(
+`
+Saldo insuficiente: você tem ${dl}{_knownCoins} moedas e o item custa ${_itemPrice}.
+`
+);
+    return;
+  }
   try {
     const data = await shopRpcCall("shop_purchase_item", { p_item_id: itemId });
     if (data && typeof data.coins === "number") {
