@@ -10,10 +10,10 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>Educação SP • Tocaia</title>
-  <link id="siteFavicon64" rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=160">
-  <link id="siteFavicon192" rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png?v=160">
-  <link id="siteFavicon512" rel="icon" type="image/png" sizes="512x512" href="/icons/icon-512.png?v=160">
-  <link id="siteAppleTouchIcon" rel="apple-touch-icon" href="/icons/icon-192.png?v=160">
+  <link id="siteFavicon64" rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=173">
+  <link id="siteFavicon192" rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png?v=173">
+  <link id="siteFavicon512" rel="icon" type="image/png" sizes="512x512" href="/icons/icon-512.png?v=173">
+  <link id="siteAppleTouchIcon" rel="apple-touch-icon" href="/icons/icon-192.png?v=173">
   <link rel="stylesheet" href="/style.css?v=136">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
   <style>
@@ -2563,7 +2563,7 @@
 
   <div class="csi-brand-block" onclick="navigateToRoute('/')" title="Educação SP • Tocaia" role="link" tabindex="0">
     <div class="protected-media-wrap csi-brand-logo">
-      <img src="/icons/icon-192.png?v=160" data-brand-logo="1" alt="Logo Tocaia" style="width:34px; height:34px; object-fit:cover; border-radius:9px;">
+      <img src="/icons/icon-192.png?v=173" data-brand-logo="1" alt="Logo Tocaia" style="width:34px; height:34px; object-fit:cover; border-radius:9px;">
       <span class="protected-media-shield"></span>
     </div>
     <div class="csi-brand-text">
@@ -2794,7 +2794,7 @@
 
       <div style="display:flex; align-items:center; gap:14px; margin-top:12px; flex-wrap:wrap;">
         <div class="protected-media-wrap" id="homeHeroLogoWrap" style="width:68px; height:68px; border-radius:16px; border:1.5px solid rgba(250,204,21,0.65); box-shadow:0 6px 20px rgba(56,189,248,0.28);">
-          <img id="homeHeroBrandLogo" data-brand-logo="1" src="/icons/icon-192.png?v=160" alt="Logo Tocaia" style="width:68px; height:68px; object-fit:cover; border-radius:16px;">
+          <img id="homeHeroBrandLogo" data-brand-logo="1" src="/icons/icon-192.png?v=173" alt="Logo Tocaia" style="width:68px; height:68px; object-fit:cover; border-radius:16px;">
           <span class="protected-media-shield"></span>
         </div>
         <div style="flex:1 1 240px;">
@@ -3670,7 +3670,7 @@
         <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap:16px; align-items:center;">
           <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
             <div class="protected-media-wrap" id="adminBrandPreviewWrap" style="width:68px; height:68px; border-radius:16px; border:2px solid rgba(250,204,21,0.75); box-shadow:0 6px 20px rgba(56,189,248,0.28); background:#01002A;">
-              <img id="adminBrandCurrentPreview" data-brand-logo="1" src="/icons/icon-192.png?v=160" alt="Identidade Visual Atual" style="width:68px; height:68px; object-fit:cover; border-radius:16px;">
+              <img id="adminBrandCurrentPreview" data-brand-logo="1" src="/icons/icon-192.png?v=173" alt="Identidade Visual Atual" style="width:68px; height:68px; object-fit:cover; border-radius:16px;">
               <span class="protected-media-shield"></span>
             </div>
             <div style="flex:1; min-width:210px;">
@@ -3680,9 +3680,9 @@
               <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
                 <input type="file" id="adminBrandOneClickInput" accept="image/png,image/jpeg,image/webp,image/svg+xml" class="hidden" onchange="handleAdminOneClickBrandUpload(this)">
                 <button type="button" class="btn-gold btn-sm" id="btnAdminBrandOneClick" onclick="document.getElementById('adminBrandOneClickInput')?.click()">⚡ Trocar Identidade Visual (1 Clique)</button>
-                <button type="button" class="btn-ghost btn-xs" id="btnAdminBrandReset" onclick="adminResetDefaultBranding()">🔄 Restaurar Mascote Padrão</button>
+                <button type="button" class="btn-ghost btn-xs" id="btnAdminBrandReset" onclick="adminResetDefaultBranding()">🔄 Restaurar logo e favicon atuais</button>
               </div>
-              <div id="adminBrandStatusMsg" style="font-size:0.76rem; color:#38bdf8; margin-top:6px;">Ativo: Identidade oficial sincronizada.</div>
+              <div id="adminBrandStatusMsg" style="font-size:0.76rem; color:#38bdf8; margin-top:6px;">Ativo: logo e favicon oficiais atuais.</div>
             </div>
           </div>
 
@@ -5716,7 +5716,7 @@
 
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", function () {
-        navigator.serviceWorker.register("/sw.js?v=171", { updateViaCache: "none" }).then(function (reg) {
+        navigator.serviceWorker.register("/sw.js?v=173", { updateViaCache: "none" }).then(function (reg) {
           try { reg.update(); } catch (e) {}
         }).catch(function () {});
       });
@@ -6077,6 +6077,6 @@
   </div>
 </div>
 
-<script src="/app.js?v=171"></script>
+<script src="/app.js?v=173"></script>
 </body>
 </html>

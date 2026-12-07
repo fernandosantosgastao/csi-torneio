@@ -16162,9 +16162,39 @@ window.adminResetAllMembersCoins = adminResetAllMembersCoins;
 
 const PLATFORM_BRANDING_CACHE_KEY = "csi_platform_branding_v160";
 const PLATFORM_ALLOW_PHOTO_CACHE_KEY = "csi_allow_custom_photo_v160";
-const DEFAULT_BRAND_ICON_192 = "/icons/icon-192.png?v=160";
-const DEFAULT_BRAND_ICON_512 = "/icons/icon-512.png?v=160";
-const DEFAULT_BRAND_FAVICON_64 = "/icons/favicon-64.png?v=160";
+const DEFAULT_BRAND_ICON_192 = "/icons/icon-192.png?v=173";
+const DEFAULT_BRAND_ICON_512 = "/icons/icon-512.png?v=173";
+const DEFAULT_BRAND_ICON_1024 = "/icons/icon-1024.png?v=173";
+const DEFAULT_BRAND_FAVICON_64 = "/icons/favicon-64.png?v=173";
+
+function canonicalOfficialBrandAsset(rawUrl, fallbackUrl) {
+  const value = String(rawUrl || "").trim();
+  if (!value) return fallbackUrl;
+  let pathOnly = value;
+  try {
+    if (/^https?:\/\//i.test(value)) pathOnly = new URL(value).pathname;
+    else pathOnly = value.split("?")[0].split("#")[0];
+  } catch (err) {
+    pathOnly = value.split("?")[0].split("#")[0];
+  }
+  if (pathOnly === "/icons/favicon-64.png") return DEFAULT_BRAND_FAVICON_64;
+  if (pathOnly === "/icons/icon-192.png") return DEFAULT_BRAND_ICON_192;
+  if (pathOnly === "/icons/icon-512.png") return DEFAULT_BRAND_ICON_512;
+  if (pathOnly === "/icons/icon-1024.png") return DEFAULT_BRAND_ICON_1024;
+  return value;
+}
+
+function officialCurrentBrandingConfig() {
+  return {
+    logoUrl: DEFAULT_BRAND_ICON_192,
+    favicon64: DEFAULT_BRAND_FAVICON_64,
+    icon192: DEFAULT_BRAND_ICON_192,
+    icon512: DEFAULT_BRAND_ICON_512,
+    icon1024: DEFAULT_BRAND_ICON_1024,
+    storageMode: "official",
+    updatedAt: new Date().toISOString()
+  };
+}
 
 let allowCustomProfilePhoto = false;
 let platformBrandingConfig = {};
@@ -16665,9 +16695,10 @@ function dataUrlToUint8Array(dataUrl) {
 }
 
 function applyBrandingToDomAndManifest(branding = {}) {
-  const logo192 = String(branding?.icon192 || branding?.logoUrl || "").trim() || DEFAULT_BRAND_ICON_192;
-  const logo512 = String(branding?.icon512 || branding?.logoUrl || "").trim() || DEFAULT_BRAND_ICON_512;
-  const fav64 = String(branding?.favicon64 || branding?.icon192 || branding?.logoUrl || "").trim() || DEFAULT_BRAND_FAVICON_64;
+  const logo192 = canonicalOfficialBrandAsset(branding?.icon192 || branding?.logoUrl, DEFAULT_BRAND_ICON_192);
+  const logo512 = canonicalOfficialBrandAsset(branding?.icon512 || branding?.logoUrl, DEFAULT_BRAND_ICON_512);
+  const logo1024 = canonicalOfficialBrandAsset(branding?.icon1024 || branding?.icon512 || branding?.logoUrl, DEFAULT_BRAND_ICON_1024);
+  const fav64 = canonicalOfficialBrandAsset(branding?.favicon64 || branding?.icon192 || branding?.logoUrl, DEFAULT_BRAND_FAVICON_64);
 
   document.querySelectorAll("img[data-brand-logo='1']").forEach(img => {
     img.src = logo192;
@@ -16687,8 +16718,8 @@ function applyBrandingToDomAndManifest(branding = {}) {
       const originBase = window.location.origin || "";
       const absUrl = (u) => (/^(data:|https?:)/i.test(u) ? u : `${originBase}${u.startsWith("/") ? "" : "/"}${u}`);
       const dynManifest = {
-        name: "CSI Torneio Morfológico & Matemático",
-        short_name: "CSI Torneio",
+        name: "Tocaia Morfológico & Matemático",
+        short_name: "Tocaia",
         description: "Plataforma gamificada de investigação textual e desafios matemáticos ao vivo.",
         start_url: `${originBase}/`,
         display: "standalone",
@@ -16698,7 +16729,8 @@ function applyBrandingToDomAndManifest(branding = {}) {
         icons: [
           { src: absUrl(fav64), sizes: "64x64", type: "image/png", purpose: "any" },
           { src: absUrl(logo192), sizes: "192x192", type: "image/png", purpose: "any maskable" },
-          { src: absUrl(logo512), sizes: "512x512", type: "image/png", purpose: "any maskable" }
+          { src: absUrl(logo512), sizes: "512x512", type: "image/png", purpose: "any maskable" },
+          { src: absUrl(logo1024), sizes: "1024x1024", type: "image/png", purpose: "any" }
         ]
       };
       if (dynamicManifestBlobUrl) URL.revokeObjectURL(dynamicManifestBlobUrl);
@@ -16721,11 +16753,11 @@ function syncAdminBrandingStudioUi() {
     badgeEl.style.color = allowCustomProfilePhoto ? "#4ade80" : "#fda4af";
   }
   if (statusEl) {
-    if (platformBrandingConfig?.updatedAt) {
+    if (platformBrandingConfig?.updatedAt && platformBrandingConfig?.storageMode && platformBrandingConfig.storageMode !== "official") {
       const dt = new Date(platformBrandingConfig.updatedAt).toLocaleString("pt-BR");
       statusEl.textContent = `Identidade personalizada ativa (${platformBrandingConfig.storageMode === "bucket" ? "Supabase Storage" : "Base64 Otimizado"} • ${dt}).`;
     } else {
-      statusEl.textContent = "Ativo: Mascote oficial sincronizada.";
+      statusEl.textContent = "Ativo: logo e favicon oficiais atuais.";
     }
   }
 }
@@ -16860,22 +16892,23 @@ async function handleAdminOneClickBrandUpload(input) {
 
 async function adminResetDefaultBranding() {
   if (!isAdminUser()) return toast("Apenas o Administrador pode restaurar a identidade visual.");
-  if (!confirm("Restaurar a mascote oficial padrão como logo, ícone e favicon?")) return;
+  if (!confirm("Restaurar a logo e o favicon oficiais atuais? A identidade personalizada será substituída pela logo e pelo favicon que estão nos arquivos oficiais agora.")) return;
+  const nextBranding = officialCurrentBrandingConfig();
   const rpcRes = await callSupabaseRpc("admin_update_platform_config", {
     p_bot_test_enabled: botTestAllowed,
     p_focus_config: mergeFocusVisualDefaults(focusVisualConfig),
     p_allow_custom_profile_photo: allowCustomProfilePhoto,
-    p_branding_config: {}
+    p_branding_config: nextBranding
   });
   if (!rpcRes || rpcRes.ok !== true) {
-    return toast(rpcRes?.message || "Não foi possível restaurar a identidade padrão.");
+    return toast(rpcRes?.message || "Não foi possível restaurar a logo e o favicon oficiais.");
   }
-  platformBrandingConfig = {};
-  try { localStorage.removeItem(PLATFORM_BRANDING_CACHE_KEY); } catch (e) {}
-  applyBrandingToDomAndManifest({});
+  platformBrandingConfig = nextBranding;
+  try { localStorage.setItem(PLATFORM_BRANDING_CACHE_KEY, JSON.stringify(nextBranding)); } catch (e) {}
+  applyBrandingToDomAndManifest(nextBranding);
   syncAdminBrandingStudioUi();
-  recordAdminAuditAction("Restaurou Identidade Visual padrão", "", null, "RESET_BRAND_IDENTITY");
-  toast("🔄 Identidade visual oficial restaurada!");
+  recordAdminAuditAction("Restaurou a logo e o favicon oficiais atuais", "official", null, "RESET_BRAND_IDENTITY");
+  toast("Logo e favicon oficiais atuais restaurados.");
 }
 
 async function adminToggleAllowCustomProfilePhoto(enabled) {

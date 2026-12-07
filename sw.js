@@ -3,7 +3,7 @@
 // Salve este arquivo na raiz pública (mesma pasta de index.html e app.js).
 // =============================================================================
 
-const CACHE_VERSION = "csi-torneio-offline-v171";
+const CACHE_VERSION = "csi-torneio-offline-v172";
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -14,14 +14,15 @@ const CORE_ASSETS = [
   "/privacidade.html",
   "/qrcode.min.js",
   "/jsQR.min.js",
-  "/app.js?v=171",
+  "/app.js?v=173",
   "/app.js",
   "/style.css?v=136",
   "/style.css",
   "/manifest.json",
-  "/icons/favicon-64.png?v=160",
-  "/icons/icon-192.png?v=160",
-  "/icons/icon-512.png?v=160"
+  "/icons/favicon-64.png?v=173",
+  "/icons/icon-192.png?v=173",
+  "/icons/icon-512.png?v=173",
+  "/icons/icon-1024.png?v=173"
 ];
 
 const OPTIONAL_CDN_ASSETS = [
@@ -115,7 +116,7 @@ async function cacheAssetSafely(cache, url, useReload = false) {
 async function precacheShellAssets() {
   const cache = await caches.open(SHELL_CACHE);
   const coreJobs = CORE_ASSETS.map(url => {
-    const useReload = url === "/index.html" || url === "/" || url.startsWith("/app.js");
+    const useReload = url === "/index.html" || url === "/" || url.startsWith("/app.js") || url.indexOf("/icons/") !== -1;
     return cacheAssetSafely(cache, url, useReload);
   });
   const cdnJobs = OPTIONAL_CDN_ASSETS.map(url => cacheAssetSafely(cache, url, false));
@@ -247,12 +248,18 @@ async function handleSameOriginCodeAsset(request, url) {
     if (url.pathname === "/manifest.json") {
       return new Response(
         JSON.stringify({
-          name: "Educação SP • CSI Torneio",
-          short_name: "CSI Torneio",
+          name: "Tocaia Morfológico & Matemático",
+          short_name: "Tocaia",
           start_url: "/",
           display: "standalone",
           background_color: "#020817",
-          theme_color: "#020817"
+          theme_color: "#020817",
+          icons: [
+            { src: "/icons/favicon-64.png?v=173", sizes: "64x64", type: "image/png", purpose: "any" },
+            { src: "/icons/icon-192.png?v=173", sizes: "192x192", type: "image/png", purpose: "any maskable" },
+            { src: "/icons/icon-512.png?v=173", sizes: "512x512", type: "image/png", purpose: "any maskable" },
+            { src: "/icons/icon-1024.png?v=173", sizes: "1024x1024", type: "image/png", purpose: "any" }
+          ]
         }),
         {
           status: 200,

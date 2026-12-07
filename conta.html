@@ -4,9 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Tocaia — Minha Conta e Senha</title>
-  <link id="contaFavicon64" rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=160">
-  <link id="contaFavicon192" rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png?v=160">
-  <link id="contaAppleIcon" rel="apple-touch-icon" href="/icons/icon-192.png?v=160">
+  <link id="contaFavicon64" rel="icon" type="image/png" sizes="64x64" href="/icons/favicon-64.png?v=173">
+  <link id="contaFavicon192" rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png?v=173">
+  <link id="contaAppleIcon" rel="apple-touch-icon" href="/icons/icon-192.png?v=173">
   <style>
     img, canvas {
       -webkit-user-drag: none;
@@ -222,7 +222,7 @@
 
     <div style="display:flex; align-items:center; gap:12px; margin-bottom:8px;">
       <div style="position:relative; width:46px; height:46px; border-radius:12px; overflow:hidden; border:1.5px solid rgba(56,189,248,0.55); flex-shrink:0;" oncontextmenu="return false;">
-        <img id="contaBrandLogo" src="/icons/icon-192.png?v=160" alt="Logo Tocaia" style="width:46px; height:46px; object-fit:cover; display:block;">
+        <img id="contaBrandLogo" src="/icons/icon-192.png?v=173" alt="Logo Tocaia" style="width:46px; height:46px; object-fit:cover; display:block;">
       </div>
       <div>
         <h1 id="pageTitle" style="margin:0;">Acesso da Conta</h1>
@@ -422,24 +422,38 @@
       admin: "Administrador"
     };
 
+    const CONTA_OFFICIAL_ICON_192 = "/icons/icon-192.png?v=173";
+    const CONTA_OFFICIAL_FAVICON_64 = "/icons/favicon-64.png?v=173";
+
+    function canonicalContaBrandAsset(rawUrl, fallbackUrl) {
+      const value = String(rawUrl || "").trim();
+      if (!value) return fallbackUrl;
+      let pathOnly = value;
+      try {
+        if (/^https?:\/\//i.test(value)) pathOnly = new URL(value).pathname;
+        else pathOnly = value.split("?")[0].split("#")[0];
+      } catch (err) {
+        pathOnly = value.split("?")[0].split("#")[0];
+      }
+      if (pathOnly === "/icons/favicon-64.png") return CONTA_OFFICIAL_FAVICON_64;
+      if (pathOnly === "/icons/icon-192.png" || pathOnly === "/icons/icon-512.png" || pathOnly === "/icons/icon-1024.png") return CONTA_OFFICIAL_ICON_192;
+      return value;
+    }
+
     try {
       const rawBrand = localStorage.getItem("csi_platform_branding_v160");
       if (rawBrand) {
         const b = JSON.parse(rawBrand);
-        const logo = b?.icon192 || b?.logoUrl || "";
-        const fav = b?.favicon64 || logo;
-        if (logo) {
-          const lb = document.getElementById("contaBrandLogo");
-          const f192 = document.getElementById("contaFavicon192");
-          const ap = document.getElementById("contaAppleIcon");
-          if (lb) lb.src = logo;
-          if (f192) f192.href = logo;
-          if (ap) ap.href = logo;
-        }
-        if (fav) {
-          const f64 = document.getElementById("contaFavicon64");
-          if (f64) f64.href = fav;
-        }
+        const logo = canonicalContaBrandAsset(b?.icon192 || b?.logoUrl, CONTA_OFFICIAL_ICON_192);
+        const fav = canonicalContaBrandAsset(b?.favicon64 || b?.icon192 || b?.logoUrl, CONTA_OFFICIAL_FAVICON_64);
+        const lb = document.getElementById("contaBrandLogo");
+        const f192 = document.getElementById("contaFavicon192");
+        const ap = document.getElementById("contaAppleIcon");
+        const f64 = document.getElementById("contaFavicon64");
+        if (lb) lb.src = logo;
+        if (f192) f192.href = logo;
+        if (ap) ap.href = logo;
+        if (f64) f64.href = fav;
       }
     } catch (e) {}
 
