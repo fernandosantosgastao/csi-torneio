@@ -248,6 +248,7 @@ let lastTriggeredRoomMathCycle = 0;
 let eventWriteChain = Promise.resolve();
 let autoStageAdvanceInFlight = false;
 let wordHintClearTimeout = null;
+let powerupRoundLockUntilMs = 0;
 let healthCheckInFlight = false;
 let pseudoFullscreenActive = false;
 let localNonceCounter = 0;
@@ -7302,6 +7303,19 @@ function applyEventToLocalRoom(ev, opts = {}) {
     if (isStudentInActiveArena()) {
       openPodiumClassificationModal(sortedList, "🏆 3 Ganhadores da Partida");
     }
+  } else if (ev.event_type === "POWERUP_LOCK_ROUND") {
+    const secs = Number(ev.bonus_points || ev.duration_seconds || 30);
+    const actorKey = ev.player_key || pk;
+    const currentMeKey = typeof activePlayerKey === "string" ? activePlayerKey : "";
+    if (!currentMeKey || actorKey !== currentMeKey) {
+      powerupRoundLockUntilMs = Date.now() + (secs * 1000);
+      toast(`🔒 ${ev.player_name || "Um jogador"} ativou Bloqueio de Rodada por ${secs}s!`);
+    }
+  } else if (ev.event_type === "POWERUP_MATH_DOUBT") {
+    const secs = Number(ev.bonus_points || ev.duration_seconds || 12);
+    toast(`🧮 ${ev.player_name || "Um jogador"} ativou Matemática da Dúvida (${secs}s)!`);
+  } else if (ev.event_type === "POWERUP_STEAL_WORD") {
+    toast(`🕵️ ${ev.player_name || "Um jogador"} ativou Rouba Palavra!`);
   } else if (ev.event_type === "ADMIN_BONUS_POINTS") {
     const tKey = ev.target_player_key || pk;
     const targetPlayer = activeRoomState.players[tKey];
@@ -14218,7 +14232,7 @@ async function useShopPowerup(itemId) {
           room_pin: activeRoomPin,
           event_type: "POWERUP_LOCK_ROUND",
           player_key: authSession?.user?.id || "player",
-          duration_seconds: secs
+          bonus_points: secs
         });
       }
       toast(`🔒 Bloqueio de rodada ativado por ${secs}s!`);
@@ -17151,6 +17165,7 @@ window.adminToggleAllowCustomProfilePhoto = adminToggleAllowCustomProfilePhoto;
 window.syncAdminGranularActionButtonsVisibility = syncAdminGranularActionButtonsVisibility;
 window.syncSuperMemberModPrivilegesVisibility = syncSuperMemberModPrivilegesVisibility;
 window.resetSuperMemberModPrivilegesDefaults = resetSuperMemberModPrivilegesDefaults;
+
 
 
 
