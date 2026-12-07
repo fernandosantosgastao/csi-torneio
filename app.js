@@ -6140,7 +6140,26 @@ async function persistRoomPlayerJoined(pin, pKey, nick, cls) {
   };
 }
 
+window.restoreSavedRoundLockForRoom = window.restoreSavedRoundLockForRoom || function(pinOverride) {
+  try {
+    var _pin = String(pinOverride || (typeof activeRoomPin !== "undefined" ? activeRoomPin : "") || (typeof activeRoomState !== "undefined" ? activeRoomState?.pin : "") || "").trim().toUpperCase();
+    if (!_pin) return;
+    var _raw = localStorage.getItem(`tocaia_lock_until_${_pin}`);
+    if (!_raw) return;
+    var _obj = JSON.parse(_raw);
+    var _until = Number(_obj && _obj.untilMs || 0);
+    if (_until > Date.now()) {
+      powerupRoundLockUntilMs = _until;
+      if (_obj && _obj.lockerName && (!powerupRoundLockerName || powerupRoundLockerName === "Jogador")) {
+        powerupRoundLockerName = String(_obj.lockerName).trim();
+      }
+    } else {
+      localStorage.removeItem(`tocaia_lock_until_${_pin}`);
+    }
+  } catch (_) {}
+};
 async function activatePlayerArena(pin, nick, cls, roomRow, skipJoinEvent = false, targetSlugPath = "") {
+  if (typeof window.restoreSavedRoundLockForRoom === "function") window.restoreSavedRoundLockForRoom(pin);
   if (isTeacherOnlyUser()) {
     toast("Conta de professor não entra em partidas de jogo.");
     return navigateToRoute("/portal-do-professor");
@@ -7566,7 +7585,57 @@ function computePersistentLockUntilMs(ev, secs) {
 window.computePersistentLockUntilMs = computePersistentLockUntilMs;
     powerupRoundLockUntilMs = computePersistentLockUntilMs(ev, secs);
     const remNowSec = Math.max(1, Math.ceil((powerupRoundLockUntilMs - Date.now()) / 1000));
-    const lockerBadge = (function(){ var _e = (typeof ev !== "undefined") ? ev : null; var _l = (typeof powerupRoundLockerName !== "undefined") ? powerupRoundLockerName : ""; var _d = String((_e && (_e.player_badge || _e.badge || _e.seal || _e.selo || _e.title || _e.role_badge)) || "").trim(); if (_d) return _d; var _st = (typeof activeRoomState !== "undefined") ? activeRoomState : null; var _po = (_st && _st.players && typeof _st.players === "object") ? _st.players : {}; var _arr = Array.isArray(_po) ? _po : Object.values(_po); for (var _k = 0; _k < _arr.length; _k++) { var _p = _arr[_k]; if (!_p) continue; var _pn = String(_p.name || _p.player_name || _p.nick || "").trim(); var _sameId = (_e && _e.player_key && (_p.key === _e.player_key || _p.id === _e.player_key)) || (_e && _e.player_id && _p.id && String(_p.id) === String(_e.player_id)) || (_e && _e.user_id && _p.user_id && String(_p.user_id) === String(_e.user_id)); if (_sameId || (_l && _pn.toLowerCase() === String(_l).toLowerCase())) { var _b = String(_p.badge || _p.seal || _p.selo || _p.title || "").trim(); if (_b) return _b; } } return ""; })();
+    const lockerBadge = (function(){
+      var _e = (typeof ev !== "undefined") ? ev : null;
+      var _l = String((typeof powerupRoundLockerName !== "undefined" ? powerupRoundLockerName : "") || "").trim();
+      var _d = String((_e && (_e.player_badge || _e.badge || _e.seal || _e.selo || _e.title || _e.role_badge)) || "").trim();
+      var _badgeId = "";
+      if (!_d) {
+        var _keysToCheck = [_l.toLowerCase(), String((_e && _e.player_name) || "").trim().toLowerCase(), String((_e && _e.player_key) || "").trim().toLowerCase()].filter(Boolean);
+        if (typeof verifiedBadgeByName !== "undefined" && verifiedBadgeByName && typeof verifiedBadgeByName.get === "function") {
+          for (var _i = 0; _i < _keysToCheck.length; _i++) {
+            var _hitName = verifiedBadgeByName.get(_keysToCheck[_i]);
+            if (_hitName) { _badgeId = String(_hitName).toLowerCase(); break; }
+          }
+        }
+        if (!_badgeId && typeof verifiedBadgeByHandle !== "undefined" && verifiedBadgeByHandle && typeof verifiedBadgeByHandle.get === "function") {
+          for (var _j = 0; _j < _keysToCheck.length; _j++) {
+            var _hKey = _keysToCheck[_j].replace(/^@+/, "");
+            var _hitHandle = verifiedBadgeByHandle.get(_hKey) || verifiedBadgeByHandle.get("@" + _hKey);
+            if (_hitHandle) { _badgeId = String(_hitHandle).toLowerCase(); break; }
+          }
+        }
+        if (_badgeId) {
+          var _meta = (typeof verificationBadgesById !== "undefined" && verificationBadgesById && typeof verificationBadgesById.get === "function")
+            ? verificationBadgesById.get(_badgeId)
+            : (Array.isArray(typeof verificationBadgesCatalog !== "undefined" ? verificationBadgesCatalog : null)
+                ? verificationBadgesCatalog.find(function(b){ return String(b && b.id || "").toLowerCase() === _badgeId; })
+                : null);
+          if (_meta) {
+            if (_meta.svg_markup && typeof sanitizeVerificationBadgeSvg === "function") {
+              var _svg = sanitizeVerificationBadgeSvg(_meta.svg_markup, { sizePx: 18, tooltipText: _meta.label || _meta.name || "Selo" });
+              if (_svg) return _svg;
+            }
+            if (_meta.label || _meta.name) return String(_meta.label || _meta.name).trim();
+          }
+        }
+      }
+      if (_d) return _d;
+      var _st = (typeof activeRoomState !== "undefined") ? activeRoomState : null;
+      var _po = (_st && _st.players && typeof _st.players === "object") ? _st.players : {};
+      var _arr = Array.isArray(_po) ? _po : Object.values(_po);
+      for (var _k = 0; _k < _arr.length; _k++) {
+        var _p = _arr[_k];
+        if (!_p) continue;
+        var _pn = String(_p.name || _p.player_name || _p.nick || "").trim();
+        var _sameId = (_e && _e.player_key && (_p.key === _e.player_key || _p.id === _e.player_key)) || (_e && _e.player_id && _p.id && String(_p.id) === String(_e.player_id)) || (_e && _e.user_id && _p.user_id && String(_p.user_id) === String(_e.user_id));
+        if (_sameId || (_l && _pn.toLowerCase() === _l.toLowerCase())) {
+          var _b = String(_p.badge || _p.seal || _p.selo || _p.title || "").trim();
+          if (_b) return _b;
+        }
+      }
+      return "";
+    })();
     const badgeSuffixText = lockerBadge ? ` (${lockerBadge})` : "";
     if (Date.now() < powerupRoundLockUntilMs) {
       (function(_n,_b,_s){ var _fn = (typeof showRoundLockCallout === "function") ? showRoundLockCallout : ((typeof window !== "undefined" && typeof window.showRoundLockCallout === "function") ? window.showRoundLockCallout : null); if (_fn) return _fn(_n,_b,_s); var _name = String(_n || "Jogador").trim() || "Jogador"; var _badge = String(_b || "").trim(); var _sec = Math.max(1, Number(_s || 30)); var _el = document.getElementById("tocaiaLockCallout"); if (!_el) { _el = document.createElement("div"); _el.id = "tocaiaLockCallout"; _el.className = "tocaia-lock-callout"; _el.setAttribute("role", "status"); _el.setAttribute("aria-live", "assertive"); document.body.appendChild(_el); } if (window.__tocaiaLockTimer) { clearTimeout(window.__tocaiaLockTimer); window.__tocaiaLockTimer = null; } _el.classList.remove("is-leaving"); var _bh = _badge ? `<span class="tocaia-lock-callout__badge">${_badge}</span>` : ""; _el.innerHTML = `<div class="tocaia-lock-callout__header"><span class="tocaia-lock-callout__name">${_name}</span>${_bh}</div><div class="tocaia-lock-callout__sub">Ativou bloqueio do game ${_sec}s</div>`; _el.style.animation = "none"; void _el.offsetWidth; _el.style.animation = ""; var _ms = Math.min(_sec * 1000, 3600); window.__tocaiaLockTimer = setTimeout(function(){ var _t = document.getElementById("tocaiaLockCallout"); if (!_t) return; _t.classList.add("is-leaving"); setTimeout(function(){ _t.remove(); }, 300); }, _ms); })(powerupRoundLockerName, lockerBadge, remNowSec);
