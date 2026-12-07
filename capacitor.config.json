@@ -1,7 +1,7 @@
 {
   "appId": "br.com.csitorneio.app",
   "webDir": "www",
-  "appName": "CSI Torneio",
+  "appName": "Tocaia",
   "server": {
     "androidScheme": "https",
     "cleartext": false
