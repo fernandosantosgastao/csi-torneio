@@ -7612,15 +7612,22 @@ window.computePersistentLockUntilMs = computePersistentLockUntilMs;
                 ? verificationBadgesCatalog.find(function(b){ return String(b && b.id || "").toLowerCase() === _badgeId; })
                 : null);
           if (_meta) {
+            if (_meta.label || _meta.name) {
+              var _lbl = String(_meta.label || _meta.name).trim();
+              if (_lbl.length <= 80 && !/data:image|base64,/i.test(_lbl)) return _lbl;
+            }
             if (_meta.svg_markup && typeof sanitizeVerificationBadgeSvg === "function") {
               var _svg = sanitizeVerificationBadgeSvg(_meta.svg_markup, { sizePx: 18, tooltipText: _meta.label || _meta.name || "Selo" });
-              if (_svg) return _svg;
+              if (_svg && _svg.length <= 2500) return _svg;
             }
-            if (_meta.label || _meta.name) return String(_meta.label || _meta.name).trim();
           }
         }
       }
-      if (_d) return _d;
+      if (_d) {
+        if (_d.length <= 80 && !/data:image|base64,/i.test(_d)) return _d;
+        var _altMatch = _d.match(/alt=["']([^"']{1,80})["']/i);
+        if (_altMatch && _altMatch[1] && !/data:image|base64,/i.test(_altMatch[1])) return _altMatch[1].trim();
+      }
       var _st = (typeof activeRoomState !== "undefined") ? activeRoomState : null;
       var _po = (_st && _st.players && typeof _st.players === "object") ? _st.players : {};
       var _arr = Array.isArray(_po) ? _po : Object.values(_po);
@@ -7631,12 +7638,12 @@ window.computePersistentLockUntilMs = computePersistentLockUntilMs;
         var _sameId = (_e && _e.player_key && (_p.key === _e.player_key || _p.id === _e.player_key)) || (_e && _e.player_id && _p.id && String(_p.id) === String(_e.player_id)) || (_e && _e.user_id && _p.user_id && String(_p.user_id) === String(_e.user_id));
         if (_sameId || (_l && _pn.toLowerCase() === _l.toLowerCase())) {
           var _b = String(_p.badge || _p.seal || _p.selo || _p.title || "").trim();
-          if (_b) return _b;
+          if (_b && _b.length <= 80 && !/data:image|base64,/i.test(_b)) return _b;
         }
       }
       return "";
     })();
-    const badgeSuffixText = lockerBadge ? ` (${lockerBadge})` : "";
+    const _plainBadgeText = String(lockerBadge || "").replace(/<[^>]*>/g, "").trim(); const badgeSuffixText = (_plainBadgeText && _plainBadgeText.length <= 80 && !/data:image|base64,/i.test(_plainBadgeText)) ? ` (${dl}{_plainBadgeText})` : "";
     if (Date.now() < powerupRoundLockUntilMs) {
       (function(_n,_b,_s){ var _fn = (typeof showRoundLockCallout === "function") ? showRoundLockCallout : ((typeof window !== "undefined" && typeof window.showRoundLockCallout === "function") ? window.showRoundLockCallout : null); if (_fn) return _fn(_n,_b,_s); var _name = String(_n || "Jogador").trim() || "Jogador"; var _badge = String(_b || "").trim(); var _sec = Math.max(1, Number(_s || 30)); var _el = document.getElementById("tocaiaLockCallout"); if (!_el) { _el = document.createElement("div"); _el.id = "tocaiaLockCallout"; _el.className = "tocaia-lock-callout"; _el.setAttribute("role", "status"); _el.setAttribute("aria-live", "assertive"); document.body.appendChild(_el); } if (window.__tocaiaLockTimer) { clearTimeout(window.__tocaiaLockTimer); window.__tocaiaLockTimer = null; } _el.classList.remove("is-leaving"); var _bh = _badge ? `<span class="tocaia-lock-callout__badge">${_badge}</span>` : ""; _el.innerHTML = `<div class="tocaia-lock-callout__header"><span class="tocaia-lock-callout__name">${_name}</span>${_bh}</div><div class="tocaia-lock-callout__sub">Ativou bloqueio do game ${_sec}s</div>`; _el.style.animation = "none"; void _el.offsetWidth; _el.style.animation = ""; var _ms = Math.min(_sec * 1000, 3600); window.__tocaiaLockTimer = setTimeout(function(){ var _t = document.getElementById("tocaiaLockCallout"); if (!_t) return; _t.classList.add("is-leaving"); setTimeout(function(){ _t.remove(); }, 300); }, _ms); })(powerupRoundLockerName, lockerBadge, remNowSec);
       toast(`🔒 ${powerupRoundLockerName}${badgeSuffixText} ativou Bloqueio de Rodada por ${remNowSec}s!`);
