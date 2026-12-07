@@ -14029,7 +14029,7 @@ async function loadShopCatalogAndInventory(forceRefresh = false) {
       );
       if (invRes.ok) {
         const inv = await invRes.json().catch(() => []);
-        if (Array.isArray(inv)) cachedUserInventory = inv;
+        if (Array.isArray(inv)) { cachedUserInventory = inv; if (typeof syncInGamePowerupButtons === "function") syncInGamePowerupButtons(); }
       }
       const profRes = await fetch(
         `${SUPABASE_URL}/rest/v1/profiles?select=coins,infinite_coins,unlimited_shop,is_blocked&id=eq.${encodeURIComponent(authSession.user.id)}&limit=1`,
@@ -14432,9 +14432,16 @@ function syncInGamePowerupButtons() {
     } else {
       extraWrap.classList.remove("hidden");
       const builtInIds = new Set(["pwr_dica", "pwr_tempo", "pwr_escudo", "pwr_5050_classes"]);
-      const extraPowerups = (Array.isArray(cachedShopItems) ? cachedShopItems : []).filter(
+      let extraPowerups = (Array.isArray(cachedShopItems) ? cachedShopItems : []).filter(
         it => it && it.category === "powerup" && it.is_active !== false && !builtInIds.has(it.id)
       );
+      if (!extraPowerups.length) {
+        extraPowerups = [
+          { id: "pwr_bloqueio_30s", name: "Bloqueio de 30s", icon: "🔒", description: "Bloqueia rodada por 30s" },
+          { id: "pwr_matematica_duvida", name: "Matemática da Dúvida", icon: "🧮", description: "Ativa desafio matemático" },
+          { id: "pwr_roubo_palavra", name: "Rouba Palavra", icon: "🕵️", description: "Rouba palavra na partida" }
+        ];
+      }
       extraWrap.innerHTML = extraPowerups.map(it => {
         const qty = Number(getInventoryEntry(it.id)?.quantity || 0);
         const icon = escapeHtml(it.icon || "⚡");
@@ -17144,5 +17151,7 @@ window.adminToggleAllowCustomProfilePhoto = adminToggleAllowCustomProfilePhoto;
 window.syncAdminGranularActionButtonsVisibility = syncAdminGranularActionButtonsVisibility;
 window.syncSuperMemberModPrivilegesVisibility = syncSuperMemberModPrivilegesVisibility;
 window.resetSuperMemberModPrivilegesDefaults = resetSuperMemberModPrivilegesDefaults;
+
+
 
 
