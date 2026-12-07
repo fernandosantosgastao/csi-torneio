@@ -14403,7 +14403,6 @@ async function shopRpcCall(fnName, params = {}) {
 
 async function loadShopCatalogAndInventory(forceRefresh = false) {
   const statusEl = document.getElementById("shopStatusBanner");
-      const _coinLabel = _isInfiniteCoins ? "🪙 ∞" : `🪙 ${data.coins}`;
       const balEl = document.getElementById("shopCoinsBalance");
   const isInf = !!currentProfile?.infinite_coins;
   const coinsNow = Number(currentProfile?.coins || 0);
@@ -14576,8 +14575,6 @@ async function buyShopItem(itemId) {
   }
   const _shopItem = (typeof cachedShopItems !== "undefined" && Array.isArray(cachedShopItems)) ? cachedShopItems.find(function(s){ return String(s && s.id) === String(itemId); }) : null;
   const _itemPrice = Number(_shopItem && _shopItem.price != null ? _shopItem.price : 0);
-  const _isInfiniteCoins = !!(typeof currentProfile !== "undefined" && currentProfile && (currentProfile.infinite_coins || currentProfile.unlimited_shop));
-  const _isInfiniteCoins = !!(typeof currentProfile !== "undefined" && currentProfile && (currentProfile.infinite_coins || currentProfile.unlimited_shop));
   const _knownCoins = Number((typeof currentProfile !== "undefined" && currentProfile && currentProfile.coins != null) ? currentProfile.coins : NaN);
   const _isInfiniteCoins = !!(typeof currentProfile !== "undefined" && currentProfile && (currentProfile.infinite_coins || currentProfile.unlimited_shop));
   if (!_isInfiniteCoins && !Number.isNaN(_itemPrice) && _itemPrice > 0 && !Number.isNaN(_knownCoins) && _knownCoins < _itemPrice) {
@@ -14592,7 +14589,6 @@ Saldo insuficiente: você tem ${_knownCoins} moedas e o item custa ${_itemPrice}
     const data = await shopRpcCall("shop_purchase_item", { p_item_id: itemId });
     if (data && typeof data.coins === "number") {
       if (currentProfile) currentProfile.coins = Number(data.coins);
-      const _coinLabel = _isInfiniteCoins ? "🪙 ∞" : `🪙 ${data.coins}`;
       const balEl = document.getElementById("shopCoinsBalance");
       if (balEl) balEl.textContent = _coinLabel;
       const qBalEl = document.getElementById("quickShopCoinsBalance");
