@@ -14578,7 +14578,8 @@ async function buyShopItem(itemId) {
   const _itemPrice = Number(_shopItem && _shopItem.price != null ? _shopItem.price : 0);
   const _isInfiniteCoins = !!(typeof currentProfile !== "undefined" && currentProfile && (currentProfile.infinite_coins || currentProfile.unlimited_shop));
   const _knownCoins = Number((typeof currentProfile !== "undefined" && currentProfile && currentProfile.coins != null) ? currentProfile.coins : NaN);
-  if (!_isInfiniteCoins && !Number.isNaN(_itemPrice) && _itemPrice > 0 && !Number.isNaN(_knownCoins) && _knownCoins < _itemPrice) {
+  const _isInfiniteCoins = !!(typeof currentProfile !== "undefined" && currentProfile && (currentProfile.infinite_coins || currentProfile.unlimited_shop));
+  if (!(typeof _isInfiniteCoins !== "undefined" ? _isInfiniteCoins : !!(typeof currentProfile !== "undefined" && currentProfile && (currentProfile.infinite_coins || currentProfile.unlimited_shop))) && !Number.isNaN(_itemPrice) && _itemPrice > 0 && !Number.isNaN(_knownCoins) && _knownCoins < _itemPrice) {
     toast(
 `
 Saldo insuficiente: você tem ${_knownCoins} moedas e o item custa ${_itemPrice}.
@@ -17585,6 +17586,7 @@ window.adminToggleAllowCustomProfilePhoto = adminToggleAllowCustomProfilePhoto;
 window.syncAdminGranularActionButtonsVisibility = syncAdminGranularActionButtonsVisibility;
 window.syncSuperMemberModPrivilegesVisibility = syncSuperMemberModPrivilegesVisibility;
 window.resetSuperMemberModPrivilegesDefaults = resetSuperMemberModPrivilegesDefaults;
+
 
 
 
