@@ -14211,6 +14211,39 @@ async function useShopPowerup(itemId) {
     } else if (effect === "shield") {
       shopShieldActive = true;
       toast("🛡️ Escudo de Erro ativado para a próxima tentativa!");
+    } else if (effect === "lock_round_30s") {
+      const secs = Number(item?.payload?.durationSeconds || 30);
+      if (typeof activeRoomPin === "string" && activeRoomPin && typeof publishRoomEvent === "function") {
+        await publishRoomEvent({
+          room_pin: activeRoomPin,
+          event_type: "POWERUP_LOCK_ROUND",
+          player_key: authSession?.user?.id || "player",
+          duration_seconds: secs
+        });
+      }
+      toast(`🔒 Bloqueio de rodada ativado por ${secs}s!`);
+    } else if (effect === "math_doubt") {
+      const secs = Number(item?.payload?.durationSeconds || 12);
+      if (typeof activeRoomPin === "string" && activeRoomPin && typeof publishRoomEvent === "function") {
+        await publishRoomEvent({
+          room_pin: activeRoomPin,
+          event_type: "POWERUP_MATH_DOUBT",
+          player_key: authSession?.user?.id || "player",
+          duration_seconds: secs
+        });
+      }
+      toast(`🧮 Matemática da Dúvida ativada (${secs}s)!`);
+    } else if (effect === "steal_word") {
+      if (typeof activeRoomPin === "string" && activeRoomPin && typeof publishRoomEvent === "function") {
+        await publishRoomEvent({
+          room_pin: activeRoomPin,
+          event_type: "POWERUP_STEAL_WORD",
+          player_key: authSession?.user?.id || "player"
+        });
+      }
+      toast("🕵️ Rouba Palavra ativado!");
+    } else if (effect) {
+      toast(`⚡ ${item?.name || itemId} ativado!`);
     }
     return true;
   } catch (err) {
@@ -17111,4 +17144,5 @@ window.adminToggleAllowCustomProfilePhoto = adminToggleAllowCustomProfilePhoto;
 window.syncAdminGranularActionButtonsVisibility = syncAdminGranularActionButtonsVisibility;
 window.syncSuperMemberModPrivilegesVisibility = syncSuperMemberModPrivilegesVisibility;
 window.resetSuperMemberModPrivilegesDefaults = resetSuperMemberModPrivilegesDefaults;
+
 
