@@ -7566,29 +7566,6 @@ function computePersistentLockUntilMs(ev, secs) {
 window.computePersistentLockUntilMs = computePersistentLockUntilMs;
     powerupRoundLockUntilMs = computePersistentLockUntilMs(ev, secs);
     const remNowSec = Math.max(1, Math.ceil((powerupRoundLockUntilMs - Date.now()) / 1000));
-function resolvePowerupLockerBadge(ev, lockerName) {
-  const directBadge = String(
-    ev?.player_badge || ev?.badge || ev?.seal || ev?.selo || ev?.title || ev?.role_badge || ""
-  ).trim();
-  if (directBadge) return directBadge;
-
-  const playersList = (typeof activeRoomState !== "undefined" && Array.isArray(activeRoomState?.players))
-    ? activeRoomState.players
-    : ((typeof activeRoomState !== "undefined" && activeRoomState?.players && typeof activeRoomState.players === "object")
-        ? Object.values(activeRoomState.players)
-        : []);
-
-  const matched = playersList.find(p => {
-    const pName = String(p?.name || p?.player_name || p?.nick || "").trim();
-    const sameId = (ev?.player_key && (p?.key === ev.player_key || p?.id === ev.player_key)) ||
-                   (ev?.player_id && p?.id && String(p.id) === String(ev.player_id)) ||
-                   (ev?.user_id && p?.user_id && String(p.user_id) === String(ev.user_id));
-    return sameId || (lockerName && pName.toLowerCase() === lockerName.toLowerCase());
-  });
-
-  return String(matched?.badge || matched?.seal || matched?.selo || matched?.title || "").trim();
-}
-window.resolvePowerupLockerBadge = resolvePowerupLockerBadge;
     const lockerBadge = (function(){ var _e = (typeof ev !== "undefined") ? ev : null; var _l = (typeof powerupRoundLockerName !== "undefined") ? powerupRoundLockerName : ""; var _d = String((_e && (_e.player_badge || _e.badge || _e.seal || _e.selo || _e.title || _e.role_badge)) || "").trim(); if (_d) return _d; var _st = (typeof activeRoomState !== "undefined") ? activeRoomState : null; var _po = (_st && _st.players && typeof _st.players === "object") ? _st.players : {}; var _arr = Array.isArray(_po) ? _po : Object.values(_po); for (var _k = 0; _k < _arr.length; _k++) { var _p = _arr[_k]; if (!_p) continue; var _pn = String(_p.name || _p.player_name || _p.nick || "").trim(); var _sameId = (_e && _e.player_key && (_p.key === _e.player_key || _p.id === _e.player_key)) || (_e && _e.player_id && _p.id && String(_p.id) === String(_e.player_id)) || (_e && _e.user_id && _p.user_id && String(_p.user_id) === String(_e.user_id)); if (_sameId || (_l && _pn.toLowerCase() === String(_l).toLowerCase())) { var _b = String(_p.badge || _p.seal || _p.selo || _p.title || "").trim(); if (_b) return _b; } } return ""; })();
     const badgeSuffixText = lockerBadge ? ` (${lockerBadge})` : "";
     if (Date.now() < powerupRoundLockUntilMs) {
@@ -17472,6 +17449,7 @@ window.adminToggleAllowCustomProfilePhoto = adminToggleAllowCustomProfilePhoto;
 window.syncAdminGranularActionButtonsVisibility = syncAdminGranularActionButtonsVisibility;
 window.syncSuperMemberModPrivilegesVisibility = syncSuperMemberModPrivilegesVisibility;
 window.resetSuperMemberModPrivilegesDefaults = resetSuperMemberModPrivilegesDefaults;
+
 
 
 
