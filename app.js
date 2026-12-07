@@ -7589,7 +7589,7 @@ function resolvePowerupLockerBadge(ev, lockerName) {
   return String(matched?.badge || matched?.seal || matched?.selo || matched?.title || "").trim();
 }
 window.resolvePowerupLockerBadge = resolvePowerupLockerBadge;
-    const lockerBadge = resolvePowerupLockerBadge(ev, powerupRoundLockerName);
+    const lockerBadge = (function(_ev,_locker){ if (typeof window !== "undefined" && typeof window.resolvePowerupLockerBadge === "function") return window.resolvePowerupLockerBadge(_ev,_locker); const _d = String(_ev?.player_badge || _ev?.badge || _ev?.seal || _ev?.selo || _ev?.title || _ev?.role_badge || "").trim(); if (_d) return _d; const _pObj = (typeof activeRoomState !== "undefined" && activeRoomState?.players && typeof activeRoomState.players === "object") ? activeRoomState.players : {}; const _list = Array.isArray(_pObj) ? _pObj : Object.values(_pObj); const _m = _list.find(p => { const _pn = String(p?.name || p?.player_name || p?.nick || "").trim(); const _idMatch = (_ev?.player_key && (p?.key === _ev.player_key || p?.id === _ev.player_key)) || (_ev?.player_id && p?.id && String(p.id) === String(_ev.player_id)) || (_ev?.user_id && p?.user_id && String(p.user_id) === String(_ev.user_id)); return _idMatch || (_locker && _pn.toLowerCase() === String(_locker).toLowerCase()); }); return String(_m?.badge || _m?.seal || _m?.selo || _m?.title || "").trim(); })(ev, powerupRoundLockerName);
     const badgeSuffixText = lockerBadge ? ` (${lockerBadge})` : "";
     if (Date.now() < powerupRoundLockUntilMs) {
       showRoundLockCallout(powerupRoundLockerName, lockerBadge, remNowSec);
