@@ -1022,17 +1022,17 @@ body.focus-wordsearch-mode .cell {
 
 .tocaia-lock-callout {
   position: fixed;
-  top: 18%;
+  top: 20%;
   left: 50%;
   transform: translate(-50%, 0);
-  z-index: 9999;
+  z-index: 2147483647;
   pointer-events: none;
-  min-width: min(90vw, 440px);
-  max-width: 92vw;
-  padding: 20px 26px;
-  border-radius: 20px;
-  background: linear-gradient(145deg, rgba(24, 28, 38, 0.96), rgba(13, 16, 23, 0.98));
-  border: 1px solid rgba(255, 255, 255, 0.16);
+  min-width: min(92vw, 460px);
+  max-width: 94vw;
+  padding: 22px 28px;
+  border-radius: 22px;
+  background: linear-gradient(145deg, rgba(20, 24, 34, 0.98), rgba(10, 13, 20, 0.99));
+  border: 2px solid rgba(250, 204, 21, 0.55);
   color: #f8fafc;
   text-align: center;
   animation: tocaiaLockPopIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards, tocaiaLockPulse 2.2s ease-in-out 0.45s infinite;
@@ -1084,3 +1084,4 @@ body.focus-wordsearch-mode .cell {
     animation: none;
   }
 }
+

@@ -7411,7 +7411,12 @@ function showRoundLockCallout(playerName, badgeText, secs = 30) {
 }
   } else if (ev.event_type === "POWERUP_LOCK_ROUND") {
     const secs = Number(ev.bonus_points || ev.duration_seconds || 30);
-    powerupRoundLockerName = String(ev.player_name || ev.actor_name || ev.by || "Um jogador").trim() || "Um jogador";
+    const _matchedByKey = (ev.player_key && activeRoomState?.players && typeof activeRoomState.players === "object")
+      ? (activeRoomState.players[ev.player_key] || Object.values(activeRoomState.players).find(p => String(p?.key || p?.id || "") === String(ev.player_key)))
+      : null;
+    const _curRec = (typeof getCurrentPlayerRecord === "function") ? getCurrentPlayerRecord() : null;
+    const _fallbackPlayerName = _matchedByKey?.name || _matchedByKey?.player_name || _matchedByKey?.nick || _curRec?.name || "";
+    powerupRoundLockerName = String(ev.player_name || _fallbackPlayerName || ev.actor_name || "Um jogador").trim() || "Um jogador";
     powerupRoundLockUntilMs = Date.now() + (secs * 1000);
         const lockerBadge = resolvePowerupLockerBadge(ev, powerupRoundLockerName);
     showRoundLockCallout(powerupRoundLockerName, lockerBadge, secs);
@@ -14346,10 +14351,21 @@ async function useShopPowerup(itemId) {
     } else if (effect === "lock_round_30s") {
       const secs = Number(item?.payload?.durationSeconds || 30);
       if (typeof activeRoomPin === "string" && activeRoomPin && typeof publishRoomEvent === "function") {
+        const _curPlayer = (typeof getCurrentPlayerRecord === "function") ? getCurrentPlayerRecord() : null;
+        const _pKey = _curPlayer?.key || _curPlayer?.id || authSession?.user?.id || "player";
+        const _pName = String(
+          _curPlayer?.name || _curPlayer?.player_name || _curPlayer?.nick ||
+          authSession?.user?.user_metadata?.full_name || authSession?.user?.user_metadata?.name || "Jogador"
+        ).trim() || "Jogador";
+        const _pBadge = String(
+          _curPlayer?.badge || _curPlayer?.seal || _curPlayer?.selo || _curPlayer?.title || ""
+        ).trim();
         await publishRoomEvent({
           room_pin: activeRoomPin,
           event_type: "POWERUP_LOCK_ROUND",
-          player_key: authSession?.user?.id || "player",
+          player_key: _pKey,
+          player_name: _pName,
+          player_badge: _pBadge,
           bonus_points: secs
         });
       }
@@ -17283,6 +17299,7 @@ window.adminToggleAllowCustomProfilePhoto = adminToggleAllowCustomProfilePhoto;
 window.syncAdminGranularActionButtonsVisibility = syncAdminGranularActionButtonsVisibility;
 window.syncSuperMemberModPrivilegesVisibility = syncSuperMemberModPrivilegesVisibility;
 window.resetSuperMemberModPrivilegesDefaults = resetSuperMemberModPrivilegesDefaults;
+
 
 
 
