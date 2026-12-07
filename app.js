@@ -7481,7 +7481,7 @@ function resolveCleanPlayerName(ev, fallbackPlayersObj) {
   return "Jogador";
 }
 window.resolveCleanPlayerName = resolveCleanPlayerName;
-  const cleanName = resolveCleanPlayerName({ player_name: playerName });
+  const cleanName = (function(_ev,_players){ const _bad = new Set(["comunicação & divulgação","comunicacao & divulgacao","admin_system","um jogador","jogador"]); const _map = (_players && typeof _players === "object") ? _players : ((typeof activeRoomState !== "undefined" && activeRoomState?.players && typeof activeRoomState.players === "object") ? activeRoomState.players : {}); const _k = String(_ev?.player_key || "").trim(); const _m = _k ? (_map[_k] || Object.values(_map).find(p => String(p?.key || p?.id || p?.user_id || "") === _k)) : null; const _cands = [_ev?.player_name, _m?.name, _m?.player_name, _m?.nick]; for (const _c of _cands) { const _t = String(_c || "").trim(); if (_t && !_bad.has(_t.toLowerCase())) return _t; } return "Jogador"; })({ player_name: playerName });
   const cleanBadge = String(badgeText || "").trim();
   const durationSec = Math.max(1, Number(secs || 30));
 
@@ -7529,7 +7529,7 @@ window.computePersistentLockUntilMs = computePersistentLockUntilMs;
 window.showRoundLockCallout = showRoundLockCallout;
   } else if (ev.event_type === "POWERUP_LOCK_ROUND") {
     const secs = Number(ev.bonus_points || ev.duration_seconds || 30);
-    powerupRoundLockerName = resolveCleanPlayerName(ev, activeRoomState?.players);
+    powerupRoundLockerName = (function(_ev,_players){ const _bad = new Set(["comunicação & divulgação","comunicacao & divulgacao","admin_system","um jogador","jogador"]); const _map = (_players && typeof _players === "object") ? _players : ((typeof activeRoomState !== "undefined" && activeRoomState?.players && typeof activeRoomState.players === "object") ? activeRoomState.players : {}); const _k = String(_ev?.player_key || "").trim(); const _m = _k ? (_map[_k] || Object.values(_map).find(p => String(p?.key || p?.id || p?.user_id || "") === _k)) : null; const _cands = [_ev?.player_name, _m?.name, _m?.player_name, _m?.nick]; for (const _c of _cands) { const _t = String(_c || "").trim(); if (_t && !_bad.has(_t.toLowerCase())) return _t; } return "Jogador"; })(ev, activeRoomState?.players);
     powerupRoundLockUntilMs = computePersistentLockUntilMs(ev, secs);
     const remNowSec = Math.max(1, Math.ceil((powerupRoundLockUntilMs - Date.now()) / 1000));
     const lockerBadge = resolvePowerupLockerBadge(ev, powerupRoundLockerName);
