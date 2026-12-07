@@ -7340,11 +7340,83 @@ function applyEventToLocalRoom(ev, opts = {}) {
     if (isStudentInActiveArena()) {
       openPodiumClassificationModal(sortedList, "🏆 3 Ganhadores da Partida");
     }
+
+// Tocaia Lock Callout Helper
+let tocaiaLockCalloutTimer = null;
+
+function resolvePowerupLockerBadge(ev, lockerName) {
+  const directBadge = String(
+    ev?.player_badge || ev?.badge || ev?.seal || ev?.selo || ev?.title || ev?.role_badge || ""
+  ).trim();
+  if (directBadge) return directBadge;
+
+  const playersList = Array.isArray(activeRoomState?.players)
+    ? activeRoomState.players
+    : (activeRoomState?.players && typeof activeRoomState.players === "object"
+        ? Object.values(activeRoomState.players)
+        : []);
+
+  const matched = playersList.find(p => {
+    const pName = String(p?.name || p?.player_name || p?.nick || "").trim();
+    const sameId = (ev?.player_id && p?.id && String(p.id) === String(ev.player_id)) ||
+                   (ev?.user_id && p?.user_id && String(p.user_id) === String(ev.user_id));
+    return sameId || (lockerName && pName.toLowerCase() === lockerName.toLowerCase());
+  });
+
+  return String(matched?.badge || matched?.seal || matched?.selo || matched?.title || "").trim();
+}
+
+function showRoundLockCallout(playerName, badgeText, secs = 30) {
+  const cleanName = String(playerName || "Jogador").trim() || "Jogador";
+  const cleanBadge = String(badgeText || "").trim();
+  const durationSec = Math.max(1, Number(secs || 30));
+
+  let el = document.getElementById("tocaiaLockCallout");
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "tocaiaLockCallout";
+    el.className = "tocaia-lock-callout";
+    el.setAttribute("role", "status");
+    el.setAttribute("aria-live", "assertive");
+    document.body.appendChild(el);
+  }
+
+  if (tocaiaLockCalloutTimer) {
+    clearTimeout(tocaiaLockCalloutTimer);
+    tocaiaLockCalloutTimer = null;
+  }
+
+  el.classList.remove("is-leaving");
+
+  const badgeHtml = cleanBadge
+    ? `<span class="tocaia-lock-callout__badge">${cleanBadge}</span>`
+    : "";
+
+  el.innerHTML = `<div class="tocaia-lock-callout__header"><span class="tocaia-lock-callout__name">${cleanName}</span>${badgeHtml}</div><div class="tocaia-lock-callout__sub">Ativou bloqueio do game ${durationSec}s</div>`;
+
+  // Reinicia animação de entrada a cada ativação
+  el.style.animation = "none";
+  void el.offsetWidth;
+  el.style.animation = "";
+
+  const hideAfterMs = Math.min(durationSec * 1000, 3600);
+  tocaiaLockCalloutTimer = setTimeout(() => {
+    const target = document.getElementById("tocaiaLockCallout");
+    if (!target) return;
+    target.classList.add("is-leaving");
+    setTimeout(() => {
+      target.remove();
+    }, 300);
+  }, hideAfterMs);
+}
   } else if (ev.event_type === "POWERUP_LOCK_ROUND") {
     const secs = Number(ev.bonus_points || ev.duration_seconds || 30);
     powerupRoundLockerName = String(ev.player_name || ev.actor_name || ev.by || "Um jogador").trim() || "Um jogador";
     powerupRoundLockUntilMs = Date.now() + (secs * 1000);
-    toast(`🔒 ${powerupRoundLockerName} ativou Bloqueio de Rodada por ${secs}s!`);
+        const lockerBadge = resolvePowerupLockerBadge(ev, powerupRoundLockerName);
+    showRoundLockCallout(powerupRoundLockerName, lockerBadge, secs);
+    toast(`🔒 ${powerupRoundLockerName}${lockerBadge ?  () : "} ativou Bloqueio de Rodada por ${secs}s!`);
+toast(`🔒 ${powerupRoundLockerName} ativou Bloqueio de Rodada por ${secs}s!`);
   } else if (ev.event_type === "POWERUP_MATH_DOUBT") {
     const secs = Number(ev.bonus_points || ev.duration_seconds || 12);
     toast(`🧮 ${ev.player_name || "Um jogador"} ativou Matemática da Dúvida (${secs}s)!`);
@@ -17211,6 +17283,9 @@ window.adminToggleAllowCustomProfilePhoto = adminToggleAllowCustomProfilePhoto;
 window.syncAdminGranularActionButtonsVisibility = syncAdminGranularActionButtonsVisibility;
 window.syncSuperMemberModPrivilegesVisibility = syncSuperMemberModPrivilegesVisibility;
 window.resetSuperMemberModPrivilegesDefaults = resetSuperMemberModPrivilegesDefaults;
+
+
+
 
 
 

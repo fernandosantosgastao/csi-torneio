@@ -1,4 +1,4 @@
-:root {
+﻿:root {
   --bg-dark: #050f24;
   --bg-gradient: linear-gradient(160deg, #06132b 0%, #091d42 52%, #051026 100%);
   --bg-card: rgba(15, 36, 76, 0.92);
@@ -979,4 +979,108 @@ body.focus-wordsearch-mode .cell {
   padding: 12px 18px;
   border-radius: 10px;
   font-weight: 700;
+}
+
+/* Tocaia Lock Callout Animation */
+@keyframes tocaiaLockPopIn {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 18px) scale(0.84);
+    filter: blur(4px);
+  }
+  65% {
+    opacity: 1;
+    transform: translate(-50%, -4px) scale(1.03);
+    filter: blur(0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+    filter: blur(0);
+  }
+}
+
+@keyframes tocaiaLockPulse {
+  0%, 100% {
+    box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.14);
+  }
+  50% {
+    box-shadow: 0 22px 58px rgba(0, 0, 0, 0.72), 0 0 28px rgba(250, 204, 21, 0.28);
+  }
+}
+
+@keyframes tocaiaLockOut {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -14px) scale(0.94);
+  }
+}
+
+.tocaia-lock-callout {
+  position: fixed;
+  top: 18%;
+  left: 50%;
+  transform: translate(-50%, 0);
+  z-index: 9999;
+  pointer-events: none;
+  min-width: min(90vw, 440px);
+  max-width: 92vw;
+  padding: 20px 26px;
+  border-radius: 20px;
+  background: linear-gradient(145deg, rgba(24, 28, 38, 0.96), rgba(13, 16, 23, 0.98));
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  color: #f8fafc;
+  text-align: center;
+  animation: tocaiaLockPopIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards, tocaiaLockPulse 2.2s ease-in-out 0.45s infinite;
+}
+
+.tocaia-lock-callout.is-leaving {
+  animation: tocaiaLockOut 0.28s ease-in forwards;
+}
+
+.tocaia-lock-callout__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.tocaia-lock-callout__name {
+  font-size: clamp(1.45rem, 4.5vw, 2.2rem);
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  line-height: 1.1;
+  color: #ffffff;
+  text-transform: uppercase;
+}
+
+.tocaia-lock-callout__badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 12px;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  background: rgba(250, 204, 21, 0.16);
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  color: #fde047;
+}
+
+.tocaia-lock-callout__sub {
+  margin-top: 8px;
+  font-size: clamp(1rem, 3vw, 1.25rem);
+  font-weight: 700;
+  color: #e2e8f0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tocaia-lock-callout,
+  .tocaia-lock-callout.is-leaving {
+    animation: none;
+  }
 }
