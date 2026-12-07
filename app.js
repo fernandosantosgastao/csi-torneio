@@ -7342,6 +7342,48 @@ function applyEventToLocalRoom(ev, opts = {}) {
     }
 
 var tocaiaLockCalloutTimer = (typeof tocaiaLockCalloutTimer !== "undefined") ? tocaiaLockCalloutTimer : null;
+var powerupRoundLockerName = (typeof powerupRoundLockerName !== "undefined") ? powerupRoundLockerName : "";
+var powerupRoundLockUntilMs = (typeof powerupRoundLockUntilMs !== "undefined") ? Number(powerupRoundLockUntilMs || 0) : 0;
+
+function resolveCleanPlayerName(ev, fallbackPlayersObj) {
+  const forbiddenLabels = new Set([
+    "comunicação & divulgação",
+    "comunicacao & divulgacao",
+    "admin_system",
+    "um jogador",
+    "jogador"
+  ]);
+
+  const playersMap = (fallbackPlayersObj && typeof fallbackPlayersObj === "object")
+    ? fallbackPlayersObj
+    : (activeRoomState?.players && typeof activeRoomState.players === "object" ? activeRoomState.players : {});
+
+  const pKey = String(ev?.player_key || "").trim();
+  const matchedByKey = pKey
+    ? (playersMap[pKey] || Object.values(playersMap).find(p => String(p?.key || p?.id || p?.user_id || "") === pKey))
+    : null;
+
+  const curRec = (typeof getCurrentPlayerRecord === "function") ? getCurrentPlayerRecord() : null;
+  const isSelf = !!(pKey && curRec && (String(curRec.key || curRec.id || "") === pKey || String(authSession?.user?.id || "") === pKey));
+
+  const candidates = [
+    ev?.player_name,
+    matchedByKey?.name,
+    matchedByKey?.player_name,
+    matchedByKey?.nick,
+    isSelf ? (curRec?.name || curRec?.player_name || curRec?.nick) : "",
+    isSelf ? (authSession?.user?.user_metadata?.full_name || authSession?.user?.user_metadata?.name) : ""
+  ];
+
+  for (const cand of candidates) {
+    const txt = String(cand || "").trim();
+    if (!txt) continue;
+    if (forbiddenLabels.has(txt.toLowerCase())) continue;
+    return txt;
+  }
+
+  return "Jogador";
+}
 
 function resolvePowerupLockerBadge(ev, lockerName) {
   const directBadge = String(
@@ -7366,8 +7408,44 @@ function resolvePowerupLockerBadge(ev, lockerName) {
   return String(matched?.badge || matched?.seal || matched?.selo || matched?.title || "").trim();
 }
 
+function computePersistentLockUntilMs(ev, secs) {
+  const durationMs = Math.max(1, Number(secs || 30)) * 1000;
+  const roomPin = String(ev?.room_pin || activeRoomPin || activeRoomState?.pin || "ROOM").trim().toUpperCase();
+  const evId = String(ev?.id || ev?.event_id || "").trim();
+  const storageKey = `tocaia_lock_until_${roomPin}`;
+
+  let createdMs = 0;
+  if (ev?.created_at) {
+    const parsed = Date.parse(String(ev.created_at));
+    if (!Number.isNaN(parsed)) createdMs = parsed;
+  } else if (typeof ev?.timestamp === "number" && ev.timestamp > 0) {
+    createdMs = ev.timestamp < 1e12 ? ev.timestamp * 1000 : ev.timestamp;
+  }
+
+  // Se o evento tiver timestamp de criação no banco, usa o tempo real restante a partir dele
+  if (createdMs > 0) {
+    return createdMs + durationMs;
+  }
+
+  // Caso não tenha timestamp, persiste o prazo inicial por sala no localStorage para não resetar no F5
+  try {
+    const rawSaved = localStorage.getItem(storageKey);
+    if (rawSaved) {
+      const savedObj = JSON.parse(rawSaved);
+      if (savedObj && Number(savedObj.untilMs || 0) > Date.now() && (!evId || savedObj.evId === evId)) {
+        return Number(savedObj.untilMs);
+      }
+    }
+    const newUntil = Date.now() + durationMs;
+    localStorage.setItem(storageKey, JSON.stringify({ evId, untilMs: newUntil }));
+    return newUntil;
+  } catch (_) {
+    return Date.now() + durationMs;
+  }
+}
+
 function showRoundLockCallout(playerName, badgeText, secs = 30) {
-  const cleanName = String(playerName || "Jogador").trim() || "Jogador";
+  const cleanName = resolveCleanPlayerName({ player_name: playerName });
   const cleanBadge = String(badgeText || "").trim();
   const durationSec = Math.max(1, Number(secs || 30));
 
@@ -7409,22 +7487,21 @@ function showRoundLockCallout(playerName, badgeText, secs = 30) {
   }, hideAfterMs);
 }
 
+window.resolveCleanPlayerName = resolveCleanPlayerName;
 window.resolvePowerupLockerBadge = resolvePowerupLockerBadge;
+window.computePersistentLockUntilMs = computePersistentLockUntilMs;
 window.showRoundLockCallout = showRoundLockCallout;
-
   } else if (ev.event_type === "POWERUP_LOCK_ROUND") {
     const secs = Number(ev.bonus_points || ev.duration_seconds || 30);
-    const _matchedByKey = (ev.player_key && activeRoomState?.players && typeof activeRoomState.players === "object")
-      ? (activeRoomState.players[ev.player_key] || Object.values(activeRoomState.players).find(p => String(p?.key || p?.id || "") === String(ev.player_key)))
-      : null;
-    const _curRec = (typeof getCurrentPlayerRecord === "function") ? getCurrentPlayerRecord() : null;
-    const _fallbackPlayerName = _matchedByKey?.name || _matchedByKey?.player_name || _matchedByKey?.nick || _curRec?.name || "";
-    powerupRoundLockerName = String(ev.player_name || _fallbackPlayerName || ev.actor_name || "Um jogador").trim() || "Um jogador";
-    powerupRoundLockUntilMs = Date.now() + (secs * 1000);
-        const lockerBadge = resolvePowerupLockerBadge(ev, powerupRoundLockerName);
-    showRoundLockCallout(powerupRoundLockerName, lockerBadge, secs);
+    powerupRoundLockerName = resolveCleanPlayerName(ev, activeRoomState?.players);
+    powerupRoundLockUntilMs = computePersistentLockUntilMs(ev, secs);
+    const remNowSec = Math.max(1, Math.ceil((powerupRoundLockUntilMs - Date.now()) / 1000));
+    const lockerBadge = resolvePowerupLockerBadge(ev, powerupRoundLockerName);
     const badgeSuffixText = lockerBadge ? ` (${lockerBadge})` : "";
-    toast(`🔒 ${powerupRoundLockerName}${badgeSuffixText} ativou Bloqueio de Rodada por ${secs}s!`);
+    if (Date.now() < powerupRoundLockUntilMs) {
+      showRoundLockCallout(powerupRoundLockerName, lockerBadge, remNowSec);
+      toast(`🔒 ${powerupRoundLockerName}${badgeSuffixText} ativou Bloqueio de Rodada por ${remNowSec}s!`);
+    }
   } else if (ev.event_type === "POWERUP_MATH_DOUBT") {
     const secs = Number(ev.bonus_points || ev.duration_seconds || 12);
     toast(`🧮 ${ev.player_name || "Um jogador"} ativou Matemática da Dúvida (${secs}s)!`);
@@ -17302,6 +17379,7 @@ window.adminToggleAllowCustomProfilePhoto = adminToggleAllowCustomProfilePhoto;
 window.syncAdminGranularActionButtonsVisibility = syncAdminGranularActionButtonsVisibility;
 window.syncSuperMemberModPrivilegesVisibility = syncSuperMemberModPrivilegesVisibility;
 window.resetSuperMemberModPrivilegesDefaults = resetSuperMemberModPrivilegesDefaults;
+
 
 
 
