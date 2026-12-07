@@ -1,4 +1,4 @@
-// =============================================================================
+﻿// =============================================================================
 // Educação SP • CSI Torneio — Service Worker (Suporte Offline / PWA)
 // Salve este arquivo na raiz pública (mesma pasta de index.html e app.js).
 // =============================================================================
@@ -290,7 +290,7 @@ async function handleMediaAsset(request) {
 
   const fresh = await networkUpdate;
   if (fresh) return fresh;
-  return new Response("", { status: 204 });
+  return new Response(null, { status: 204 });
 }
 
 async function handleExternalCdnScript(request) {
@@ -397,7 +397,8 @@ self.addEventListener("fetch", (event) => {
   event.respondWith(
     fetchWithTimeout(request, 4500).catch(async () => {
       const cached = await matchCachedAsset(request);
-      return cached || new Response("", { status: 204 });
+      return cached || new Response(null, { status: 204 });
     })
   );
 });
+

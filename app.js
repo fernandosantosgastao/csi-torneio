@@ -9038,7 +9038,22 @@ async function resolveTwoMinMath(choice) {
 
 let tapStartCoord = null;
 
+window.sanitizeStaleMathLock = window.sanitizeStaleMathLock || function() {
+  try {
+    if (typeof mathSessionState !== "undefined" && mathSessionState && mathSessionState.active) {
+      var _modal = document.getElementById("twoMinMathModal");
+      var _isVisible = !!(_modal && !_modal.classList.contains("hidden"));
+      var _hasTask = !!(mathSessionState.task && (mathSessionState.task.prompt || mathSessionState.task.question || mathSessionState.task.a !== undefined));
+      if (!_isVisible && !_hasTask) {
+        mathSessionState.active = false;
+        mathSessionState.task = null;
+        if (typeof clearPendingMathSession === "function") clearPendingMathSession();
+      }
+    }
+  } catch (_) {}
+};
 function isWordGridInteractionBlocked() {
+  if (typeof window.sanitizeStaleMathLock === "function") window.sanitizeStaleMathLock();
   if (Number(powerupRoundLockUntilMs || 0) > Date.now()) return true;
   if (!activeRoomState) return true;
   if (activeRoomState.started === false && !isOfflineBotMode) return true;
