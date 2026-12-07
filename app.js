@@ -7445,6 +7445,42 @@ function computePersistentLockUntilMs(ev, secs) {
 }
 
 function showRoundLockCallout(playerName, badgeText, secs = 30) {
+function resolveCleanPlayerName(ev, fallbackPlayersObj) {
+  const forbiddenLabels = new Set([
+    "comunicação & divulgação",
+    "comunicacao & divulgacao",
+    "admin_system",
+    "um jogador",
+    "jogador"
+  ]);
+  const playersMap = (fallbackPlayersObj && typeof fallbackPlayersObj === "object")
+    ? fallbackPlayersObj
+    : (typeof activeRoomState !== "undefined" && activeRoomState?.players && typeof activeRoomState.players === "object"
+        ? activeRoomState.players
+        : {});
+  const pKey = String(ev?.player_key || "").trim();
+  const matchedByKey = pKey
+    ? (playersMap[pKey] || Object.values(playersMap).find(p => String(p?.key || p?.id || p?.user_id || "") === pKey))
+    : null;
+  const curRec = (typeof getCurrentPlayerRecord === "function") ? getCurrentPlayerRecord() : null;
+  const isSelf = !!(pKey && curRec && (String(curRec.key || curRec.id || "") === pKey || (typeof authSession !== "undefined" && String(authSession?.user?.id || "") === pKey)));
+  const candidates = [
+    ev?.player_name,
+    matchedByKey?.name,
+    matchedByKey?.player_name,
+    matchedByKey?.nick,
+    isSelf ? (curRec?.name || curRec?.player_name || curRec?.nick) : "",
+    isSelf && typeof authSession !== "undefined" ? (authSession?.user?.user_metadata?.full_name || authSession?.user?.user_metadata?.name) : ""
+  ];
+  for (const cand of candidates) {
+    const txt = String(cand || "").trim();
+    if (!txt) continue;
+    if (forbiddenLabels.has(txt.toLowerCase())) continue;
+    return txt;
+  }
+  return "Jogador";
+}
+window.resolveCleanPlayerName = resolveCleanPlayerName;
   const cleanName = resolveCleanPlayerName({ player_name: playerName });
   const cleanBadge = String(badgeText || "").trim();
   const durationSec = Math.max(1, Number(secs || 30));
