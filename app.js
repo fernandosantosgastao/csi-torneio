@@ -8901,7 +8901,7 @@ let activeQuizExpectedAnswer = "";
 function openGrammarQuiz(item) {
   if (Date.now() < powerupRoundLockUntilMs) {
     const rem = Math.max(1, Math.ceil((powerupRoundLockUntilMs - Date.now()) / 1000));
-    toast(🔒 Rodada bloqueada por poder (s restantes).);
+    toast(`🔒 Rodada bloqueada por poder (${rem}s restantes).`);
     return;
   }
   if (isCurrentPlayerPermanentlyEliminated() || mathSessionState.active || orientationState.active || recompState.active) return;
@@ -17208,6 +17208,7 @@ window.adminToggleAllowCustomProfilePhoto = adminToggleAllowCustomProfilePhoto;
 window.syncAdminGranularActionButtonsVisibility = syncAdminGranularActionButtonsVisibility;
 window.syncSuperMemberModPrivilegesVisibility = syncSuperMemberModPrivilegesVisibility;
 window.resetSuperMemberModPrivilegesDefaults = resetSuperMemberModPrivilegesDefaults;
+
 
 
 
