@@ -1778,6 +1778,7 @@ function setControlSubpageVisibility(subKey) {
   }
   if (typeof syncAdminGranularActionButtonsVisibility === "function") {
     syncAdminGranularActionButtonsVisibility(effectiveSubKey);
+  if (typeof csiRenderRoomsConfigTree === "function") csiRenderRoomsConfigTree(effectiveSubKey);
   }
 
   document.getElementById("subTabOverview")?.classList.toggle("hidden", !canAccessAdminSubRoute("overview"));
@@ -17644,4 +17645,88 @@ async function csiSavePlatformConfigSafe(overrides = {}) {
     allow_custom_profile_photo: nextAllowPhoto,
     branding_config: nextBranding
   };
+}
+
+
+// === CSI PAINEL: ARVORE SALAS E CONFIGURACOES ===
+function csiBuildRoomsAndConfigTreeHtml(activeSubKey) {
+  const isAdmin = typeof isAdminUser === "function" ? !!isAdminUser() : false;
+  const activeKey = String(activeSubKey || "overview");
+
+  const nodes = [
+    {
+      group: "SALAS",
+      items: [
+        { key: "rooms_assign", label: "Visão Geral & Atribuições", route: "/painel-de-controle/salas", desc: "Salas ativas, escolares, filtros e inspeção." },
+        { key: "salas_online", label: "Salas Online (24h)", route: "/painel-de-controle/salas/salas-online", desc: "Monitoramento contínuo e moderação ao vivo." },
+        { key: "salas_offline", label: "Salas Offline & Bots", route: "/painel-de-controle/salas/salas-offiline", desc: "Testes locais e níveis com bots." },
+        { key: "room_creator", label: "Criador de Salas", route: "/painel-de-controle/gerar-salas/criador-de-salas", desc: "Criação controlada de novas salas." },
+        { key: "trash", label: "Lixeira & Quarentena", route: "/painel-de-controle/lixeira", desc: "Restaurar salas ou excluir com PIN confirmado." }
+      ]
+    },
+    {
+      group: "CONFIGURAÇÕES",
+      items: [
+        { key: "focus_visual", label: "Modo Foco, Tabuleiro & Identidade", route: "/painel-de-controle/modo-foco", desc: "Regras de foco, foto de perfil e marca." },
+        { key: "badges", label: "Selos de Verificação", route: "/painel-de-controle/selos", desc: "Catálogo sanitizado e limites de selos." },
+        { key: "servers_tests", label: "Servidores & Diagnóstico", route: "/painel-de-controle/servidores-e-testes", desc: "Latência, Realtime, RLS e checagens de sessão." },
+        { key: "history", label: "Histórico & Auditoria", route: "/painel-de-controle/historico", desc: "Registro de ações administrativas e eventos." }
+      ]
+    }
+  ];
+
+  const renderGroup = (grp) => {
+    const rows = grp.items.map((it) => {
+      const allowed = typeof canAccessAdminSubRoute === "function" ? canAccessAdminSubRoute(it.key) : isAdmin;
+      const isCur = activeKey === it.key;
+      const borderCol = isCur ? "rgba(56,189,248,0.85)" : "rgba(148,163,184,0.2)";
+      const bgCol = isCur ? "rgba(14,116,144,0.28)" : "rgba(30,41,59,0.55)";
+      const btnHtml = allowed
+        ? `<button type="button" class="btn-xs ${isCur ? "btn-primary" : "btn-secondary"}" onclick="navigateToRoute('${it.route}')">${isCur ? "Ativo" : "Abrir"}</button>`
+        : `<span style="font-size:0.75rem; color:#94a3b8;">Restrito</span>`;
+      return `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 9px; border-radius:8px; border:1px solid ${borderCol}; background:${bgCol};">
+        <div style="min-width:0;">
+          <div style="font-weight:700; font-size:0.84rem; color:#f8fafc;">${it.label}</div>
+          <div style="font-size:0.74rem; color:#cbd5e1;">${it.desc}</div>
+        </div>
+        ${btnHtml}
+      </div>`;
+    }).join("");
+
+    return `<div style="flex:1; min-width:260px;">
+      <div style="font-size:0.76rem; font-weight:800; letter-spacing:0.06em; color:#38bdf8; margin-bottom:6px;">${grp.group}</div>
+      <div style="display:flex; flex-direction:column; gap:6px;">${rows}</div>
+    </div>`;
+  };
+
+  const quickActions = isAdmin
+    ? `<div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; padding-top:10px; border-top:1px solid rgba(148,163,184,0.18);">
+        <button type="button" class="btn-xs btn-secondary" onclick="navigateToRoute('/painel-de-controle/servidores-e-testes')">🛡️ Diagnóstico & Segurança</button>
+        <button type="button" class="btn-xs btn-secondary" onclick="adminResetDefaultBranding()">🎨 Restaurar Marca Oficial</button>
+      </div>`
+    : "";
+
+  return `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+    <div>
+      <div style="font-weight:800; font-size:0.95rem; color:#f1f5f9;">🧭 Árvore de Salas & Configurações (Blindada)</div>
+      <div style="font-size:0.76rem; color:#94a3b8;">Rota ativa: <strong>${activeKey}</strong> • Validação de sessão e RLS ativa</div>
+    </div>
+    <button type="button" class="btn-xs btn-secondary" id="csiToggleTreeBodyBtn" onclick="csiToggleRoomsConfigTree()">Minimizar / Expandir</button>
+  </div>
+  <div id="csiRoomsConfigTreeBody" style="display:flex; flex-wrap:wrap; gap:12px;">
+    ${nodes.map(renderGroup).join("")}
+  </div>
+  ${quickActions}`;
+}
+
+function csiToggleRoomsConfigTree() {
+  const body = document.getElementById("csiRoomsConfigTreeBody");
+  if (!body) return;
+  body.classList.toggle("hidden");
+}
+
+function csiRenderRoomsConfigTree(activeSubKey) {
+  const card = document.getElementById("csiPanelRoomsConfigTreeCard");
+  if (!card) return;
+  card.innerHTML = csiBuildRoomsAndConfigTreeHtml(activeSubKey);
 }
