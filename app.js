@@ -17649,9 +17649,14 @@ async function csiSavePlatformConfigSafe(overrides = {}) {
 
 
 // === CSI PAINEL: ARVORE SALAS E CONFIGURACOES ===
+let csiRoomsConfigTreeExpanded = false;
+
 function csiBuildRoomsAndConfigTreeHtml(activeSubKey) {
   const isAdmin = typeof isAdminUser === "function" ? !!isAdminUser() : false;
   const activeKey = String(activeSubKey || "overview");
+  const friendlyLabel = typeof formatSubRouteFriendlyName === "function"
+    ? formatSubRouteFriendlyName(activeKey)
+    : activeKey;
 
   const nodes = [
     {
@@ -17679,50 +17684,56 @@ function csiBuildRoomsAndConfigTreeHtml(activeSubKey) {
     const rows = grp.items.map((it) => {
       const allowed = typeof canAccessAdminSubRoute === "function" ? canAccessAdminSubRoute(it.key) : isAdmin;
       const isCur = activeKey === it.key;
-      const borderCol = isCur ? "rgba(56,189,248,0.85)" : "rgba(148,163,184,0.2)";
-      const bgCol = isCur ? "rgba(14,116,144,0.28)" : "rgba(30,41,59,0.55)";
       const btnHtml = allowed
-        ? `<button type="button" class="btn-xs ${isCur ? "btn-primary" : "btn-secondary"}" onclick="navigateToRoute('${it.route}')">${isCur ? "Ativo" : "Abrir"}</button>`
-        : `<span style="font-size:0.75rem; color:#94a3b8;">Restrito</span>`;
-      return `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:7px 9px; border-radius:8px; border:1px solid ${borderCol}; background:${bgCol};">
+        ? `<button type="button" class="csi-ghost-btn ${isCur ? "is-active" : ""}" onclick="navigateToRoute('${it.route}')">${isCur ? "Ativo" : "Abrir"}</button>`
+        : `<span style="font-size:0.74rem; color:#64748b;">Restrito</span>`;
+      return `<div class="csi-tree-node ${isCur ? "is-active" : ""}">
         <div style="min-width:0;">
-          <div style="font-weight:700; font-size:0.84rem; color:#f8fafc;">${it.label}</div>
-          <div style="font-size:0.74rem; color:#cbd5e1;">${it.desc}</div>
+          <div style="font-weight:700; font-size:0.83rem; color:#f1f5f9;">${it.label}</div>
+          <div style="font-size:0.73rem; color:#94a3b8;">${it.desc}</div>
         </div>
         ${btnHtml}
       </div>`;
     }).join("");
 
-    return `<div style="flex:1; min-width:260px;">
-      <div style="font-size:0.76rem; font-weight:800; letter-spacing:0.06em; color:#38bdf8; margin-bottom:6px;">${grp.group}</div>
+    return `<div style="flex:1; min-width:270px;">
+      <div style="font-size:0.72rem; font-weight:800; letter-spacing:0.08em; color:#38bdf8; margin-bottom:7px;">${grp.group}</div>
       <div style="display:flex; flex-direction:column; gap:6px;">${rows}</div>
     </div>`;
   };
 
   const quickActions = isAdmin
-    ? `<div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:10px; padding-top:10px; border-top:1px solid rgba(148,163,184,0.18);">
-        <button type="button" class="btn-xs btn-secondary" onclick="navigateToRoute('/painel-de-controle/servidores-e-testes')">🛡️ Diagnóstico & Segurança</button>
-        <button type="button" class="btn-xs btn-secondary" onclick="adminResetDefaultBranding()">🎨 Restaurar Marca Oficial</button>
+    ? `<div style="display:flex; flex-wrap:wrap; gap:8px; margin-top:12px; padding-top:10px; border-top:1px solid rgba(148,163,184,0.14);">
+        <button type="button" class="csi-ghost-btn" onclick="navigateToRoute('/painel-de-controle/servidores-e-testes')">🛡️ Diagnóstico & Segurança</button>
+        <button type="button" class="csi-ghost-btn" onclick="adminResetDefaultBranding()">🎨 Restaurar Marca Oficial</button>
       </div>`
     : "";
 
-  return `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
-    <div>
-      <div style="font-weight:800; font-size:0.95rem; color:#f1f5f9;">🧭 Árvore de Salas & Configurações (Blindada)</div>
-      <div style="font-size:0.76rem; color:#94a3b8;">Rota ativa: <strong>${activeKey}</strong> • Validação de sessão e RLS ativa</div>
+  const bodyHiddenClass = csiRoomsConfigTreeExpanded ? "" : "hidden";
+  const toggleLabel = csiRoomsConfigTreeExpanded ? "Recolher Mapa" : "Mapa Rápido (Salas & Config)";
+
+  return `<div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
+    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+      <span style="font-weight:800; font-size:0.88rem; color:#f8fafc;">🧭 Navegação Blindada</span>
+      <span style="font-size:0.74rem; padding:2px 9px; border-radius:999px; background:rgba(56,189,248,0.14); border:1px solid rgba(56,189,248,0.32); color:#7dd3fc;">${friendlyLabel}</span>
+      <span style="font-size:0.73rem; color:#94a3b8;">Sessão & RLS ativos</span>
     </div>
-    <button type="button" class="btn-xs btn-secondary" id="csiToggleTreeBodyBtn" onclick="csiToggleRoomsConfigTree()">Minimizar / Expandir</button>
+    <button type="button" class="csi-ghost-btn" id="csiToggleTreeBodyBtn" onclick="csiToggleRoomsConfigTree()">${toggleLabel}</button>
   </div>
-  <div id="csiRoomsConfigTreeBody" style="display:flex; flex-wrap:wrap; gap:12px;">
-    ${nodes.map(renderGroup).join("")}
-  </div>
-  ${quickActions}`;
+  <div id="csiRoomsConfigTreeBody" class="${bodyHiddenClass}" style="margin-top:12px;">
+    <div style="display:flex; flex-wrap:wrap; gap:14px;">
+      ${nodes.map(renderGroup).join("")}
+    </div>
+    ${quickActions}
+  </div>`;
 }
 
 function csiToggleRoomsConfigTree() {
+  csiRoomsConfigTreeExpanded = !csiRoomsConfigTreeExpanded;
   const body = document.getElementById("csiRoomsConfigTreeBody");
-  if (!body) return;
-  body.classList.toggle("hidden");
+  const btn = document.getElementById("csiToggleTreeBodyBtn");
+  if (body) body.classList.toggle("hidden", !csiRoomsConfigTreeExpanded);
+  if (btn) btn.textContent = csiRoomsConfigTreeExpanded ? "Recolher Mapa" : "Mapa Rápido (Salas & Config)";
 }
 
 function csiRenderRoomsConfigTree(activeSubKey) {

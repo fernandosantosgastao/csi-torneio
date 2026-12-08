@@ -1085,3 +1085,76 @@ body.focus-wordsearch-mode .cell {
   }
 }
 
+
+
+/* === CSI PAINEL HARMONIZADO === */
+#csiPanelRoomsConfigTreeCard {
+  background: linear-gradient(135deg, rgba(15, 23, 42, 0.92), rgba(30, 41, 59, 0.86)) !important;
+  border: 1px solid rgba(56, 189, 248, 0.22) !important;
+  border-radius: 14px !important;
+  padding: 12px 16px !important;
+  box-shadow: 0 8px 24px rgba(2, 6, 23, 0.35);
+}
+
+.csi-tree-node {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  background: rgba(15, 23, 42, 0.58);
+  transition: border-color 0.18s ease, background 0.18s ease, transform 0.15s ease;
+}
+
+.csi-tree-node:hover {
+  border-color: rgba(56, 189, 248, 0.42);
+  background: rgba(30, 41, 59, 0.78);
+}
+
+.csi-tree-node.is-active {
+  border-color: rgba(56, 189, 248, 0.78);
+  background: rgba(14, 116, 144, 0.24);
+}
+
+.csi-ghost-btn {
+  appearance: none;
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  background: rgba(56, 189, 248, 0.12);
+  color: #bae6fd;
+  font-size: 0.75rem;
+  font-weight: 700;
+  padding: 5px 11px;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.16s ease;
+}
+
+.csi-ghost-btn:hover {
+  background: rgba(56, 189, 248, 0.24);
+  border-color: rgba(56, 189, 248, 0.65);
+  color: #ffffff;
+}
+
+.csi-ghost-btn.is-active {
+  background: #0284c7;
+  border-color: #38bdf8;
+  color: #ffffff;
+}
+
+#routeControlPanel .card {
+  border-color: rgba(148, 163, 184, 0.18);
+  box-shadow: 0 6px 20px rgba(2, 6, 23, 0.28);
+}
+
+#routeControlPanel .sub-tabs-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+}
