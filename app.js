@@ -10976,7 +10976,7 @@ function applyFocusVisualConfigToDom() {
 
 function isDesktopComputerForFocusStudio() {
   const isTouchMobileUa = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || "");
-  return !isTouchMobileUa && window.innerWidth >= 960;
+  return !isTouchMobileUa && window.innerWidth >= 700;
 }
 
 function openFocusVisualStudio() {
