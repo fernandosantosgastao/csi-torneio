@@ -12380,6 +12380,10 @@ async function adminPermanentDeleteRoom(pin) {
   if (!isAdminUser()) return toast("Apenas o Administrador pode excluir salas definitivamente.");
   const cleanPin = String(pin || "").trim().toUpperCase();
   if (!window.confirm(`Excluir definitivamente a sala ${cleanPin}? O professor perderá o acesso e não poderá restaurar.`)) return;
+  const typedPin = window.prompt(`Confirmação final de segurança: digite o PIN ${cleanPin} para excluir definitivamente a sala.`);
+  if (String(typedPin || "").trim().toUpperCase() !== cleanPin) {
+    return toast(`Exclusão cancelada: o PIN digitado não corresponde a ${cleanPin}.`);
+  }
   const rpcRes = await callSupabaseRpc("admin_hard_delete_room", { p_pin: cleanPin });
   if (!rpcRes || !rpcRes.ok) {
     const row = await fetchLatestRoomSnapshot(cleanPin).catch(() => null);
@@ -17393,17 +17397,12 @@ async function handleAdminOneClickBrandUpload(input) {
 }
 
 async function adminResetDefaultBranding() {
-  if (!isAdminUser()) return toast("Apenas o Administrador pode restaurar a identidade visual.");
+  if (!csiAssertAdminSession("restaurar a identidade visual")) return;
   if (!confirm("Restaurar a logo e o favicon oficiais atuais? A identidade personalizada será substituída pela logo e pelo favicon que estão nos arquivos oficiais agora.")) return;
   const nextBranding = officialCurrentBrandingConfig();
-  const rpcRes = await callSupabaseRpc("admin_update_platform_config", {
-    p_bot_test_enabled: botTestAllowed,
-    p_focus_config: mergeFocusVisualDefaults(focusVisualConfig),
-    p_allow_custom_profile_photo: allowCustomProfilePhoto,
-    p_branding_config: nextBranding
-  });
-  if (!rpcRes || rpcRes.ok !== true) {
-    return toast(rpcRes?.message || "Não foi possível restaurar a logo e o favicon oficiais.");
+  const saved = await csiSavePlatformConfigSafe({ branding_config: nextBranding });
+  if (!saved || saved.ok !== true) {
+    return toast(saved?.message || "Não foi possível restaurar a logo e o favicon oficiais.");
   }
   platformBrandingConfig = nextBranding;
   try { localStorage.setItem(PLATFORM_BRANDING_CACHE_KEY, JSON.stringify(nextBranding)); } catch (e) {}
@@ -17414,20 +17413,15 @@ async function adminResetDefaultBranding() {
 }
 
 async function adminToggleAllowCustomProfilePhoto(enabled) {
-  if (!isAdminUser()) {
+  if (!csiAssertAdminSession("alterar a configuração de foto de perfil")) {
     syncAdminBrandingStudioUi();
-    return toast("Apenas o Administrador pode alterar esta configuração.");
+    return;
   }
   const nextVal = !!enabled;
-  const rpcRes = await callSupabaseRpc("admin_update_platform_config", {
-    p_bot_test_enabled: botTestAllowed,
-    p_focus_config: mergeFocusVisualDefaults(focusVisualConfig),
-    p_allow_custom_profile_photo: nextVal,
-    p_branding_config: platformBrandingConfig || {}
-  });
-  if (!rpcRes || rpcRes.ok !== true) {
+  const saved = await csiSavePlatformConfigSafe({ allow_custom_profile_photo: nextVal });
+  if (!saved || saved.ok !== true) {
     syncAdminBrandingStudioUi();
-    return toast(rpcRes?.message || "Erro ao salvar configuração de foto de perfil.");
+    return toast(saved?.message || "Erro ao salvar configuração de foto de perfil.");
   }
   allowCustomProfilePhoto = nextVal;
   try { localStorage.setItem(PLATFORM_ALLOW_PHOTO_CACHE_KEY, nextVal ? "1" : "0"); } catch (e) {}
