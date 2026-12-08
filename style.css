@@ -1158,3 +1158,32 @@ body.focus-wordsearch-mode .cell {
   background: rgba(15, 23, 42, 0.55);
   border: 1px solid rgba(148, 163, 184, 0.14);
 }
+
+
+/* === CSI PAINEL SUB-ABAS E CARDS === */
+#routeControlPanel .sub-tabs-bar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 6px;
+  padding: 10px;
+  border-radius: 12px;
+  background: rgba(15, 23, 42, 0.62);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+}
+
+#routeControlPanel .sub-tabs-bar button,
+#routeControlPanel .sub-tabs-bar .sub-tab-btn,
+#routeControlPanel .sub-tabs-bar .btn {
+  width: 100%;
+  justify-content: center;
+  text-align: center;
+  font-size: 0.78rem;
+  padding: 7px 10px;
+  border-radius: 8px;
+}
+
+#routeControlPanel .card {
+  background: rgba(15, 23, 42, 0.72);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 12px;
+}
