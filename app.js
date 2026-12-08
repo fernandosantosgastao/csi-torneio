@@ -17577,3 +17577,77 @@ window.resetSuperMemberModPrivilegesDefaults = resetSuperMemberModPrivilegesDefa
 
 
 
+
+
+// === CSI PAINEL: NUCLEO SEGURO DE SALAS E CONFIGURACOES ===
+function csiAssertAdminSession(actionLabel = "ação administrativa") {
+  if (typeof authSession === "undefined" || !authSession || !authSession.user || !authSession.user.id) {
+    if (typeof toast === "function") toast("Sessão expirada: faça login novamente antes de executar " + actionLabel + ".");
+    return false;
+  }
+  if (typeof isAdminUser !== "function" || !isAdminUser()) {
+    if (typeof toast === "function") toast("Acesso negado: apenas o Administrador pode executar " + actionLabel + ".");
+    return false;
+  }
+  return true;
+}
+
+async function csiSavePlatformConfigSafe(overrides = {}) {
+  if (!csiAssertAdminSession("alterar configurações da plataforma")) {
+    return { ok: false, message: "Sessão ou permissão inválida." };
+  }
+  const nextBotTest = Object.prototype.hasOwnProperty.call(overrides, "bot_test_enabled")
+    ? Boolean(overrides.bot_test_enabled)
+    : Boolean(typeof botTestAllowed !== "undefined" ? botTestAllowed : false);
+
+  const baseFocus = (typeof mergeFocusVisualDefaults === "function" && typeof focusVisualConfig !== "undefined")
+    ? mergeFocusVisualDefaults(focusVisualConfig)
+    : (typeof focusVisualConfig !== "undefined" && focusVisualConfig ? focusVisualConfig : {});
+  const nextFocus = Object.prototype.hasOwnProperty.call(overrides, "focus_config") && overrides.focus_config && typeof overrides.focus_config === "object"
+    ? { ...baseFocus, ...overrides.focus_config }
+    : baseFocus;
+
+  const nextAllowPhoto = Object.prototype.hasOwnProperty.call(overrides, "allow_custom_profile_photo")
+    ? Boolean(overrides.allow_custom_profile_photo)
+    : Boolean(typeof allowCustomProfilePhoto !== "undefined" ? allowCustomProfilePhoto : false);
+
+  const baseBranding = (typeof platformBrandingConfig !== "undefined" && platformBrandingConfig && typeof platformBrandingConfig === "object")
+    ? platformBrandingConfig
+    : {};
+  const nextBranding = Object.prototype.hasOwnProperty.call(overrides, "branding_config") && overrides.branding_config && typeof overrides.branding_config === "object"
+    ? { ...baseBranding, ...overrides.branding_config }
+    : baseBranding;
+
+  const rpcRes = await callSupabaseRpc("admin_update_platform_config", {
+    p_bot_test_enabled: nextBotTest,
+    p_focus_config: nextFocus,
+    p_allow_custom_profile_photo: nextAllowPhoto,
+    p_branding_config: nextBranding
+  });
+
+  if (!rpcRes || rpcRes.ok !== true) {
+    return { ok: false, message: rpcRes?.message || "Falha ao salvar configuração da plataforma no servidor." };
+  }
+
+  if (typeof botTestAllowed !== "undefined") botTestAllowed = nextBotTest;
+  if (typeof focusVisualConfig !== "undefined") focusVisualConfig = nextFocus;
+  if (typeof allowCustomProfilePhoto !== "undefined") allowCustomProfilePhoto = nextAllowPhoto;
+  if (typeof platformBrandingConfig !== "undefined") platformBrandingConfig = nextBranding;
+
+  try {
+    if (typeof PLATFORM_BRANDING_CACHE_KEY !== "undefined") {
+      localStorage.setItem(PLATFORM_BRANDING_CACHE_KEY, JSON.stringify(nextBranding));
+    }
+    if (typeof PLATFORM_ALLOW_PHOTO_CACHE_KEY !== "undefined") {
+      localStorage.setItem(PLATFORM_ALLOW_PHOTO_CACHE_KEY, nextAllowPhoto ? "1" : "0");
+    }
+  } catch (e) {}
+
+  return {
+    ok: true,
+    bot_test_enabled: nextBotTest,
+    focus_config: nextFocus,
+    allow_custom_profile_photo: nextAllowPhoto,
+    branding_config: nextBranding
+  };
+}
