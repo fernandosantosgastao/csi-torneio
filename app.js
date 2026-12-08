@@ -4716,7 +4716,7 @@ function getEffectiveMaxVisibleCount(maxVisibleOverride = null) {
   const gVal = (typeof globalMaxVisibleBadges !== "undefined" && Number.isFinite(Number(globalMaxVisibleBadges)))
     ? Number(globalMaxVisibleBadges)
     : 3;
-  return Math.max(0, Math.min(99, gVal));
+  return Math.max(1, Math.min(99, gVal));
 }
 
 function extractObjectVerificationBadgesInfo(obj) {
@@ -11591,9 +11591,10 @@ function renderBlogAuthorHeaderHtml(post) {
     : (isCurrentUserPost && Array.isArray(currentProfile.verified_badge_ids) && currentProfile.verified_badge_ids.length)
       ? currentProfile.verified_badge_ids
       : post.author_badge_ids;
+  const mapMax = liveBadgeMapEntry?.maxVisible ?? liveBadgeMapEntry?.maxVisibleBadges ?? (Array.isArray(liveBadgeMapEntry?.badgeIds) && liveBadgeMapEntry.badgeIds.length ? liveBadgeMapEntry.badgeIds.length : null);
   const resolvedMaxBadges = (isCurrentUserPost && currentProfile.max_visible_badges !== undefined && currentProfile.max_visible_badges !== null)
     ? currentProfile.max_visible_badges
-    : (liveBadgeMapEntry?.maxVisibleBadges ?? post.author_max_badges);
+    : (mapMax ?? post.author_max_badges ?? (Array.isArray(resolvedBadgeIds) && resolvedBadgeIds.length ? resolvedBadgeIds.length : null));
   const postVerifiedHtml = renderVerifiedBadgeHtml({
     author_id: post.author_id,
     author_handle: handle,
