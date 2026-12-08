@@ -4712,8 +4712,11 @@ function normalizeMaxVisibleBadgesVal(rawVal) {
 
 function getEffectiveMaxVisibleCount(maxVisibleOverride = null) {
   const norm = normalizeMaxVisibleBadgesVal(maxVisibleOverride);
-  if (norm !== null) return norm;
-  return Math.max(0, Math.min(99, Number.isFinite(globalMaxVisibleBadges) ? globalMaxVisibleBadges : 3));
+  if (norm !== null) return Math.max(0, Math.min(99, norm));
+  const gVal = (typeof globalMaxVisibleBadges !== "undefined" && Number.isFinite(Number(globalMaxVisibleBadges)))
+    ? Number(globalMaxVisibleBadges)
+    : 3;
+  return Math.max(0, Math.min(99, gVal));
 }
 
 function extractObjectVerificationBadgesInfo(obj) {
