@@ -1022,59 +1022,56 @@ body.focus-wordsearch-mode .cell {
 
 .tocaia-lock-callout {
   position: fixed;
-  top: 20%;
+  top: 74px;
   left: 50%;
-  transform: translate(-50%, 0);
+  transform: translateX(-50%);
   z-index: 2147483647;
   pointer-events: none;
-  min-width: min(92vw, 460px);
-  max-width: 94vw;
-  padding: 22px 28px;
-  border-radius: 22px;
-  background: linear-gradient(145deg, rgba(20, 24, 34, 0.98), rgba(10, 13, 20, 0.99));
-  border: 2px solid rgba(250, 204, 21, 0.55);
+  min-width: 260px;
+  max-width: min(90vw, 440px);
+  padding: 12px 18px;
+  border-radius: 14px;
+  background: rgba(11, 20, 38, 0.92);
+  border: 1px solid rgba(250, 204, 21, 0.42);
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.38);
+  backdrop-filter: blur(10px);
   color: #f8fafc;
   text-align: center;
-  animation: tocaiaLockPopIn 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards, tocaiaLockPulse 2.2s ease-in-out 0.45s infinite;
+  animation: tocaiaLockPopIn 0.28s ease-out forwards;
 }
-
 .tocaia-lock-callout.is-leaving {
-  animation: tocaiaLockOut 0.28s ease-in forwards;
+  animation: tocaiaLockOut 0.22s ease-in forwards;
 }
-
 .tocaia-lock-callout__header {
-  display: flex;
-  flex-wrap: wrap;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 10px;
+  gap: 8px;
+  flex-wrap: wrap;
 }
-
 .tocaia-lock-callout__name {
-  font-size: clamp(1.45rem, 4.5vw, 2.2rem);
+  font-size: 0.98rem;
   font-weight: 800;
-  letter-spacing: 0.03em;
-  line-height: 1.1;
-  color: #ffffff;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
+  line-height: 1.25;
+  color: #fde047;
+  text-transform: none;
 }
-
 .tocaia-lock-callout__badge {
   display: inline-flex;
   align-items: center;
-  padding: 4px 12px;
+  padding: 2px 9px;
   border-radius: 999px;
-  font-size: 0.85rem;
+  font-size: 0.74rem;
   font-weight: 700;
-  background: rgba(250, 204, 21, 0.16);
-  border: 1px solid rgba(250, 204, 21, 0.45);
-  color: #fde047;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  color: #7dd3fc;
 }
-
 .tocaia-lock-callout__sub {
-  margin-top: 8px;
-  font-size: clamp(1rem, 3vw, 1.25rem);
-  font-weight: 700;
+  margin-top: 3px;
+  font-size: 0.84rem;
+  font-weight: 600;
   color: #e2e8f0;
 }
 

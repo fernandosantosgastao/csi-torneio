@@ -5201,7 +5201,7 @@ function syncEliminationPenaltyUi() {
   const recompBtnEl = document.getElementById("btnOpenRecompChoice");
 
   const nowMs = Date.now();
-  const isPowerupLocked = Number(powerupRoundLockUntilMs || 0) > nowMs;
+  const isPowerupLocked = !window.__csiIsSelfRoundLocker && Number(powerupRoundLockUntilMs || 0) > nowMs;
 
   if (isPowerupLocked) {
     const remSec = Math.max(1, Math.ceil((powerupRoundLockUntilMs - nowMs) / 1000));
@@ -7587,7 +7587,9 @@ function computePersistentLockUntilMs(ev, secs) {
   }
 }
 window.computePersistentLockUntilMs = computePersistentLockUntilMs;
-    powerupRoundLockUntilMs = computePersistentLockUntilMs(ev, secs);
+    const _isSelfLock = isCurrentPlayerRoundLocker(ev, powerupRoundLockerName);
+    window.__csiIsSelfRoundLocker = !!_isSelfLock;
+    powerupRoundLockUntilMs = _isSelfLock ? 0 : computePersistentLockUntilMs(ev, secs);
     const remNowSec = Math.max(1, Math.ceil((powerupRoundLockUntilMs - Date.now()) / 1000));
     const lockerBadge = (function(){
       var _e = (typeof ev !== "undefined") ? ev : null;
@@ -7648,8 +7650,8 @@ window.computePersistentLockUntilMs = computePersistentLockUntilMs;
       return "";
     })();
     const _plainBadgeText = String(lockerBadge || "").replace(/<[^>]*>/g, "").trim(); const badgeSuffixText = (_plainBadgeText && _plainBadgeText.length <= 80 && !/data:image|base64,/i.test(_plainBadgeText)) ? ` (${""}{_plainBadgeText})` : "";
-    if (Date.now() < powerupRoundLockUntilMs) {
-      (function(_n,_b,_s){ var _fn = (typeof showRoundLockCallout === "function") ? showRoundLockCallout : ((typeof window !== "undefined" && typeof window.showRoundLockCallout === "function") ? window.showRoundLockCallout : null); if (_fn) return _fn(_n,_b,_s); var _name = String(_n || "Jogador").trim() || "Jogador"; var _badge = String(_b || "").trim(); var _sec = Math.max(1, Number(_s || 30)); var _el = document.getElementById("tocaiaLockCallout"); if (!_el) { _el = document.createElement("div"); _el.id = "tocaiaLockCallout"; _el.className = "tocaia-lock-callout"; _el.setAttribute("role", "status"); _el.setAttribute("aria-live", "assertive"); document.body.appendChild(_el); } if (window.__tocaiaLockTimer) { clearTimeout(window.__tocaiaLockTimer); window.__tocaiaLockTimer = null; } _el.classList.remove("is-leaving"); var _bh = _badge ? `<span class="tocaia-lock-callout__badge">${_badge}</span>` : ""; _el.innerHTML = `<div class="tocaia-lock-callout__header"><span class="tocaia-lock-callout__name">${_name}</span>${_bh}</div><div class="tocaia-lock-callout__sub">Ativou bloqueio do game ${_sec}s</div>`; _el.style.animation = "none"; void _el.offsetWidth; _el.style.animation = ""; var _ms = Math.min(_sec * 1000, 3600); window.__tocaiaLockTimer = setTimeout(function(){ var _t = document.getElementById("tocaiaLockCallout"); if (!_t) return; _t.classList.add("is-leaving"); setTimeout(function(){ _t.remove(); }, 300); }, _ms); })(powerupRoundLockerName, lockerBadge, remNowSec);
+    if (!window.__csiIsSelfRoundLocker && Date.now() < powerupRoundLockUntilMs) {
+      (function(_n,_b,_s){ var _fn = (typeof showRoundLockCallout === "function") ? showRoundLockCallout : ((typeof window !== "undefined" && typeof window.showRoundLockCallout === "function") ? window.showRoundLockCallout : null); if (_fn) return _fn(_n,_b,_s); var _name = String(_n || "Jogador").trim() || "Jogador"; var _badge = String(_b || "").trim(); var _sec = Math.max(1, Number(_s || 30)); var _el = document.getElementById("tocaiaLockCallout"); if (!_el) { _el = document.createElement("div"); _el.id = "tocaiaLockCallout"; _el.className = "tocaia-lock-callout"; _el.setAttribute("role", "status"); _el.setAttribute("aria-live", "assertive"); document.body.appendChild(_el); } if (window.__tocaiaLockTimer) { clearTimeout(window.__tocaiaLockTimer); window.__tocaiaLockTimer = null; } _el.classList.remove("is-leaving"); var _bh = (typeof buildLockPlayerBadgesHtml === "function") ? buildLockPlayerBadgesHtml(_name, _badge) : (_badge ? "<span class=\"tocaia-lock-callout__badge\">" + _badge + "</span>" : ""); _el.innerHTML = `<div class="tocaia-lock-callout__header"><span class="tocaia-lock-callout__name">${_name}</span>${_bh}</div><div class="tocaia-lock-callout__sub">Ativou bloqueio do game ${_sec}s</div>`; _el.style.animation = "none"; void _el.offsetWidth; _el.style.animation = ""; var _ms = Math.min(_sec * 1000, 3600); window.__tocaiaLockTimer = setTimeout(function(){ var _t = document.getElementById("tocaiaLockCallout"); if (!_t) return; _t.classList.add("is-leaving"); setTimeout(function(){ _t.remove(); }, 300); }, _ms); })(powerupRoundLockerName, lockerBadge, remNowSec);
       toast(`🔒 ${powerupRoundLockerName}${badgeSuffixText} ativou Bloqueio de Rodada por ${remNowSec}s!`);
     }
   } else if (ev.event_type === "POWERUP_MATH_DOUBT") {
@@ -9058,7 +9060,7 @@ window.sanitizeStaleMathLock = window.sanitizeStaleMathLock || function() {
 };
 function isWordGridInteractionBlocked() {
   if (typeof window.sanitizeStaleMathLock === "function") window.sanitizeStaleMathLock();
-  if (Number(powerupRoundLockUntilMs || 0) > Date.now()) return true;
+  if (!window.__csiIsSelfRoundLocker && Number(powerupRoundLockUntilMs || 0) > Date.now()) return true;
   if (!activeRoomState) return true;
   if (activeRoomState.started === false && !isOfflineBotMode) return true;
   return isCurrentPlayerPermanentlyEliminated() || isCurrentPlayerEliminated() || orientationState.active || mathSessionState.active;
@@ -9070,7 +9072,7 @@ function attachPointerSelectionToGrid(gridId) {
   gridEl.dataset.pointerBound = "1";
 
   gridEl.addEventListener("pointerdown", (e) => {
-    if (Date.now() < powerupRoundLockUntilMs) {
+    if (!window.__csiIsSelfRoundLocker && Date.now() < powerupRoundLockUntilMs) {
       const rem = Math.max(1, Math.ceil((powerupRoundLockUntilMs - Date.now()) / 1000));
       toast(`🔒 Rodada bloqueada por ${powerupRoundLockerName || "outro jogador"} (${rem}s restantes).`);
       e.preventDefault();
@@ -9224,7 +9226,7 @@ let activeQuizQuestionMode = "class";
 let activeQuizExpectedAnswer = "";
 
 function openGrammarQuiz(item) {
-  if (Date.now() < powerupRoundLockUntilMs) {
+  if (!window.__csiIsSelfRoundLocker && Date.now() < powerupRoundLockUntilMs) {
     const rem = Math.max(1, Math.ceil((powerupRoundLockUntilMs - Date.now()) / 1000));
     toast(`🔒 Rodada bloqueada por poder (${rem}s restantes).`);
     return;
@@ -17769,4 +17771,47 @@ function csiRenderRoomsConfigTree(activeSubKey) {
   const card = document.getElementById("csiPanelRoomsConfigTreeCard");
   if (!card) return;
   card.innerHTML = csiBuildRoomsAndConfigTreeHtml(activeSubKey);
+}
+
+
+window.__csiIsSelfRoundLocker = false;
+function isCurrentPlayerRoundLocker(ev, lockerName) {
+  try {
+    const eKeys = [ev && ev.player_key, ev && ev.playerId, ev && ev.player_id, ev && ev.user_id, ev && ev.userId, ev && ev.actor_id, ev && ev.actorId, ev && ev.sender_id, ev && ev.senderId]
+      .map(v => String(v || "").trim()).filter(Boolean);
+    const myKeys = [
+      typeof myKey !== "undefined" ? myKey : "",
+      typeof currentPlayerKey !== "undefined" ? currentPlayerKey : "",
+      typeof activePlayerKey !== "undefined" ? activePlayerKey : "",
+      typeof authSession !== "undefined" && authSession && authSession.user ? authSession.user.id : "",
+      typeof currentProfile !== "undefined" && currentProfile ? currentProfile.id : "",
+      typeof currentProfile !== "undefined" && currentProfile ? currentProfile.user_id : ""
+    ].map(v => String(v || "").trim()).filter(Boolean);
+    if (eKeys.length && myKeys.length && eKeys.some(k => myKeys.includes(k))) return true;
+    const eNames = [ev && ev.player_name, ev && ev.playerName, ev && ev.author_name, lockerName]
+      .map(v => String(v || "").trim().toLowerCase().replace(/^@+/, "")).filter(Boolean);
+    const myNames = [
+      typeof currentProfile !== "undefined" && currentProfile ? currentProfile.full_name : "",
+      typeof currentProfile !== "undefined" && currentProfile ? currentProfile.name : "",
+      typeof currentProfile !== "undefined" && currentProfile ? currentProfile.handle : "",
+      typeof authSession !== "undefined" && authSession && authSession.user && authSession.user.user_metadata ? authSession.user.user_metadata.full_name : "",
+      typeof authSession !== "undefined" && authSession && authSession.user && authSession.user.user_metadata ? authSession.user.user_metadata.name : ""
+    ].map(v => String(v || "").trim().toLowerCase().replace(/^@+/, "")).filter(Boolean);
+    if (eNames.length && myNames.length && eNames.some(n => myNames.includes(n))) return true;
+  } catch (_) {}
+  return false;
+}
+function buildLockPlayerBadgesHtml(playerName, fallbackBadgeText) {
+  try {
+    const cleanName = String(playerName || "").trim();
+    if (typeof renderVerifiedBadgeHtml === "function" && cleanName) {
+      const html = renderVerifiedBadgeHtml({ full_name: cleanName, author_name: cleanName, name: cleanName }, "", 16);
+      if (html && String(html).trim()) return html;
+    }
+  } catch (_) {}
+  const txt = String(fallbackBadgeText || "").replace(/<[^>]*>/g, "").trim();
+  if (txt && txt.length <= 80 && !/data:image|base64,/i.test(txt)) {
+    return "<span class=\"tocaia-lock-callout__badge\">" + txt + "</span>";
+  }
+  return "";
 }
