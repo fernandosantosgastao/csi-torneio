@@ -11565,18 +11565,39 @@ async function loadSiteBlogPosts(force = true) {
 }
 
 function renderBlogAuthorHeaderHtml(post) {
-  const avatarHtml = typeof renderUserAvatarHtml === "function"
-    ? renderUserAvatarHtml(post.author_avatar || "", post.author_name || "PR", "sz-md", "border:2px solid #facc15; box-shadow:0 0 12px rgba(250,204,21,0.4);")
-    : "";
   const handle = String(post.author_handle || "_eiytah_feeh").replace(/^@+/, "");
+  const isCurrentUserPost = !!(currentProfile && (
+    (post.author_id && currentProfile.id && String(post.author_id) === String(currentProfile.id)) ||
+    (handle && currentProfile.handle && String(currentProfile.handle).replace(/^@+/, "").toLowerCase() === handle.toLowerCase()) ||
+    (post.author_name && currentProfile.full_name && String(post.author_name).trim().toLowerCase() === String(currentProfile.full_name).trim().toLowerCase())
+  ));
+  const liveBadgeMapEntry = (typeof verifiedBadgeInfoByUserId !== "undefined" && post.author_id && verifiedBadgeInfoByUserId.get(String(post.author_id)))
+    || (typeof verifiedBadgeInfoByHandle !== "undefined" && handle && verifiedBadgeInfoByHandle.get(handle.toLowerCase()))
+    || (typeof verifiedBadgeInfoByName !== "undefined" && post.author_name && verifiedBadgeInfoByName.get(String(post.author_name).trim().toLowerCase()))
+    || null;
+  const resolvedAvatarUrl = post.author_avatar
+    || (isCurrentUserPost ? (currentProfile.avatar_url || currentProfile.photo_url || "") : "")
+    || liveBadgeMapEntry?.avatar_url
+    || "";
+  const avatarHtml = typeof renderUserAvatarHtml === "function"
+    ? renderUserAvatarHtml(resolvedAvatarUrl, post.author_name || "PR", "sz-md", "border:2px solid #facc15; box-shadow:0 0 12px rgba(250,204,21,0.4);")
+    : "";
   const dt = post.created_at ? new Date(post.created_at).toLocaleString("pt-BR") : "";
+  const resolvedBadgeIds = (Array.isArray(liveBadgeMapEntry?.badgeIds) && liveBadgeMapEntry.badgeIds.length)
+    ? liveBadgeMapEntry.badgeIds
+    : (isCurrentUserPost && Array.isArray(currentProfile.verified_badge_ids) && currentProfile.verified_badge_ids.length)
+      ? currentProfile.verified_badge_ids
+      : post.author_badge_ids;
+  const resolvedMaxBadges = (isCurrentUserPost && currentProfile.max_visible_badges !== undefined && currentProfile.max_visible_badges !== null)
+    ? currentProfile.max_visible_badges
+    : (liveBadgeMapEntry?.maxVisibleBadges ?? post.author_max_badges);
   const postVerifiedHtml = renderVerifiedBadgeHtml({
     author_id: post.author_id,
     author_handle: handle,
     author_name: post.author_name,
     author_badge_id: post.author_badge_id,
-    author_badge_ids: post.author_badge_ids,
-    author_max_badges: post.author_max_badges,
+    author_badge_ids: resolvedBadgeIds,
+    author_max_badges: resolvedMaxBadges,
     author_verified: post.author_verified !== false
   }, "", 16);
   return `
@@ -16986,7 +17007,11 @@ function isSafeRenderableAvatarUrl(rawUrl) {
 
 function renderUserAvatarHtml(avatarUrl, fallbackName = "Usuário", sizeCls = "sz-sm", extraStyle = "") {
   const initials = escapeHtml(getSafeInitialsFromName(fallbackName));
-  const cleanUrl = String(avatarUrl || "").trim();
+  let cleanUrl = String(avatarUrl || "").trim();
+  const isSelfByName = !!(currentProfile && fallbackName && String(fallbackName).trim().toLowerCase() === String(currentProfile.full_name || "").trim().toLowerCase());
+  if (!cleanUrl && isSelfByName && currentProfile) {
+    cleanUrl = String(currentProfile.avatar_url || currentProfile.photo_url || "").trim();
+  }
   const eqFrame = (authSession && currentProfile && cleanUrl && cleanUrl === String(currentProfile.avatar_url || "").trim() && typeof getEquippedShopItemByCategory === "function")
     ? getEquippedShopItemByCategory("frame")
     : null;
