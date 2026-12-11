@@ -14531,15 +14531,42 @@ async function buyShopItem(itemId) {
     return;
   }
   const _shopItem = (typeof cachedShopItems !== "undefined" && Array.isArray(cachedShopItems)) ? cachedShopItems.find(function(s){ return String(s && s.id) === String(itemId); }) : null;
-  const _itemPrice = Number(_shopItem && _shopItem.price != null ? _shopItem.price : 0);
-  const _knownCoins = Number((typeof currentProfile !== "undefined" && currentProfile && currentProfile.coins != null) ? currentProfile.coins : NaN);
-  const _isInfiniteCoins = !!(typeof currentProfile !== "undefined" && currentProfile && (currentProfile.infinite_coins || currentProfile.unlimited_shop));
-  if (!_isInfiniteCoins && !Number.isNaN(_itemPrice) && _itemPrice > 0 && !Number.isNaN(_knownCoins) && _knownCoins < _itemPrice) {
-    toast(
-`
-Saldo insuficiente: você tem ${_knownCoins} moedas e o item custa ${_itemPrice}.
-`
-);
+  if (!_shopItem) {
+    toast("Item não encontrado no catálogo da loja.");
+    return;
+  }
+  if (_shopItem.stock !== null && _shopItem.stock !== undefined && Number(_shopItem.stock) <= 0) {
+    toast("Este item está esgotado no momento.");
+    return;
+  }
+  let _freshCoins = Number(currentProfile && currentProfile.coins != null ? currentProfile.coins : 0);
+  let _hasInfiniteCoins = !!(currentProfile && (currentProfile.infinite_coins || currentProfile.unlimited_shop));
+  try {
+    const _pRes = await fetch(`${SUPABASE_URL}/rest/v1/profiles?select=coins,infinite_coins,unlimited_shop,is_blocked&id=eq.${encodeURIComponent(authSession.user.id)}&limit=1`, {
+      headers: getHeaders(true)
+    });
+    if (_pRes.ok) {
+      const _pArr = await _pRes.json().catch(() => []);
+      const _pRow = Array.isArray(_pArr) ? _pArr[0] : null;
+      if (_pRow) {
+        if (_pRow.is_blocked) {
+          toast("Sua conta está bloqueada para compras.");
+          return;
+        }
+        _freshCoins = Number(_pRow.coins != null ? _pRow.coins : 0);
+        _hasInfiniteCoins = !!(_pRow.infinite_coins || _pRow.unlimited_shop);
+        if (currentProfile) {
+          currentProfile.coins = _freshCoins;
+          currentProfile.infinite_coins = !!_pRow.infinite_coins;
+          currentProfile.unlimited_shop = !!_pRow.unlimited_shop;
+          currentProfile.is_blocked = !!_pRow.is_blocked;
+        }
+      }
+    }
+  } catch (_eSaldo) {}
+  const _itemPrice = Number(_shopItem.price != null ? _shopItem.price : 0);
+  if (!_hasInfiniteCoins && (!Number.isFinite(_itemPrice) || _itemPrice <= 0 || !Number.isFinite(_freshCoins) || _freshCoins < _itemPrice)) {
+    toast(`Saldo insuficiente: você tem ${Math.max(0, Math.floor(Number.isFinite(_freshCoins) ? _freshCoins : 0))} moedas e o item custa ${_itemPrice}.`);
     return;
   }
   try {
@@ -14922,7 +14949,7 @@ function renderQuickShopModal() {
         ? `<button type="button" class="btn-ghost btn-xs" style="width:100%; border-color:rgba(250,204,21,0.7); color:#fde047;" onclick="equipShopItem('${escapeHtml(it.id)}', false)">✅ Equipado (Remover)</button>`
         : `<button type="button" class="btn-primary btn-xs" style="width:100%;" onclick="equipShopItem('${escapeHtml(it.id)}', true)">✨ Equipar Tema</button>`;
     } else {
-      btnHtml = `<button type="button" class="${canAfford ? "btn-gold" : "btn-ghost"} btn-xs" style="width:100%;" onclick="buyShopItem('${escapeHtml(it.id)}')">🪙 Comprar (${Number(it.price || 0)})</button>`;
+      const _qsOutOfStock = it.stock !== null && it.stock !== undefined && Number(it.stock) <= 0; const _qsCanBuy = canAfford && !_qsOutOfStock; btnHtml = `<button type="button" class="${_qsCanBuy ? "btn-gold" : "btn-ghost"} btn-xs" style="width:100%;" ${_qsCanBuy ? "" : "disabled"} onclick="${_qsCanBuy ? `buyShopItem('${escapeHtml(it.id)}')` : ""}">${_qsOutOfStock ? "Esgotado" : `🪙 Comprar (${Number(it.price || 0)})`}</button>`;
     }
 
     return `
