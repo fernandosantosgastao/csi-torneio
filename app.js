@@ -5192,6 +5192,27 @@ function renderWaitingParticipantsList() {
     : `<span class="waiting-chip">Aguardando participantes...</span>`;
 }
 
+
+;(function() {
+  if (window.__csiRoundLockTickerInstalled) return;
+  window.__csiRoundLockTickerInstalled = true;
+  setInterval(function() {
+    try {
+      if (typeof powerupRoundLockUntilMs !== "number") return;
+      if (powerupRoundLockUntilMs > 0) {
+        if (typeof syncEliminationPenaltyUi === "function") syncEliminationPenaltyUi();
+        if (Date.now() >= powerupRoundLockUntilMs) {
+          powerupRoundLockUntilMs = 0;
+          try {
+            var _pin = String((typeof activeRoomPin !== "undefined" ? activeRoomPin : "") || (typeof activeRoomState !== "undefined" && activeRoomState ? activeRoomState.pin : "") || "").trim().toUpperCase();
+            if (_pin) localStorage.removeItem("tocaia_lock_until_" + _pin);
+          } catch (_) {}
+          if (typeof syncEliminationPenaltyUi === "function") syncEliminationPenaltyUi();
+        }
+      }
+    } catch (_) {}
+  }, 1000);
+})();
 function syncEliminationPenaltyUi() {
   const playableEl = document.getElementById("arenaPlayableContent");
   const lockBannerEl = document.getElementById("arenaElimPenaltyBanner");
@@ -7344,7 +7365,7 @@ function applyEventToLocalRoom(ev, opts = {}) {
       closeEliminatedPlayerModal();
       closePodiumClassificationModal();
       renderArenaBoard(true);
-      powerupRoundLockUntilMs = 0; window.__csiIsSelfRoundLocker = false; try { const _p = String((typeof activeRoomPin !== "undefined" ? activeRoomPin : "") || (typeof activeRoomState !== "undefined" && activeRoomState ? activeRoomState.pin : "") || "").trim().toUpperCase(); if (_p) localStorage.removeItem("tocaia_lock_until_" + _p); } catch (_) {} if (typeof syncEliminationPenaltyUi === "function") syncEliminationPenaltyUi(); powerupRoundLockUntilMs = 0; window.__csiIsSelfRoundLocker = false; try { const _p = String((typeof activeRoomPin !== "undefined" ? activeRoomPin : "") || (typeof activeRoomState !== "undefined" && activeRoomState ? activeRoomState.pin : "") || "").trim().toUpperCase(); if (_p) localStorage.removeItem("tocaia_lock_until_" + _p); } catch (_) {} if (typeof syncEliminationPenaltyUi === "function") syncEliminationPenaltyUi(); toast("🔄 Nova partida iniciada! Pontos e grade zerados.");
+      powerupRoundLockUntilMs = 0; window.__csiIsSelfRoundLocker = false; try { const _p = String((typeof activeRoomPin !== "undefined" ? activeRoomPin : "") || (typeof activeRoomState !== "undefined" && activeRoomState ? activeRoomState.pin : "") || "").trim().toUpperCase(); if (_p) localStorage.removeItem("tocaia_lock_until_" + _p); } catch (_) {} if (typeof syncEliminationPenaltyUi === "function") syncEliminationPenaltyUi(); powerupRoundLockUntilMs = 0; window.__csiIsSelfRoundLocker = false; try { const _p = String((typeof activeRoomPin !== "undefined" ? activeRoomPin : "") || (typeof activeRoomState !== "undefined" && activeRoomState ? activeRoomState.pin : "") || "").trim().toUpperCase(); if (_p) localStorage.removeItem("tocaia_lock_until_" + _p); } catch (_) {} if (typeof syncEliminationPenaltyUi === "function") syncEliminationPenaltyUi(); powerupRoundLockUntilMs = 0; powerupRoundLockerName = ""; window.__csiIsSelfRoundLocker = false; try { const _p = String((typeof activeRoomPin !== "undefined" ? activeRoomPin : "") || (typeof activeRoomState !== "undefined" && activeRoomState ? activeRoomState.pin : "") || "").trim().toUpperCase(); if (_p) localStorage.removeItem("tocaia_lock_until_" + _p); } catch (_) {} if (typeof syncEliminationPenaltyUi === "function") syncEliminationPenaltyUi(); toast("🔄 Nova partida iniciada! Pontos e grade zerados.");
     }
   } else if (ev.event_type === "ADMIN_REVERT_STAGE") {
     if (isStudentInActiveArena()) {
@@ -12243,7 +12264,7 @@ async function consoleNewMatch() {
   autoStageAdvanceInFlight = false;
   await publishRoomEvent({ room_pin: activeRoomPin, event_type: "ADMIN_NEW_MATCH", player_key: "admin_system", bonus_points: nextStoryIdx });
   if (canAccessControlPanel()) recordAdminAuditAction(`Iniciou nova partida do zero na sala ${activeRoomPin}`, "", activeRoomPin, "NEW_MATCH");
-  renderTeacherConsole(); renderAdminRoomInspector(); powerupRoundLockUntilMs = 0; window.__csiIsSelfRoundLocker = false; try { const _p = String((typeof activeRoomPin !== "undefined" ? activeRoomPin : "") || (typeof activeRoomState !== "undefined" && activeRoomState ? activeRoomState.pin : "") || "").trim().toUpperCase(); if (_p) localStorage.removeItem("tocaia_lock_until_" + _p); } catch (_) {} if (typeof syncEliminationPenaltyUi === "function") syncEliminationPenaltyUi(); powerupRoundLockUntilMs = 0; window.__csiIsSelfRoundLocker = false; try { const _p = String((typeof activeRoomPin !== "undefined" ? activeRoomPin : "") || (typeof activeRoomState !== "undefined" && activeRoomState ? activeRoomState.pin : "") || "").trim().toUpperCase(); if (_p) localStorage.removeItem("tocaia_lock_until_" + _p); } catch (_) {} if (typeof syncEliminationPenaltyUi === "function") syncEliminationPenaltyUi(); toast("🔄 Nova partida iniciada do zero.");
+  renderTeacherConsole(); renderAdminRoomInspector(); powerupRoundLockUntilMs = 0; window.__csiIsSelfRoundLocker = false; try { const _p = String((typeof activeRoomPin !== "undefined" ? activeRoomPin : "") || (typeof activeRoomState !== "undefined" && activeRoomState ? activeRoomState.pin : "") || "").trim().toUpperCase(); if (_p) localStorage.removeItem("tocaia_lock_until_" + _p); } catch (_) {} if (typeof syncEliminationPenaltyUi === "function") syncEliminationPenaltyUi(); powerupRoundLockUntilMs = 0; window.__csiIsSelfRoundLocker = false; try { const _p = String((typeof activeRoomPin !== "undefined" ? activeRoomPin : "") || (typeof activeRoomState !== "undefined" && activeRoomState ? activeRoomState.pin : "") || "").trim().toUpperCase(); if (_p) localStorage.removeItem("tocaia_lock_until_" + _p); } catch (_) {} if (typeof syncEliminationPenaltyUi === "function") syncEliminationPenaltyUi(); powerupRoundLockUntilMs = 0; powerupRoundLockerName = ""; window.__csiIsSelfRoundLocker = false; try { const _p = String((typeof activeRoomPin !== "undefined" ? activeRoomPin : "") || (typeof activeRoomState !== "undefined" && activeRoomState ? activeRoomState.pin : "") || "").trim().toUpperCase(); if (_p) localStorage.removeItem("tocaia_lock_until_" + _p); } catch (_) {} if (typeof syncEliminationPenaltyUi === "function") syncEliminationPenaltyUi(); toast("🔄 Nova partida iniciada do zero.");
 }
 
 async function adminToggleLockRoom(pin) {
