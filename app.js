@@ -6144,26 +6144,31 @@ async function persistRoomPlayerJoined(pin, pKey, nick, cls) {
   };
 }
 
-window.restoreSavedRoundLockForRoom = window.restoreSavedRoundLockForRoom || function(pinOverride) {
+window.restoreSavedRoundLockForRoom = function(pinOverride) {
   try {
-    var _pin = String(pinOverride || (typeof activeRoomPin !== "undefined" ? activeRoomPin : "") || (typeof activeRoomState !== "undefined" ? activeRoomState?.pin : "") || "").trim().toUpperCase();
+    var _pin = String(pinOverride || (typeof activeRoomPin !== "undefined" ? activeRoomPin : "") || (typeof activeRoomState !== "undefined" && activeRoomState ? activeRoomState.pin : "") || "").trim().toUpperCase();
     if (!_pin) return;
-    var _raw = localStorage.getItem(`tocaia_lock_until_${_pin}`);
+    var _raw = localStorage.getItem("tocaia_lock_until_" + _pin);
     if (!_raw) return;
     var _obj = JSON.parse(_raw);
     var _until = Number(_obj && _obj.untilMs || 0);
     if (_until > Date.now()) {
       powerupRoundLockUntilMs = _until;
-      if (_obj && _obj.lockerName && (!powerupRoundLockerName || powerupRoundLockerName === "Jogador")) {
-        powerupRoundLockerName = String(_obj.lockerName).trim();
+      if (_obj && _obj.lockerName) {
+        powerupRoundLockerName = String(_obj.lockerName).trim() || powerupRoundLockerName;
       }
+      if (typeof syncEliminationPenaltyUi === "function") syncEliminationPenaltyUi();
     } else {
-      localStorage.removeItem(`tocaia_lock_until_${_pin}`);
+      localStorage.removeItem("tocaia_lock_until_" + _pin);
+      if (Number(powerupRoundLockUntilMs || 0) <= Date.now()) {
+        powerupRoundLockUntilMs = 0;
+      }
     }
   } catch (_) {}
 };
 async function activatePlayerArena(pin, nick, cls, roomRow, skipJoinEvent = false, targetSlugPath = "") {
   if (typeof window.restoreSavedRoundLockForRoom === "function") window.restoreSavedRoundLockForRoom(pin);
+  setTimeout(function() { if (typeof window.restoreSavedRoundLockForRoom === "function") window.restoreSavedRoundLockForRoom(pin); }, 250);
   if (isTeacherOnlyUser()) {
     toast("Conta de professor não entra em partidas de jogo.");
     return navigateToRoute("/portal-do-professor");
@@ -7460,7 +7465,7 @@ function computePersistentLockUntilMs(ev, secs) {
       }
     }
     const newUntil = Date.now() + durationMs;
-    localStorage.setItem(storageKey, JSON.stringify({ evId, untilMs: newUntil }));
+    localStorage.setItem(storageKey, JSON.stringify({ evId, untilMs: newUntil, lockerName: String(powerupRoundLockerName || "Jogador").trim() }));
     return newUntil;
   } catch (_) {
     return Date.now() + durationMs;
