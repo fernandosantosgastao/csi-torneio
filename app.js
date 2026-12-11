@@ -7589,7 +7589,15 @@ function computePersistentLockUntilMs(ev, secs) {
 window.computePersistentLockUntilMs = computePersistentLockUntilMs;
     const _isSelfLock = isCurrentPlayerRoundLocker(ev, powerupRoundLockerName);
     window.__csiIsSelfRoundLocker = !!_isSelfLock;
-    powerupRoundLockUntilMs = _isSelfLock ? 0 : computePersistentLockUntilMs(ev, secs);
+    if (_isSelfLock) {
+          powerupRoundLockUntilMs = 0;
+          try {
+            const _rPin = String((ev && ev.room_pin) || (typeof activeRoomPin !== "undefined" ? activeRoomPin : "") || (typeof activeRoomState !== "undefined" && activeRoomState ? activeRoomState.pin : "") || "ROOM").trim().toUpperCase();
+            localStorage.removeItem("tocaia_lock_until_" + _rPin);
+          } catch (_) {}
+        } else {
+          powerupRoundLockUntilMs = computePersistentLockUntilMs(ev, secs);
+        }
     const remNowSec = Math.max(1, Math.ceil((powerupRoundLockUntilMs - Date.now()) / 1000));
     const lockerBadge = (function(){
       var _e = (typeof ev !== "undefined") ? ev : null;
@@ -14635,6 +14643,10 @@ async function useShopPowerup(itemId) {
       toast("🛡️ Escudo de Erro ativado para a próxima tentativa!");
     } else if (effect === "lock_round_30s") {
       const secs = Number(item?.payload?.durationSeconds || 30);
+            window.__csiLastLocalLockIssuedAt = Date.now();
+            window.__csiLastLocalLockRoomPin = String(activeRoomPin || "").trim().toUpperCase();
+            window.__csiIsSelfRoundLocker = true;
+            powerupRoundLockUntilMs = 0;
       if (typeof activeRoomPin === "string" && activeRoomPin && typeof publishRoomEvent === "function") {
         const _curPlayer = (typeof getCurrentPlayerRecord === "function") ? getCurrentPlayerRecord() : null;
         const _pKey = _curPlayer?.key || _curPlayer?.id || authSession?.user?.id || "player";
@@ -17777,6 +17789,12 @@ function csiRenderRoomsConfigTree(activeSubKey) {
 window.__csiIsSelfRoundLocker = false;
 function isCurrentPlayerRoundLocker(ev, lockerName) {
   try {
+    const evPin = String((ev && ev.room_pin) || (typeof activeRoomPin !== "undefined" ? activeRoomPin : "") || "").trim().toUpperCase();
+    const lastPin = String(window.__csiLastLocalLockRoomPin || "").trim().toUpperCase();
+    const lastAt = Number(window.__csiLastLocalLockIssuedAt || 0);
+    if (lastAt > 0 && (Date.now() - lastAt) <= 8000 && (!evPin || !lastPin || evPin === lastPin)) {
+      return true;
+    }
     const eKeys = [ev && ev.player_key, ev && ev.playerId, ev && ev.player_id, ev && ev.user_id, ev && ev.userId, ev && ev.actor_id, ev && ev.actorId, ev && ev.sender_id, ev && ev.senderId]
       .map(v => String(v || "").trim()).filter(Boolean);
     const myKeys = [
