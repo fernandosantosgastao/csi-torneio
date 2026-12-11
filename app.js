@@ -7344,7 +7344,7 @@ function applyEventToLocalRoom(ev, opts = {}) {
       closeEliminatedPlayerModal();
       closePodiumClassificationModal();
       renderArenaBoard(true);
-      toast("🔄 Nova partida iniciada! Pontos e grade zerados.");
+      powerupRoundLockUntilMs = 0; window.__csiIsSelfRoundLocker = false; try { const _p = String((typeof activeRoomPin !== "undefined" ? activeRoomPin : "") || (typeof activeRoomState !== "undefined" && activeRoomState ? activeRoomState.pin : "") || "").trim().toUpperCase(); if (_p) localStorage.removeItem("tocaia_lock_until_" + _p); } catch (_) {} if (typeof syncEliminationPenaltyUi === "function") syncEliminationPenaltyUi(); toast("🔄 Nova partida iniciada! Pontos e grade zerados.");
     }
   } else if (ev.event_type === "ADMIN_REVERT_STAGE") {
     if (isStudentInActiveArena()) {
@@ -7438,121 +7438,41 @@ function resolvePowerupLockerBadge(ev, lockerName) {
 
 function computePersistentLockUntilMs(ev, secs) {
   const durationMs = Math.max(1, Number(secs || 30)) * 1000;
-  const roomPin = String(ev?.room_pin || activeRoomPin || activeRoomState?.pin || "ROOM").trim().toUpperCase();
-  const evId = String(ev?.id || ev?.event_id || "").trim();
-  const storageKey = `tocaia_lock_until_${roomPin}`;
-
-  let createdMs = 0;
-  if (ev?.created_at) {
-    const parsed = Date.parse(String(ev.created_at));
-    if (!Number.isNaN(parsed)) createdMs = parsed;
-  } else if (typeof ev?.timestamp === "number" && ev.timestamp > 0) {
-    createdMs = ev.timestamp < 1e12 ? ev.timestamp * 1000 : ev.timestamp;
-  }
-
-  // Se o evento tiver timestamp de criação no banco, usa o tempo real restante a partir dele
-  if (createdMs > 0) {
-    return createdMs + durationMs;
-  }
-
-  // Caso não tenha timestamp, persiste o prazo inicial por sala no localStorage para não resetar no F5
+  const roomPin = String((ev && ev.room_pin) || (typeof activeRoomPin !== "undefined" ? activeRoomPin : "") || (typeof activeRoomState !== "undefined" && activeRoomState ? activeRoomState.pin : "") || "ROOM").trim().toUpperCase();
+  const evId = String((ev && ev.id) || (ev && ev.event_id) || "").trim();
+  const storageKey = "tocaia_lock_until_" + roomPin;
   try {
     const rawSaved = localStorage.getItem(storageKey);
     if (rawSaved) {
       const savedObj = JSON.parse(rawSaved);
-      if (savedObj && Number(savedObj.untilMs || 0) > Date.now() && (!evId || savedObj.evId === evId)) {
-        return Number(savedObj.untilMs);
+      const savedUntil = Number(savedObj && savedObj.untilMs || 0);
+      if (savedUntil > Date.now()) {
+        if (!evId || !savedObj.evId || savedObj.evId === evId) {
+          return savedUntil;
+        }
+      } else {
+        localStorage.removeItem(storageKey);
       }
     }
-    const newUntil = Date.now() + durationMs;
-    localStorage.setItem(storageKey, JSON.stringify({ evId, untilMs: newUntil, lockerName: String(powerupRoundLockerName || "Jogador").trim() }));
-    return newUntil;
-  } catch (_) {
-    return Date.now() + durationMs;
+  } catch (_) {}
+  let baseMs = Date.now();
+  if (ev && ev.created_at) {
+    const parsed = Date.parse(String(ev.created_at));
+    if (!Number.isNaN(parsed) && parsed > 0) baseMs = parsed;
+  } else if (ev && typeof ev.timestamp === "number" && ev.timestamp > 0) {
+    baseMs = ev.timestamp < 1e12 ? ev.timestamp * 1000 : ev.timestamp;
   }
+  const computedUntil = baseMs + durationMs;
+  const finalUntil = computedUntil > Date.now() ? computedUntil : (Date.now() + durationMs);
+  try {
+    localStorage.setItem(storageKey, JSON.stringify({
+      evId: evId,
+      untilMs: finalUntil,
+      lockerName: String((typeof powerupRoundLockerName !== "undefined" ? powerupRoundLockerName : "Jogador") || "Jogador").trim()
+    }));
+  } catch (_) {}
+  return finalUntil;
 }
-
-function showRoundLockCallout(playerName, badgeText, secs = 30) {
-function resolveCleanPlayerName(ev, fallbackPlayersObj) {
-  const forbiddenLabels = new Set([
-    "comunicação & divulgação",
-    "comunicacao & divulgacao",
-    "admin_system",
-    "um jogador",
-    "jogador"
-  ]);
-  const playersMap = (fallbackPlayersObj && typeof fallbackPlayersObj === "object")
-    ? fallbackPlayersObj
-    : (typeof activeRoomState !== "undefined" && activeRoomState?.players && typeof activeRoomState.players === "object"
-        ? activeRoomState.players
-        : {});
-  const pKey = String(ev?.player_key || "").trim();
-  const matchedByKey = pKey
-    ? (playersMap[pKey] || Object.values(playersMap).find(p => String(p?.key || p?.id || p?.user_id || "") === pKey))
-    : null;
-  const curRec = (typeof getCurrentPlayerRecord === "function") ? getCurrentPlayerRecord() : null;
-  const isSelf = !!(pKey && curRec && (String(curRec.key || curRec.id || "") === pKey || (typeof authSession !== "undefined" && String(authSession?.user?.id || "") === pKey)));
-  const candidates = [
-    ev?.player_name,
-    matchedByKey?.name,
-    matchedByKey?.player_name,
-    matchedByKey?.nick,
-    isSelf ? (curRec?.name || curRec?.player_name || curRec?.nick) : "",
-    isSelf && typeof authSession !== "undefined" ? (authSession?.user?.user_metadata?.full_name || authSession?.user?.user_metadata?.name) : ""
-  ];
-  for (const cand of candidates) {
-    const txt = String(cand || "").trim();
-    if (!txt) continue;
-    if (forbiddenLabels.has(txt.toLowerCase())) continue;
-    return txt;
-  }
-  return "Jogador";
-}
-window.resolveCleanPlayerName = resolveCleanPlayerName;
-  const cleanName = (function(_ev,_players){ const _bad = new Set(["comunicação & divulgação","comunicacao & divulgacao","admin_system","um jogador","jogador"]); const _map = (_players && typeof _players === "object") ? _players : ((typeof activeRoomState !== "undefined" && activeRoomState?.players && typeof activeRoomState.players === "object") ? activeRoomState.players : {}); const _k = String(_ev?.player_key || "").trim(); const _m = _k ? (_map[_k] || Object.values(_map).find(p => String(p?.key || p?.id || p?.user_id || "") === _k)) : null; const _cands = [_ev?.player_name, _m?.name, _m?.player_name, _m?.nick]; for (const _c of _cands) { const _t = String(_c || "").trim(); if (_t && !_bad.has(_t.toLowerCase())) return _t; } return "Jogador"; })({ player_name: playerName });
-  const cleanBadge = String(badgeText || "").trim();
-  const durationSec = Math.max(1, Number(secs || 30));
-
-  let el = document.getElementById("tocaiaLockCallout");
-  if (!el) {
-    el = document.createElement("div");
-    el.id = "tocaiaLockCallout";
-    el.className = "tocaia-lock-callout";
-    el.setAttribute("role", "status");
-    el.setAttribute("aria-live", "assertive");
-    document.body.appendChild(el);
-  }
-
-  if (tocaiaLockCalloutTimer) {
-    clearTimeout(tocaiaLockCalloutTimer);
-    tocaiaLockCalloutTimer = null;
-  }
-
-  el.classList.remove("is-leaving");
-
-  const badgeHtml = cleanBadge
-    ? `<span class="tocaia-lock-callout__badge">${cleanBadge}</span>`
-    : "";
-
-  el.innerHTML = `<div class="tocaia-lock-callout__header"><span class="tocaia-lock-callout__name">${cleanName}</span>${badgeHtml}</div><div class="tocaia-lock-callout__sub">Ativou bloqueio do game ${durationSec}s</div>`;
-
-  el.style.animation = "none";
-  void el.offsetWidth;
-  el.style.animation = "";
-
-  const hideAfterMs = Math.min(durationSec * 1000, 3600);
-  tocaiaLockCalloutTimer = setTimeout(() => {
-    const target = document.getElementById("tocaiaLockCallout");
-    if (!target) return;
-    target.classList.add("is-leaving");
-    setTimeout(() => {
-      target.remove();
-    }, 300);
-  }, hideAfterMs);
-}
-
-window.resolveCleanPlayerName = resolveCleanPlayerName;
-window.resolvePowerupLockerBadge = resolvePowerupLockerBadge;
 window.computePersistentLockUntilMs = computePersistentLockUntilMs;
 window.showRoundLockCallout = showRoundLockCallout;
   } else if (ev.event_type === "POWERUP_LOCK_ROUND") {
@@ -12323,7 +12243,7 @@ async function consoleNewMatch() {
   autoStageAdvanceInFlight = false;
   await publishRoomEvent({ room_pin: activeRoomPin, event_type: "ADMIN_NEW_MATCH", player_key: "admin_system", bonus_points: nextStoryIdx });
   if (canAccessControlPanel()) recordAdminAuditAction(`Iniciou nova partida do zero na sala ${activeRoomPin}`, "", activeRoomPin, "NEW_MATCH");
-  renderTeacherConsole(); renderAdminRoomInspector(); toast("🔄 Nova partida iniciada do zero.");
+  renderTeacherConsole(); renderAdminRoomInspector(); powerupRoundLockUntilMs = 0; window.__csiIsSelfRoundLocker = false; try { const _p = String((typeof activeRoomPin !== "undefined" ? activeRoomPin : "") || (typeof activeRoomState !== "undefined" && activeRoomState ? activeRoomState.pin : "") || "").trim().toUpperCase(); if (_p) localStorage.removeItem("tocaia_lock_until_" + _p); } catch (_) {} if (typeof syncEliminationPenaltyUi === "function") syncEliminationPenaltyUi(); toast("🔄 Nova partida iniciada do zero.");
 }
 
 async function adminToggleLockRoom(pin) {
