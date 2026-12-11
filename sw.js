@@ -3,7 +3,7 @@
 // Salve este arquivo na raiz pública (mesma pasta de index.html e app.js).
 // =============================================================================
 
-const CACHE_VERSION = "csi-torneio-offline-v187";
+const CACHE_VERSION = "csi-torneio-offline-v188";
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -14,15 +14,15 @@ const CORE_ASSETS = [
   "/privacidade.html",
   "/qrcode.min.js",
   "/jsQR.min.js",
-  "/app.js?v=187",
+  "/app.js?v=188",
   "/app.js",
-  "/style.css?v=187",
+  "/style.css?v=188",
   "/style.css",
   "/manifest.json",
-  "/icons/favicon-64.png?v=187",
-  "/icons/icon-192.png?v=187",
-  "/icons/icon-512.png?v=187",
-  "/icons/icon-1024.png?v=187"
+  "/icons/favicon-64.png?v=188",
+  "/icons/icon-192.png?v=188",
+  "/icons/icon-512.png?v=188",
+  "/icons/icon-1024.png?v=188"
 ];
 
 const OPTIONAL_CDN_ASSETS = [
@@ -255,10 +255,10 @@ async function handleSameOriginCodeAsset(request, url) {
           background_color: "#020817",
           theme_color: "#020817",
           icons: [
-            { src: "/icons/favicon-64.png?v=187", sizes: "64x64", type: "image/png", purpose: "any" },
-            { src: "/icons/icon-192.png?v=187", sizes: "192x192", type: "image/png", purpose: "any maskable" },
-            { src: "/icons/icon-512.png?v=187", sizes: "512x512", type: "image/png", purpose: "any maskable" },
-            { src: "/icons/icon-1024.png?v=187", sizes: "1024x1024", type: "image/png", purpose: "any" }
+            { src: "/icons/favicon-64.png?v=188", sizes: "64x64", type: "image/png", purpose: "any" },
+            { src: "/icons/icon-192.png?v=188", sizes: "192x192", type: "image/png", purpose: "any maskable" },
+            { src: "/icons/icon-512.png?v=188", sizes: "512x512", type: "image/png", purpose: "any maskable" },
+            { src: "/icons/icon-1024.png?v=188", sizes: "1024x1024", type: "image/png", purpose: "any" }
           ]
         }),
         {
