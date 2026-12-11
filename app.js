@@ -7595,8 +7595,10 @@ window.computePersistentLockUntilMs = computePersistentLockUntilMs;
             const _rPin = String((ev && ev.room_pin) || (typeof activeRoomPin !== "undefined" ? activeRoomPin : "") || (typeof activeRoomState !== "undefined" && activeRoomState ? activeRoomState.pin : "") || "ROOM").trim().toUpperCase();
             localStorage.removeItem("tocaia_lock_until_" + _rPin);
           } catch (_) {}
+          if (typeof syncEliminationPenaltyUi === "function") syncEliminationPenaltyUi();
         } else {
           powerupRoundLockUntilMs = computePersistentLockUntilMs(ev, secs);
+          if (typeof syncEliminationPenaltyUi === "function") syncEliminationPenaltyUi();
         }
     const remNowSec = Math.max(1, Math.ceil((powerupRoundLockUntilMs - Date.now()) / 1000));
     const lockerBadge = (function(){
